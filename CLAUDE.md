@@ -33,16 +33,16 @@
   ```bash
   tools/asset_studio/studio.sh
   ```
-- **用途**：浏览 / 预览 / 创作游戏全部美术素材（50 个）与 BGM / 音效（57 个），
+- **用途**：浏览 / 预览 / 创作游戏全部美术素材与 BGM / 音效（当前共 115 项，其中音频 62 项），
   补回 TEST 模式退役后失去的"素材草稿箱"；存档系统管"从任意节点测玩法"，工坊管"做素材"
-- **画廊 0.2.4（2026-11-18）**：视觉全面重制 + 交互补全，NightElf 定稿 / 训练机·雨燕 / 训练机升级·狮鹫 / 树妖 / 德鲁伊·幽光已入册 —— 命令面板（⌘K）、收藏/最近、
+- **画廊 0.2.6（2026-12-08）**：Aggregatrix 7 状态 + 全屏研究室预览、HUD 自动充能/半心描述、5 个 Aggregatrix 音效；NightElf 定稿 / 训练机·雨燕 / 训练机升级·狮鹫 / 树妖 / 德鲁伊·幽光已入册 —— 命令面板（⌘K）、收藏/最近、
   逐帧时间轴（`--frame`）、真实波形（`/api/waveform`）、钉住对比、深链分享、
   零件关系、缓存管理、快捷键；新增 `tests/ui_smoke.py` 无头浏览器 UI 冒烟（`make ui`）
 - **常用命令**：
   ```bash
   cd tools/asset_studio
   ./assetstudio --verify-all          # 批量自检（所有图片素材 × 所有状态）
-  ./audiopreview --verify-all         # 批量自检（5 条 BGM + 52 个 SFX 导出）
+  ./audiopreview --verify-all         # 批量自检（5 条 BGM + 57 个 SFX = 62 项音频）
   python3 registry/scanner.py         # 未登记检查（绘制 + snd* 音频入口 vs 注册表）
   make server                         # 编译 + 起服务
   ```
@@ -58,9 +58,14 @@
 ## 当前开发状态
 
 ### 当前焦点
+- **2026-12-08 v1.2.30 发布**：第二章关底 Boss 重制为 **AGGREGATRIX（聚合母体）**——六边形细胞膜大盾 + 小心脏（竖瞳/动脉）+ 2→4 枚卵形游离盾；游离盾 3 秒扫描 → 1 秒闪烁 → 1 秒激光（一阶段 A/B 错开 0.5 秒，二阶段每盾 5~7 秒随机），半血有丝分裂 2→4；主体三模式弹幕一阶段密度 -10%、二阶段减量；取消普通棱形敌人；玩家边界收缩到 x=470。中央研究室扩成**全屏球形大厅**（巨型环形观景穹顶 / 透视椭圆地板 / 中央基座与暗夜精灵原型机；左右门框与地面设备最终全部移除）。主盾增加**透视投影**（右侧近/左侧远、法线朝向玩家，绘制与命中反变换同源），击败演出重做为 240 帧分阶段（盾面细胞撕裂 → 四盾依次爆裂 → 核心塌缩白闪 → 余烬压暗）并带屏幕震动。能量条改为**纯时间充能**：白条 15s 自动满并进入 15s 三炮，绿条解锁后 5s 自动满，命中不再充能；Pulse 回血改为 **+0.5 HP**，Ch2 血量改 double、HUD 支持**半颗心**。存档格式 v4（SAVE_GAME_VERSION 10230），素材工坊 0.2.6（115 项）
 - **2026-11-18 训练机定稿**：默认采用 B 方案「雨燕」（第一章透视 / 第二章侧滚共用一张平面图），D 方案「训练机升级·狮鹫」作为休眠资产 TrainerUpgrade 保留；碰撞盒改为机身中段胶囊（训练机 8/9/4、暗夜精灵 12/22/5），翼尖/长机鼻尖端不再吃弹；素材工坊 0.2.4（总数 107）
 - **2026-11-18 NightElf 机体定稿**：采用评审 C 案（大后掠翼 + 翼尖双发 + 中央主发），名称仍为暗夜精灵；新增休眠资产 Dryad（树妖）与 DruidWraithlight（德鲁伊·幽光），原版 Druid 不动；素材工坊 0.2.2 时期已入册
-- **当前发布版本 v1.2.29：新版 macOS App 图标 + README 视觉化 + 发布流程图标化（2026-11-18）**
+- **当前发布版本 v1.2.30：Aggregatrix 关底 Boss 重制 + 全屏研究室 + 自动充能/半心 HUD（2026-12-08）**
+  - 发布包：`v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.30.app` + `.zip`；GitHub Release `v1.2.30`
+  - 核心内容见上方"当前焦点"；存档 `SAVE_FORMAT_VERSION=4`、`SAVE_GAME_VERSION=10230`，与 v1.2.29 存档不兼容
+  - 素材工坊 v0.2.6（115 项 / 音频 62 项）；自检 --verify-all 111、audiopreview 62、unittest 13、UI 冒烟 129/129
+- **上一发布版本 v1.2.29：新版 macOS App 图标 + README 视觉化 + 发布流程图标化（2026-11-18）**
   - App 图标定稿：`art/icon/huntress/Huntress.icns`（02 Echo Array，香槟金中央色块，1024 画布 / 824 内容区 / 185.4 圆角 / 10 个尺寸 rep）；`art/icon/huntress/preview/` 含 macOS 预览、Dock、明暗/小尺寸设计板
   - 发布脚本 `.claude/skills/release.sh` 已内置：把 `Huntress.icns` 拷进 `Contents/Resources/`、写 `CFBundleIconFile`、校验 .icns 后再签名；`--package-only` 也会带上图标
   - README 全面视觉化：`art/readme/` 下的实际游戏截图（Ch1 Telamondo / Ch2 gate/sphere/upgrade/Warden / 开始页）、两张新绘构成主义海报（First Flight / Moonwell）、既有像素海报放大版、图标设计板与 Dock
@@ -82,7 +87,7 @@
 - `--selftest` 新增第二章 25 项回归及门禁→廊桥室内门禁→研究室的顺序流程；阶段截图 `/tmp/sfss_ch2_qa/`。
 - 工坊后端回归：`python3 -m unittest discover -s tools/asset_studio/tests -v`（GIF/像素比较需 Pillow）。
 - **第二章已完整贯通** — 七段主流程：门禁GATE→廊桥CORRIDOR→球体SPHERE→追逐CHASE→(室内门禁AIRLOCK)→研究室LAB→Boss BOSS→结局ENDED
-- Ch2 组件全貌：门禁真空门/扫描演出（ch2_gate.h）、廊桥室内门禁（ch2_airlock.h）、圆形研究室（ch2_lab.h）、章节Boss Warden（ch2_boss.h）、球体Boss（三连掉落/HP 同步/幽灵退场/旧版震动/异化排布）、自动出敌、pulse技能、技能球、NightElf升级+白色能量条三炮模式
+- Ch2 组件全貌：门禁真空门/扫描演出（ch2_gate.h）、廊桥室内门禁（ch2_airlock.h）、全屏球形研究室（ch2_lab.h：巨型观景穹顶/椭圆地板/中央基座）、章节Boss Aggregatrix（ch2_boss.h：透视六边形细胞膜盾 + 2/4 游离盾 + 扫描/锁定/激光 + 二阶段分裂 + 240 帧分阶段击败演出）、球体Boss（三连掉落/HP 同步/幽灵退场/旧版震动/异化排布）、自动出敌、pulse技能、技能球、NightElf升级+白色能量条三炮模式
 - Ch2 飞机切换：门禁/廊桥/球体/追逐段用 Ch2Trainer，研究室触碰暗夜精灵号后切换 NightElf
 - **存档系统已上线** — 测试模式退役为隐藏入口（--test），主菜单改为 LOAD GAME；
   暂停存档/读档回到存档瞬间同一帧 + AUTO 自动存档 + 存档界面 + 自由读档文件浏览器 + 设置持久化
@@ -90,12 +95,25 @@
 
 ### 开发路线
 ```
-✅ 第二章全部主线：球体Boss ✅ 自动出敌 ✅ pulse技能 ✅ NightElf升级 ✅ 门禁序列 ✅ 章节Boss ✅ 剧情串联
+✅ 第二章全部主线：球体Boss ✅ 自动出敌 ✅ pulse技能 ✅ NightElf升级 ✅ 门禁序列 ✅ 章节Boss（v1.2.30 重制 Aggregatrix）✅ 剧情串联
 ✅ 存档系统：暂停存档/读档回同一帧/AUTO 自动存档/自由读档/设置持久化（--selftest 全绿）
 → Chapter 3：Druid激活 + 敌人要塞章节设计（第三章旁白目前为占位）
 ```
 
 ### 已知脆弱点（修改前必须理解上下文）
+- **Ch2 关底 Boss（Ch2AggregatrixBoss）**：主盾命中 = `hitsMainBody()`（**透视反变换**后的六边形盾面 + 核心圆），绘制用 `projectShield()`、命中用 `shieldLocal()`，两者必须共用同一组常数（k=0.20 / hcomp=0.82 / SHIELD_CX=590）；透视方向为 **s=1/(1-u*k)**（右侧靠核心 / 近、左侧朝玩家 / 远），反变换是 **u=q/(1+q*k)**，改符号会画反且命中错位；
+  游离盾的扫描/锁定/激光计时全部在 `Escort::visit()` 里按固定顺序序列化，新增字段必须同步 `SAVE_FORMAT_VERSION`；
+  一阶段 A/B 靠 `restTimer = 60 / 90` 实现 0.5 秒错开，不要改成同步；二阶段激光间隔 = `300 + hash01(...)*120` 帧（5~7 秒，从开火到开火）；
+  半血 `takeDamage()` 先进 SPLIT（无敌 90 帧）再转 PHASE2；Boss 战不再召唤普通棱形敌人；
+  `ch2EnergyWallX()` 只在 C2_BOSS 返回 470，改活动范围/能量墙闪光时必须同步 updateGameplay 与 drawWallFlash；
+  击败演出固定 240 帧（`DEATH_FRAMES`），屏幕震动字段 `shakeTimer/shakeX/shakeY` 已入档，节点 QA 截图前必须清零避免嵌套渲染目标
+- **能量条与血量（v1.2.30）**：白色能量条只随时间充能（`NightElfEnergy::CHARGE_FRAMES = 900`，第 900 帧自动触发 15s 三炮），绿色脉冲只随时间充能（`Ch2PulseSystem::CHARGE_FRAMES = 300`，解锁后 5s 满）；`playerHitCount` / 各级 `hitCount` 不再给任何能量条充能，不要重新接回 `addEnergy` / `update(hits)`；
+  `Ch2PulseSystem::chargeProgress` 不参与存档，读档从 energy 继续；门禁阶段 `unlocked=false` 不会自动回充；技能球吸收要求 `energy==0`，吸收期间也不会自动充能；
+  `ch2PlayerHP` 是 **double**（0.5 步进），敌方子弹/激光伤害仍是 1.0；Pulse 释放 +0.5 并 clamp 到 `ch2PlayerMaxHP()`；HUD `HUDBase::drawHPHearts` 接受 double（满心=floor、余数≥0.5 画左半边半心）；
+  `SaveMeta.playerHP` 也是 double，`SAVE_FORMAT_VERSION=4`（v3 及更早存档不兼容），改 HP 签名时同步 `Ch2ShooterBase` 的 `double& hpRef` 与 Aggregatrix 的 `damagePlayer`
+- **Ch2 研究室（Ch2LabScene）**：现在是全屏球形大厅（**左右气闸门框已删除、地面不放额外设备**），`PARK_X/PARK_Y = (400,300)` 是暗夜精灵停放点（也是玩家升级触发点）；
+  `cx/cy/radius` 仍按旧存档布局入档（读取后由 reset 覆盖为 400/330/350）；
+  改房间尺寸时同步检查进入转场（`ch2EntryX()` 给研究室返回 300）与 QA 截图 04_lab
 - **球体碎裂**：数组顺序与 shatterOrder 不同，必须寻找仍在球体上的最小碎裂序号，不能用数组遍历配累加游标过滤，否则可能永久卡关。
 - **Ch2 球体 Boss（Ch2SphereBoss）**：`maxHp` 现在等于菱形总数，子弹只走 `hitDiamonds(3)`（返回实际掉落数并扣同数 HP），不要回到 `takeDamage(1)+popDiamonds(1)`；SHATTERING 先播 130 帧黑球幽灵（`drawGhost`），等 `allGrounded && stateTimer>=GHOST_END` 才进 SHAKING；SHAKING 的 `drawDebris` 必须保持改版前灰白 8px 清晰菱形，不要再加橙色光晕/拖尾/地面能量环，HUD 血条在 SHAKING 隐藏；追逐第一波只在 `autoSpawnPhase==1` 用 `forceSpawnFromShards()`（橙色/地面升起），否则会丢衔接；旧档用 `normalizeHpToCells()`。
 - **瞄准辅助**：吸附进度只在 updateGameplay 中推进；drawAimAssist/Side 默认只绘制，避免暂停与读档重绘改变状态。
@@ -112,7 +130,7 @@
   玩家穿过 x=640 触发白色淡出转场进入廊桥
 - **Ch2 转场计时**：`ch2FadeTimer` 现在是转场总计时（1..22 淡出 / 24 换场 / 30..96 左侧飞入），
   换场与飞机位置由 `updateCh2Transition()` 接管；不要在别处直接改它，也不要绕过 `beginCh2Transition()`
-- **Ch2 研究室绘制**：`C2_LAB / C2_BOSS / C2_ENDED` 统一画 `labScene`（完整圆厅，不再叠廊桥），
+- **Ch2 研究室绘制**：`C2_LAB / C2_BOSS / C2_ENDED` 统一画全屏 `labScene`（不再叠廊桥），
   `labScene.update()` 在公共 Ch2 段落里推进；读档/截图像素对比依赖这个更新顺序
 - **存档字段顺序即字节顺序**：任何新增"会被存档的可变状态"必须同时
   ①在对应类的 `visit()` 里按固定位置补上 ②改动 serializeAll 字段顺序/类型时把
@@ -150,13 +168,13 @@
   save_system.h = SaveArchive + SaveMeta + SaveSystem + FileBrowser + GameSettings（存档格式/IO/设置）
   save_menu.h = SaveMenu（读档列表/存档列表/文件浏览器/确认框 UI）
   ch1/ = Ch1Shockwave/Alien/Boss/Background
-  ch2/ = Ch2Background + ShooterBase + Danmaku + Aliens + SphereBoss + SkillOrb + Pulse + HUD + Gate + Airlock + Lab + WardenBoss
+  ch2/ = Ch2Background + ShooterBase + Danmaku + Aliens + SphereBoss + SkillOrb + Pulse + HUD + Gate + Airlock + Lab + AggregatrixBoss
   game.h = Game类（含全部状态机+update/draw+存档序列化)    main.cpp = main()
   ```
 - **存档序列化约定**：每个会被存档的类都实现 `template<class Ar> void visit(Ar& ar)`，
   字段顺序即存档字节顺序；`Game::serializeAll()` 按固定顺序串起全部子系统
 
-## 完整文件结构（v1.2.23 多文件架构）
+## 完整文件结构（v1.2.30 多文件架构）
 
 ### 编译入口
 
@@ -172,7 +190,7 @@ main.cpp            (82 lines)  #include 所有头文件 + main()（--test / --s
 | `constants.h` | 19 | WIN_WIDTH/WIN_HEIGHT/CENTER_X/HORIZON_Y + perspLeft/Right/Width |
 | `font.h` | 153 | Font — 5x7 位图字体渲染 |
 | `renderer.h` | 37 | Renderer — SDL 渲染器封装 |
-| `audio.h` | 485 | AudioEngine — 实时音频合成 + BGM + 全部 snd* 函数 |
+| `audio.h` | 1204 | AudioEngine — 实时音频合成 + BGM + 全部 snd* 函数 |
 | `floating_text.h` | 38 | FloatingTextManager |
 | `dialogue.h` | 273 | DialogueHistory + DialogueSystem + drawTextLine |
 | `narration.h` | 157 | NarrationSystem — 中心开幕旁白 |
@@ -183,9 +201,9 @@ main.cpp            (82 lines)  #include 所有头文件 + main()（--test / --s
 | `bullets.h` | 192 | BulletManager — addBullet/addBulletSideScrollAt/update/draw |
 | `chapter_manager.h` | 70 | ChapterManager — 章节配置/解锁/切换 |
 | `ui.h` | 185 | UIRenderer + MenuStateMachine + MenuKeys |
-| `save_system.h` | 533 | SaveArchive（读写双端序列化）+ SaveMeta + SaveSystem（路径/CRC/文件 IO）+ FileBrowser + GameSettings |
+| `save_system.h` | 552 | SaveArchive（读写双端序列化）+ SaveMeta + SaveSystem（路径/CRC/文件 IO）+ FileBrowser + GameSettings |
 | `save_menu.h` | 274 | SaveMenu — 读档列表/存档列表/迷你文件浏览器/确认框/提示条 |
-| `game.h` | 4592 | Game 类 — 全部状态机 + 全部 update/draw + 存档序列化 + 存/读档界面接线 |
+| `game.h` | 5383 | Game 类 — 全部状态机 + 全部 update/draw + 存档序列化 + 存/读档界面接线 |
 
 ### ch1/ 子目录: Chapter 1 战斗系统 (4 files)
 
@@ -201,17 +219,17 @@ main.cpp            (82 lines)  #include 所有头文件 + main()（--test / --s
 | 文件 | 行数 | 内容 |
 |------|------|------|
 | `ch2_background.h` | 1380 | Ch2Background — 侧滚廊桥背景（深空/行星/桁架/灯具/湿地倒影/前景栏杆） |
-| `ch2_shooter_base.h` | 160 | Ch2ShooterBase + NightElfEnergy（白色能量条） |
-| `ch2_hud.h` | 86 | HUDBase — drawScore/drawHPHearts/drawEnergyBar/drawEnergyBarWhite/drawBossBar |
+| `ch2_shooter_base.h` | 160 | Ch2ShooterBase + NightElfEnergy（白色能量条，15s 自动充能） |
+| `ch2_hud.h` | 204 | HUDBase — drawScore/drawHPHearts（含半心）/drawEnergyBar/drawEnergyBarWhite/drawBossBar |
 | `ch2_danmaku.h` | 224 | Ch2DanmakuManager — 螺旋弹幕敌人 |
 | `ch2_aliens.h` | 191 | Ch2AlienManager — 普敌管理（菱形造型，四边突袭；球体碎裂后橙色/地面升起的第一波） |
 | `ch2_sphere_boss.h` | 771 | Ch2SphereBoss — 菱形球体 Boss（每发掉 3 个/HP 同步/异化排布/幽灵退场/旧版震动），7 状态机 |
 | `ch2_skill_orb.h` | 211 | Ch2SkillOrb — 漂浮技能球 + 18边形护罩 + 吸收 |
-| `ch2_pulse.h` | 203 | Ch2PulseSystem — 绿色能量条 + Shift 单按释放冲击波 |
+| `ch2_pulse.h` | 239 | Ch2PulseSystem — 绿色能量条（5s 自动充能）+ Shift 单按释放冲击波 |
 | `ch2_gate.h` | 1089 | Ch2GateScene — 门禁场景（真空门造型+重启扫描演出+红光锁定/常亮+脉冲解锁+开门动画） |
 | `ch2_airlock.h` | 430 | Ch2AirlockScene — 廊桥尽头室内小型真空门禁（双门板/侧置扫描头/红光锁定/验证开门） |
-| `ch2_lab.h` | 487 | Ch2LabScene — 中央研究室（完整圆厅/观景窗/气闸/出口/基座全息） |
-| `ch2_boss.h` | 360 | Ch2WardenBoss — 章节Boss MOONWELL WARDEN（4 状态机+弹幕） |
+| `ch2_lab.h` | 463 | Ch2LabScene — 全屏球形研究室（巨型观景穹顶/透视椭圆地板/中央基座全息） |
+| `ch2_boss.h` | 1678 | Ch2AggregatrixBoss — 章节Boss AGGREGATRIX（透视六边盾/2→4 游离盾/狙线激光/二阶段分裂/击败演出，6 状态机） |
 
 ### 休眠资产 (grep `[DORMANT]` 查找)
 
@@ -236,8 +254,10 @@ main.cpp            (82 lines)  #include 所有头文件 + main()（--test / --s
   对话更新/脉冲释放/白色能量等共享逻辑放公共区；Boss 死亡时同步 `ch2Flow = C2_ENDED` 再触发结局旁白
 - **Ch2 球体Boss 入场**：正常流程用 `startEnteringAt(scrollX)`（世界坐标=当前滚动+1200），
   测试模式用 `startEntering()`（依赖滚动从 0 开始）
-- **Ch2 章节Boss**：Ch2WardenBoss 独立类（ENTERING→FIGHT→ENRAGED→DYING），
-  弹幕三模式循环+召唤普敌增援；Boss 受击计入 playerHitCount（白/绿能量条联动）
+- **Ch2 章节Boss**：Ch2AggregatrixBoss 独立类（ENTERING→PHASE1→SPLIT→PHASE2→DYING），
+  主体三模式弹幕循环；游离盾独立状态机（E_IDLE→E_SCAN→E_BLINK→E_FIRE）；Boss 受击只做反馈，不再给任何能量条充能
+- **Ch2 章节Boss 玩家边界**：Boss 战 `ch2EnergyWallX()` 把机头活动边界从 642 收缩到 470，并绘制淡红能量帘；
+  不在 Boss 战以外的段落生效
 - **语音系统（VOICE OVER）**：旁白页/对话行切换时播放配音；文本→文件映射由
   `voice/voice_manifest.txt`（`<lang> <crc32(英文原文)> <相对路径>`，启动时加载）提供，
   文本改动自动映射新文件，缺失文件静默降级（对话保留合成电报音）；

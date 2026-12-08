@@ -61,7 +61,7 @@ class Ch2AlienManager : public Ch2ShooterBase {
     }
 
 public:
-    Ch2AlienManager(int& hp, bool& go) : Ch2ShooterBase(hp, go) {}
+    Ch2AlienManager(double& hp, bool& go) : Ch2ShooterBase(hp, go) {}
     void reset() { aliens.clear(); resetBase(); }
     void clearAll() { aliens.clear(); bullets.clear(); }
     void forceSpawn() { spawnOne(); }

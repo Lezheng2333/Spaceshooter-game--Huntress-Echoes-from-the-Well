@@ -189,51 +189,104 @@ inline void registerSphereBoss() {
 }
 
 // ============================================================
-// 第二章 Boss · MOONWELL WARDEN
+// 第二章 Boss · AGGREGATRIX（聚合母体 / 消化母体方案）
 // ============================================================
-struct WardenHost {
-    Ch2WardenBoss boss;
+// 只走公有 API：startEntering / update / takeDamage / draw / drawBullets / drawHPBar。
+// escorts / state 等字段是 public 的，预览可以摆出「扫描 / 锁定 / 激光」姿态。
+struct AggregatrixHost {
+    Ch2AggregatrixBoss boss;
     ParticleManager pm;
     AudioEngine audio;
     FloatingTextManager ft;
     Player pl;
     Font font;
-    int hp; bool go;
-    Ch2Background bg;
-    WardenHost() : hp(3), go(false) { pl.setX(100); pl.setY(300); }
+    double hp; bool go;
+    AggregatrixHost() : hp(99), go(false) { pl.setX(140); pl.setY(300); }
 };
 
-// 推进到目标状态（用公有 getState() 判断）
-static int advanceToWardenState(WardenHost* st, Ch2WardenBoss::State target, int limit) {
+static int advanceToAggState(AggregatrixHost* st, Ch2AggregatrixBoss::State target, int limit) {
     int i = 0;
     for (; i < limit; ++i) {
         if (st->boss.getState() == target) return i;
         st->boss.update(st->pl, st->hp, st->go, st->pm, st->audio, st->ft);
+        st->pm.update(); st->pm.removeInactive();
+        if (st->hp <= 1) st->hp = 99;       // 预览里不让"玩家"被打死
     }
     return i;
 }
 
-static void drawWarden(DrawCtx& c) {
-    WardenHost* st = (WardenHost*)c.priv;
-    if (!st) {
-        st = new WardenHost();
-        c.priv = st;
-        st->boss.startEntering();            // reset() 后进入 ENTERING
-        if (!c.S("entering")) advanceToWardenState(st, Ch2WardenBoss::FIGHT, 600);
+// 预览增强：在"玩家"位置画一个小小的准星，让狙线/激光有明确落点。
+static void overlayAggregatrix(DrawCtx& c) {
+    SDL_SetRenderDrawColor(c.r, 150, 200, 235, 120);
+    SDL_Rect rc = {132, 292, 16, 16};
+    SDL_RenderDrawRect(c.r, &rc);
+    SDL_RenderDrawLine(c.r, 140, 288, 140, 296);
+    SDL_RenderDrawLine(c.r, 140, 304, 140, 312);
+    SDL_RenderDrawLine(c.r, 128, 300, 136, 300);
+    SDL_RenderDrawLine(c.r, 144, 300, 152, 300);
+    SDL_RenderDrawPoint(c.r, 140, 300);
+}
 
-        if (c.S("enraged")) {
-            st->boss.takeDamage(Ch2WardenBoss::MAX_HP - Ch2WardenBoss::ENRAGE_HP + 1);
+static void drawAggregatrix(DrawCtx& c) {
+    AggregatrixHost* st = (AggregatrixHost*)c.priv;
+    if (!st) {
+        st = new AggregatrixHost();
+        c.priv = st;
+        st->boss.startEntering();
+        if (!c.S("entering")) {
+            advanceToAggState(st, Ch2AggregatrixBoss::PHASE1, 600);
+        }
+        if (c.S("split")) {
+            // 走到真实的半血分裂：takeDamage → SPLIT，再推进到分裂中段
+            st->boss.takeDamage(Ch2AggregatrixBoss::MAX_HP - Ch2AggregatrixBoss::SPLIT_HP + 1);
+            for (int i = 0; i < 55; ++i) {
+                st->boss.update(st->pl, st->hp, st->go, st->pm, st->audio, st->ft);
+                st->pm.update(); st->pm.removeInactive();
+            }
+        }
+        if (c.S("phase2") || c.S("laser")) {
+            if (c.S("phase2")) {
+                st->boss.takeDamage(Ch2AggregatrixBoss::MAX_HP - Ch2AggregatrixBoss::SPLIT_HP + 1);
+                advanceToAggState(st, Ch2AggregatrixBoss::PHASE2, 300);
+            } else {
+                advanceToAggState(st, Ch2AggregatrixBoss::PHASE1, 600);
+            }
         }
         if (c.S("dying")) {
-            // 走游戏真实的死亡路径（takeDamage 里 hp<=0 → DYING）
-            st->boss.takeDamage(Ch2WardenBoss::MAX_HP + 1);
+            st->boss.takeDamage(Ch2AggregatrixBoss::MAX_HP + 1);
+        }
+        if (c.S("scan") && !st->boss.escorts.empty()) {
+            for (size_t i = 0; i < st->boss.escorts.size(); ++i) {
+                st->boss.escorts[i].phase = Ch2AggregatrixBoss::E_SCAN;
+                st->boss.escorts[i].timer = (int)(i * 24);
+                st->boss.escorts[i].scanX = st->pl.getX();
+                st->boss.escorts[i].scanY = st->pl.getY();
+            }
+        }
+        if (c.S("laser") && st->boss.escorts.size() >= 2) {
+            // 一枚开火、一枚闪烁锁定，正好展示两种提示
+            st->boss.escorts[0].phase = Ch2AggregatrixBoss::E_FIRE;
+            st->boss.escorts[0].timer = 12;
+            st->boss.escorts[0].fireX = st->boss.escorts[0].x;
+            st->boss.escorts[0].fireY = st->boss.escorts[0].y;
+            st->boss.escorts[0].aimX = st->pl.getX();
+            st->boss.escorts[0].aimY = st->pl.getY();
+            st->boss.escorts[1].phase = Ch2AggregatrixBoss::E_BLINK;
+            st->boss.escorts[1].timer = 20;
+            st->boss.escorts[1].fireX = st->boss.escorts[1].x;
+            st->boss.escorts[1].fireY = st->boss.escorts[1].y;
+            st->boss.escorts[1].aimX = st->pl.getX() + 60.0;
+            st->boss.escorts[1].aimY = st->pl.getY() - 40.0;
         }
     }
+
+    bool posed = c.S("scan") || c.S("laser") || c.S("split");
     int frames = (int)c.P("advance", 90);
-    int steps = c.frame == 0 ? frames : 1;
+    int steps = posed ? 0 : (c.frame == 0 ? frames : 1);
     for (int i = 0; i < steps; ++i) {
         st->boss.update(st->pl, st->hp, st->go, st->pm, st->audio, st->ft);
         st->pm.update(); st->pm.removeInactive();
+        if (st->hp <= 1) st->hp = 99;
     }
 
     st->pm.draw(c.r);
@@ -242,29 +295,35 @@ static void drawWarden(DrawCtx& c) {
     if (c.P("hpbar", 1) > 0.5)   st->boss.drawHPBar(c.r, st->font);
 }
 
-inline void registerWarden() {
-    reg("ch2.boss.warden", "第二章 Boss · MOONWELL WARDEN", "ch2", "boss")
-        .describe("第二章章末 Boss：悬停的菱形核心 + 旋转碎片环 + 扫掠刀锋。"
-                  "四种状态：入场（无敌下降）→ 战斗（放射爆发 / 瞄准齐射 / 螺旋 三种弹幕循环）"
-                  "→ 暴怒（血量低于 50%，更快更密）→ 濒死（连锁爆炸）。")
-        .from("v2.0.0/multiple code files/ch2/ch2_boss.h:241 (Ch2WardenBoss::draw, "
-              "Ch2WardenBoss::drawBullets, Ch2WardenBoss::drawHPBar)")
-        .tag("Boss").tag("第二章").tag("多阶段").tag("弹幕").tag("动画")
-        .state_("entering", "入场")
-        .state_("fight",    "战斗")
-        .state_("enraged",  "暴怒")
+inline void registerAggregatrix() {
+    reg("ch2.boss.aggregatrix", "第二章 Boss · AGGREGATRIX", "ch2", "boss")
+        .describe("第二章章末 Boss：小型心脏（竖瞳）+ 六边形细胞膜大盾 + 2/4 枚卵形游离盾。"
+                  "游离盾独立执行「3 秒扫描红线 → 1 秒闪烁加速锁定 → 1 秒熔融激光」；"
+                  "半血像细胞有丝分裂一样二变四，四盾按对角线成对、各自节奏，"
+                  "每盾激光间隔 5~7 秒随机；主体弹幕数量/频率在二阶段下降。"
+                  "状态：入场 / 一阶段 / 扫描 / 激光 / 分裂瞬间 / 二阶段 / 濒死。")
+        .from("v2.0.0/multiple code files/ch2/ch2_boss.h:1 (Ch2AggregatrixBoss::draw, "
+              "Ch2AggregatrixBoss::drawBullets, Ch2AggregatrixBoss::drawHPBar)")
+        .tag("Boss").tag("第二章").tag("多阶段").tag("六边形").tag("激光").tag("动画")
+        .state_("entering", "入场（盾面组装）")
+        .state_("phase1",   "一阶段 · 巡航")
+        .state_("scan",     "一阶段 · 扫描")
+        .state_("laser",    "一阶段 · 激光")
+        .state_("split",    "二阶段 · 分裂瞬间")
+        .state_("phase2",   "二阶段 · 四盾")
         .state_("dying",    "濒死（爆炸阶段）")
         .param("advance", "推进帧数", 0, 900, 90, 10)
         .param("bullets", "显示弹幕", 0,   1,  1, 1)
         .param("hpbar",   "显示血条", 0,   1,  1, 1)
-        .withScene("ch2.bg.corridor")
+        .withScene("ch2.scene.lab")
         .framesN(20)
-        .drawFn(drawWarden);
+        .overlayFn(overlayAggregatrix)
+        .drawFn(drawAggregatrix);
 }
 
 inline void registerAllBosses() {
     registerCh1Boss();
     registerCh1BossHpBar();
     registerSphereBoss();
-    registerWarden();
+    registerAggregatrix();
 }

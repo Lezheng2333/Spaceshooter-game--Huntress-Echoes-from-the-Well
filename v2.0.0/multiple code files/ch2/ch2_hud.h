@@ -35,19 +35,21 @@ public:
 
     // forceHearts=true：第二章玩家血条始终使用像素爱心（NightElf 为 5 颗）。
     // forceHearts=false：沿用第一章基地完整度的绿色分段条。
-    static void drawHPHearts(SDL_Renderer* r, const Font& font, int hp, int maxHp, int rightEdge, int y,
+    static void drawHPHearts(SDL_Renderer* r, const Font& font, double hp, int maxHp, int rightEdge, int y,
                              bool forceHearts = false) {
         (void)font;
         if (maxHp > 3 && !forceHearts) {
             // 第一章基地完整度：绿色分段条，比红色星号更接近"基地护盾"。
             const int segW = 9, segH = 5, gap = 4;
+            int segFull = (int)std::floor(hp + 1e-6);
             for (int i = 0; i < maxHp; ++i) {
                 int hx = rightEdge - 10 - i * (segW + gap);
-                SDL_SetRenderDrawColor(r, i < hp ? 46 : 28, i < hp ? 209 : 52,
-                                       i < hp ? 116 : 48, 255);
+                bool on = (i < segFull);
+                SDL_SetRenderDrawColor(r, on ? 46 : 28, on ? 209 : 52,
+                                       on ? 116 : 48, 255);
                 SDL_Rect rr = {hx - segW, y, segW, segH};
                 SDL_RenderFillRect(r, &rr);
-                if (i < hp) {
+                if (on) {
                     SDL_SetRenderDrawColor(r, 150, 255, 190, 42);
                     SDL_Rect glow = {hx - segW - 1, y - 1, segW + 2, segH + 2};
                     SDL_RenderDrawRect(r, &glow);
@@ -68,17 +70,25 @@ public:
             const int CELL = 2;
             const int HEART_W = 7 * CELL;
             const int GAP = 3;
+            // v1.2.30: 脉冲回血改为 +0.5 HP，显示为"半颗心"。
+            // 满心 = 整数部分；小数部分 >=0.5 的下一颗心只点亮左半边。
+            int fullHearts = (int)std::floor(hp + 1e-6);
+            if (fullHearts > maxHp) fullHearts = maxHp;
+            bool hasHalf = (hp - (double)fullHearts) >= 0.5 - 1e-6;
             for (int i = 0; i < maxHp; ++i) {
                 int hx = rightEdge - HEART_W - i * (HEART_W + GAP);
                 int hy = y;
-                bool full = (i < hp);
+                bool full = (i < fullHearts);
+                bool half = (!full && i == fullHearts && hasHalf);
                 for (int row = 0; row < 7; ++row) {
                     for (int col = 0; col < 7; ++col) {
                         char q = HEART[row][col];
                         if (q == '0') continue;
+                        // 半心只点亮左半边像素，右半边保持空槽暗色轮廓。
+                        bool lit = full || (half && col < 4);
                         int cr, cg, cb;
-                        if (!full) {
-                            // 空槽仍保留完整心形轮廓，但内部压暗。
+                        if (!lit) {
+                            // 空槽 / 半心的右半边：保留完整心形轮廓，但内部压暗。
                             if (q == '2') { cr = 68; cg = 27; cb = 34; }
                             else          { cr = 35; cg = 16; cb = 22; }
                         } else if (q == '2') {

@@ -29,7 +29,7 @@ class Ch2DanmakuManager : public Ch2ShooterBase {
     }
 
 public:
-    Ch2DanmakuManager(int& hp, bool& go) : Ch2ShooterBase(hp, go) {}
+    Ch2DanmakuManager(double& hp, bool& go) : Ch2ShooterBase(hp, go) {}
     void reset() { enemies.clear(); resetBase(); }
     void clearAll() { enemies.clear(); bullets.clear(); }
 

@@ -120,7 +120,7 @@ class Game {
     static const int NIGHTELF_MAX_HP = 5;
     static const int NIGHTELF_UPGRADE_SWAP_FRAME = 180;
     static const int NIGHTELF_UPGRADE_SEQUENCE_END = 300;
-    int ch2PlayerHP; bool ch2GameOver;
+    double ch2PlayerHP; bool ch2GameOver;
     Ch2AlienManager ch2AlienMgr;
     Ch2DanmakuManager dmMgr;
     int dmFireCooldown;    // player fire cooldown in side-scroll mode
@@ -147,7 +147,7 @@ class Game {
     bool ch2LabInitDone;
     Ch2GateScene gateScene;
     Ch2LabScene labScene;
-    Ch2WardenBoss wardenBoss;
+    Ch2AggregatrixBoss aggregatrixBoss;
     int labUpgradeState;  // 0=approach, 1=upgrading animation, 2=done
     int labUpgradeTimer;
     bool ch2EpilogueStarted;
@@ -213,7 +213,7 @@ public:
           missionCompleteShown(false), missionComplete(false), mcMenuSelection(0),
           isNormalPlay(false),
           wallFlashTimer(0), wallContactY(0), wallAnimFrame(0),
-          ch2PlayerHP(3), ch2GameOver(false),
+          ch2PlayerHP(3.0), ch2GameOver(false),
           ch2AlienMgr(ch2PlayerHP, ch2GameOver), dmMgr(ch2PlayerHP, ch2GameOver),
           dmFireCooldown(0), sphereBossActive(false), playerHitCount(0), tripleBeepCounter(0),
           pulseOrbDropped(false), shiftWas(true), shiftJustPressed(false),
@@ -330,7 +330,7 @@ public:
         audio.setUpgradeMusic(false);
         ch2Flow = C2_GATE; ch2PhaseTimer = 0; ch2FadeTimer = 0;
         ch2GateInitDone = false; ch2LabInitDone = false;
-        gateScene.reset(); labScene.reset(); wardenBoss.reset();
+        gateScene.reset(); labScene.reset(); aggregatrixBoss.reset();
         labUpgradeState = 0; labUpgradeTimer = 0; ch2EpilogueStarted = false;
         dGateQueued = false; dMoonwellQueued = false; dCorridorQueued = false;
         dSphereIntroQueued = false; dSphereActQueued = false;
@@ -383,12 +383,14 @@ public:
             if (f2Now && !f2Was) renderer.toggleCRT();
             f2Was = f2Now;
 
-            bool wardenFight = chapterMgr.getConfig().isSideScrolling &&
-                (wardenBoss.getState() == Ch2WardenBoss::FIGHT || wardenBoss.getState() == Ch2WardenBoss::ENRAGED);
+            bool aggregatrixFight = chapterMgr.getConfig().isSideScrolling &&
+                (aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE1 ||
+                 aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE2 ||
+                 aggregatrixBoss.getState() == Ch2AggregatrixBoss::SPLIT);
             bool ch1BossFight = !chapterMgr.getConfig().isSideScrolling &&
                 (phase == PHASE_BOSS_INTRO || phase == PHASE_BOSS_FIGHT ||
                  phase == PHASE_BOSS_PHASE2 || phase == PHASE_BOSS_DEFEAT);
-            audio.setBossMusic(ch1BossFight || wardenFight);
+            audio.setBossMusic(ch1BossFight || aggregatrixFight);
             // 标题/章节/主菜单选项使用专门的慢速主题；暂停、读档、结算仍静音。
             // 从暂停进入 OPTIONS/SOUND 时不重新起标题曲，避免暂停被错误地"解冻"。
             bool startTheme = atStartScreen || atChapterSelect ||
@@ -405,9 +407,9 @@ public:
             if (chapterMgr.getConfig().isSideScrolling) {
                 if (ch2Flow == C2_CORRIDOR || ch2Flow == C2_SPHERE || ch2Flow == C2_BOSS)
                     musicIntensity = 1;
-                if (ch2Flow == C2_CHASE || ch2Flow == C2_AIRLOCK || wardenFight)
+                if (ch2Flow == C2_CHASE || ch2Flow == C2_AIRLOCK || aggregatrixFight)
                     musicIntensity = 2;
-                if (wardenBoss.getState() == Ch2WardenBoss::ENRAGED) musicIntensity = 2;
+                if (aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE2) musicIntensity = 2;
             } else if (phase == PHASE_BOSS_INTRO || phase == PHASE_BOSS_FIGHT) {
                 musicIntensity = 1;                 // demo boss layer 1
             } else if (phase == PHASE_BOSS_PHASE2 || phase == PHASE_BOSS_DEFEAT) {
@@ -732,7 +734,7 @@ public:
                ch2Flow, (int)gateScene.getStage(), dialogueSys.isActive() ? 1 : 0);
         failures += selfTestRoundTrip("ch2-gate", keys);
 
-        // ---- 场景 3：第二章章节 Boss（Warden 弹幕循环 + 召唤增援）----
+        // ---- 场景 3：第二章章节 Boss（Aggregatrix 盾面/游离盾/激光 + 二阶段分裂）----
         chapterMgr.selectChapter(1);
         resetGame();
         atStartScreen = false; isNormalPlay = true;
@@ -743,15 +745,35 @@ public:
         nightElf.setX(150); nightElf.setY(300);
         pulseSystem.unlocked = true; pulseSystem.energy = 20;
         autoSpawnPhase = 6;
-        wardenBoss.startEntering();
+        aggregatrixBoss.startEntering();
         for (int i = 0; i < 420; ++i) {
             updateGameplay(keys.data());
             if (i % 60 == 0) { ch2PlayerHP = 3; ch2GameOver = false; gameOver = false; }
         }
-        printf("[selftest] scene ch2-warden: bossState=%d hp=%d bossBullets=%d aliens=%d\n",
-               (int)wardenBoss.getState(), wardenBoss.getHp(), (int)wardenBoss.bullets.size(),
-               ch2AlienMgr.countLiving());
-        failures += selfTestRoundTrip("ch2-warden", keys);
+        printf("[selftest] scene ch2-aggregatrix: bossState=%d hp=%d bossBullets=%d escorts=%d aliens=%d\n",
+               (int)aggregatrixBoss.getState(), aggregatrixBoss.getHp(), (int)aggregatrixBoss.bullets.size(),
+               (int)aggregatrixBoss.escorts.size(), ch2AlienMgr.countLiving());
+
+        // 激光命中 / 打空：强制一枚游离盾朝固定点开火，玩家站在线上应掉血，站开不应掉血
+        if (!aggregatrixBoss.escorts.empty()) {
+            aggregatrixBoss.clearBullets();
+            ch2PlayerHP = 5; ch2GameOver = false; gameOver = false;
+            nightElf.setInvFrames(0); nightElf.setX(300); nightElf.setY(300);
+            Ch2AggregatrixBoss::Escort& le = aggregatrixBoss.escorts[0];
+            le.phase = Ch2AggregatrixBoss::E_FIRE; le.timer = 0;
+            le.fireX = 600; le.fireY = 300; le.aimX = 300; le.aimY = 300;
+            updateGameplay(keys.data());
+            bool laserHit = (ch2PlayerHP == 4);
+            ch2PlayerHP = 5; ch2GameOver = false; gameOver = false;
+            nightElf.setInvFrames(0); nightElf.setX(300); nightElf.setY(120);
+            le.phase = Ch2AggregatrixBoss::E_FIRE; le.timer = 0;
+            updateGameplay(keys.data());
+            bool laserMiss = (ch2PlayerHP == 5);
+            printf("[selftest] aggregatrix laser: hit=%d miss=%d\n",
+                   laserHit ? 1 : 0, laserMiss ? 1 : 0);
+            if (!laserHit || !laserMiss) failures++;
+        }
+        failures += selfTestRoundTrip("ch2-aggregatrix", keys);
 
         // ---- 场景 4：第一章 Boss 战（透视背景 + 冲击波 + Telamondo）----
         chapterMgr.selectChapter(0);
@@ -983,6 +1005,7 @@ public:
         check(lab && pulseSystem.unlocked && score >= 30, "waves/orb/absorption/reinforcements to lab");
         check(sawPulseTutorial, "pulse tutorial shown after orb absorption");
         if (lab) {
+            nodeHealCh2();   // 清除此前战斗残留的 gameOver，否则截图会走 gameOver 背景分支
             // 转场中段：飞机从左侧飞入研究室（灯柱正在逐段通电）
             nodeRunUntil(k, 300, [this]{ return ch2FadeTimer >= 55; });
             snap("04b_lab_flyin");
@@ -1029,16 +1052,59 @@ public:
             }
             check(sawUpgradeFlash, "NightElf upgrade gold-flash sequence played");
             check(sawNightElfPopup, "NightElf skill card shown after upgrade music/fx");
-            check(bossReady && player == &nightElf, "lab upgrades to NightElf and starts Warden");
-            check(wardenBoss.getMaxHp() == 500, "Warden max HP is 500");
-            nodeRunUntil(k, 1000, [this]{ return wardenBoss.getState() == Ch2WardenBoss::FIGHT; });
-            snap("05_warden");
-            wardenBoss.takeDamage(Ch2WardenBoss::ENRAGE_HP);
-            check(wardenBoss.getState() == Ch2WardenBoss::ENRAGED, "Warden enrage threshold");
-            wardenBoss.takeDamage(Ch2WardenBoss::MAX_HP);
-            snap("06_warden_dying");
+            check(bossReady && player == &nightElf, "lab upgrades to NightElf and starts Aggregatrix");
+            check(aggregatrixBoss.getMaxHp() == 500, "Aggregatrix max HP is 500");
+            nodeRunUntil(k, 1000, [this]{ return aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE1; });
+            check(aggregatrixBoss.escorts.size() == 2 &&
+                  std::abs((int)aggregatrixBoss.escorts[0].restTimer -
+                           (int)aggregatrixBoss.escorts[1].restTimer) == 30,
+                  "phase1 escorts stagger scan start by 0.5s");
+            ch2PlayerHP = 4.5;   // QA：满 5 心时故意留半颗心，核对 HUD 半心绘制
+            snap("05_aggregatrix");
+            // 等一枚游离盾进入扫描/锁定/激光，给 QA 留一张"狙线"截图
+            nodeRunUntil(k, 700, [this]{
+                for (size_t i = 0; i < aggregatrixBoss.escorts.size(); ++i) {
+                    int ph = aggregatrixBoss.escorts[i].phase;
+                    if (ph == Ch2AggregatrixBoss::E_BLINK || ph == Ch2AggregatrixBoss::E_FIRE) return true;
+                }
+                return false;
+            });
+            ch2PlayerHP = NIGHTELF_MAX_HP; ch2GameOver = false; gameOver = false;
+            snap("05b_aggregatrix_aim");
+            aggregatrixBoss.takeDamage(Ch2AggregatrixBoss::SPLIT_HP);
+            check(aggregatrixBoss.getState() == Ch2AggregatrixBoss::SPLIT, "Aggregatrix split threshold");
+            nodeRun(k, 34);
+            snap("05b2_aggregatrix_split");
+            nodeRunUntil(k, 300, [this]{ return aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE2; });
+            check(aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE2 &&
+                  aggregatrixBoss.escorts.size() == 4, "Aggregatrix splits into four escorts");
+            snap("05c_aggregatrix_phase2");
+            // v1.2.30：Pulse 释放回 0.5 HP（HUD 显示半颗心）
+            ch2PlayerHP = 4.0; ch2GameOver = false; gameOver = false;
+            player->setInvFrames(120);
+            pulseSystem.unlocked = true;
+            pulseSystem.energy = Ch2PulseSystem::MAX_ENERGY;
+            shiftWas = false; shiftJustPressed = false;
+            k[SDL_SCANCODE_LSHIFT] = 1;
+            nodeStep(k.data());
+            k[SDL_SCANCODE_LSHIFT] = 0;
+            player->setInvFrames(0);
+            check(std::fabs(ch2PlayerHP - 4.5) < 1e-6, "pulse release heals 0.5 HP");
+            pulseSystem.waves.clear();
+            aggregatrixBoss.takeDamage(Ch2AggregatrixBoss::MAX_HP);
+            aggregatrixBoss.shakeTimer = 0; aggregatrixBoss.shakeX = 0; aggregatrixBoss.shakeY = 0;
+            snap("06_aggregatrix_dying");
+            nodeRun(k, 62);
+            aggregatrixBoss.shakeTimer = 0; aggregatrixBoss.shakeX = 0; aggregatrixBoss.shakeY = 0;
+            snap("06b_aggregatrix_death_mid");
+            nodeRun(k, 92);
+            aggregatrixBoss.shakeTimer = 0; aggregatrixBoss.shakeX = 0; aggregatrixBoss.shakeY = 0;
+            snap("06c_aggregatrix_implosion");
+            nodeRun(k, 62);
+            aggregatrixBoss.shakeTimer = 0; aggregatrixBoss.shakeX = 0; aggregatrixBoss.shakeY = 0;
+            snap("06d_aggregatrix_aftermath");
             nodeRunUntil(k, 1000, [this]{ return ch2Flow == C2_ENDED; });
-            check(ch2Flow == C2_ENDED && inNarration && wardenBoss.isDefeated(), "Warden death enters epilogue");
+            check(ch2Flow == C2_ENDED && inNarration && aggregatrixBoss.isDefeated(), "Aggregatrix death enters epilogue");
             for (int i = 0; i < 12000 && inNarration; ++i) {
                 k[SDL_SCANCODE_RETURN] = (i % 2 == 0);
                 updateNarration(k.data());
@@ -1048,6 +1114,25 @@ public:
             check(missionComplete, "epilogue reaches mission complete");
             nodeRun(k, 80);
             snap("07_ended");
+        }
+
+        // 能量条自动充能时序（v1.2.30）：白色 15s、绿色 5s，命中不再充能
+        {
+            NightElfEnergy pe;
+            pe.reset();
+            int wf = 0;
+            while (!pe.isTripleActive() && wf < 1200) { pe.update(); ++wf; }
+            check(wf == 900 && pe.isTripleActive(), "white energy auto-charges in 15s");
+            pe.onHit();
+            check(pe.isTripleActive(), "white energy hits no longer charge");
+
+            Ch2PulseSystem gp;
+            gp.reset();
+            gp.unlocked = true;
+            gp.energy = 0;
+            int pf = 0;
+            while (!gp.isFull() && pf < 600) { gp.update(); ++pf; }
+            check(pf == 300 && gp.isFull(), "pulse auto-charges in 5s");
         }
         return failures;
     }
@@ -1324,10 +1409,10 @@ public:
             {"n28_ch2_nightelf_triple.sav","第二章 · 暗夜精灵三连发","白色能量满 → 三炮齐射模式"},
             {"n29_ch2_lab.sav",          "第二章 · 中央研究室",      "圆形研究室，暗夜精灵号停在基座"},
             {"n30_ch2_lab_upgrade.sav",  "第二章 · 研究室升级",      "升级动画中（白色粒子汇聚）"},
-            {"n31_ch2_boss_intro.sav",   "第二章 · Warden 登场",     "章节 Boss MOONWELL WARDEN 降下"},
-            {"n32_ch2_boss_fight.sav",   "第二章 · Warden 战斗",     "满血弹幕循环（放射/瞄准/螺旋）"},
-            {"n33_ch2_boss_enraged.sav", "第二章 · Warden 狂暴",     "半血以下 ENRAGED，弹幕更密"},
-            {"n34_ch2_boss_dying.sav",   "第二章 · Warden 击破",     "链式爆炸演出 → 结局旁白"}
+            {"n31_ch2_boss_intro.sav",   "第二章 · Aggregatrix 登场", "章节 Boss AGGREGATRIX 从核心侧组装六边形盾与游离盾"},
+            {"n32_ch2_boss_fight.sav",   "第二章 · Aggregatrix 战斗", "满血：主体弹幕 + 游离盾错开 0.5s 的扫描/锁定/激光"},
+            {"n33_ch2_boss_split.sav",   "第二章 · Aggregatrix 分裂", "半血：二变四有丝分裂，四盾各自 5~7 秒激光"},
+            {"n34_ch2_boss_dying.sav",   "第二章 · Aggregatrix 击破", "链式爆炸演出 → 结局旁白"}
         };
         return t;
     }
@@ -1636,29 +1721,30 @@ public:
                 nodeRunUntil(k, 300, [this]{ return labUpgradeState == 1; });
                 nodeRun(k, 25);
                 break;
-            case 30:  // Warden 登场
+            case 30:  // Aggregatrix 登场
                 nodeCh2BossBase(false);
                 nodeRun(k, 55);
                 break;
-            case 31:  // Warden 战斗
+            case 31:  // Aggregatrix 战斗
                 nodeCh2BossBase(false);
-                nodeCh2WardenToFight(k);
+                nodeCh2BossToFight(k);
                 nodeRun(fire, 110);
                 nodeHealCh2();
                 break;
-            case 32:  // Warden 狂暴
+            case 32:  // Aggregatrix 分裂（半血 → 二变四）
                 nodeCh2BossBase(false);
-                nodeCh2WardenToFight(k);
-                wardenBoss.hp = Ch2WardenBoss::ENRAGE_HP + 5;
-                wardenBoss.takeDamage(10);                     // → ENRAGED
+                nodeCh2BossToFight(k);
+                aggregatrixBoss.hp = Ch2AggregatrixBoss::SPLIT_HP + 5;
+                aggregatrixBoss.takeDamage(10);                     // → SPLIT
+                nodeRunUntil(k, 300, [this]{ return aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE2; });
                 nodeRun(fire, 90);
                 nodeHealCh2();
                 break;
-            case 33:  // Warden 击破演出
+            case 33:  // Aggregatrix 击破演出
                 nodeCh2BossBase(false);
-                nodeCh2WardenToFight(k);
-                wardenBoss.hp = 5;
-                wardenBoss.takeDamage(10);                     // → DYING（未到结局旁白）
+                nodeCh2BossToFight(k);
+                aggregatrixBoss.hp = 5;
+                aggregatrixBoss.takeDamage(10);                     // → DYING（未到结局旁白）
                 nodeRun(k, 40);
                 nodeHealCh2();
                 break;
@@ -1736,10 +1822,10 @@ public:
         pulseSystem.unlocked = true;
         pulseSystem.energy = Ch2PulseSystem::MAX_ENERGY;
         autoSpawnPhase = 6;                 // 右侧能量墙重新开启
-        wardenBoss.startEntering();
+        aggregatrixBoss.startEntering();
     }
-    void nodeCh2WardenToFight(const std::vector<Uint8>& keys) {
-        nodeRunUntil(keys, 1200, [this]{ return wardenBoss.getState() == Ch2WardenBoss::FIGHT; });
+    void nodeCh2BossToFight(const std::vector<Uint8>& keys) {
+        nodeRunUntil(keys, 1200, [this]{ return aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE1; });
     }
 
     // ---- 节点状态自校验：确认 buildNodeState() 真的把游戏摆到了该节点 ----
@@ -1800,14 +1886,17 @@ public:
                      snprintf(buf, n, "expect LAB arrival (flow=%d upgrade=%d)", ch2Flow, labUpgradeState); return buf;
             case 29: if (ch2Flow == C2_LAB && labUpgradeState == 1) return nullptr;
                      snprintf(buf, n, "expect LAB upgrade anim (flow=%d upgrade=%d t=%d)", ch2Flow, labUpgradeState, labUpgradeTimer); return buf;
-            case 30: if (wardenBoss.getState() == Ch2WardenBoss::ENTERING) return nullptr;
-                     snprintf(buf, n, "expect warden ENTERING (state=%d)", (int)wardenBoss.getState()); return buf;
-            case 31: if (wardenBoss.getState() == Ch2WardenBoss::FIGHT) return nullptr;
-                     snprintf(buf, n, "expect warden FIGHT (state=%d hp=%d)", (int)wardenBoss.getState(), wardenBoss.getHp()); return buf;
-            case 32: if (wardenBoss.getState() == Ch2WardenBoss::ENRAGED) return nullptr;
-                     snprintf(buf, n, "expect warden ENRAGED (state=%d hp=%d)", (int)wardenBoss.getState(), wardenBoss.getHp()); return buf;
-            case 33: if (wardenBoss.getState() == Ch2WardenBoss::DYING && !wardenBoss.isDefeated()) return nullptr;
-                     snprintf(buf, n, "expect warden DYING (state=%d defeated=%d)", (int)wardenBoss.getState(), wardenBoss.isDefeated() ? 1 : 0); return buf;
+            case 30: if (aggregatrixBoss.getState() == Ch2AggregatrixBoss::ENTERING) return nullptr;
+                     snprintf(buf, n, "expect aggregatrix ENTERING (state=%d)", (int)aggregatrixBoss.getState()); return buf;
+            case 31: if (aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE1) return nullptr;
+                     snprintf(buf, n, "expect aggregatrix PHASE1 (state=%d hp=%d)", (int)aggregatrixBoss.getState(), aggregatrixBoss.getHp()); return buf;
+            case 32: if (aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE2 &&
+                         (int)aggregatrixBoss.escorts.size() == 4) return nullptr;
+                     snprintf(buf, n, "expect aggregatrix PHASE2 (state=%d hp=%d escorts=%d)",
+                              (int)aggregatrixBoss.getState(), aggregatrixBoss.getHp(),
+                              (int)aggregatrixBoss.escorts.size()); return buf;
+            case 33: if (aggregatrixBoss.getState() == Ch2AggregatrixBoss::DYING && !aggregatrixBoss.isDefeated()) return nullptr;
+                     snprintf(buf, n, "expect aggregatrix DYING (state=%d defeated=%d)", (int)aggregatrixBoss.getState(), aggregatrixBoss.isDefeated() ? 1 : 0); return buf;
         }
         return "unknown node";
     }
@@ -2068,7 +2157,7 @@ private:
         const char* help = "W/S SELECT   ENTER CONFIRM   F2 CRT";
         int helpW = (int)strlen(help) * 6 * 2;
         font.drawStringColor(r, help, CENTER_X - helpW / 2, 500, 2, 118, 183, 149, 220);
-        font.drawStringColor(r, "Ver 1.2.29", 55, WIN_HEIGHT - 52, 2, 83, 126, 106, 170);
+        font.drawStringColor(r, "Ver 1.2.30", 55, WIN_HEIGHT - 52, 2, 83, 126, 106, 170);
         SDL_SetRenderDrawColor(r, 83, 238, 141, 195);
         SDL_Rect l1 = {54, 204, 3, 3}; SDL_RenderFillRect(r, &l1);
         SDL_SetRenderDrawColor(r, 238, 164, 76, 160);
@@ -2224,7 +2313,7 @@ private:
                     pulseSystem.unlocked = true;
                     pulseSystem.energy = Ch2PulseSystem::MAX_ENERGY;
                 } else {
-                    // Option 5: Warden boss fight (NightElf + pulse ready)
+                    // Option 5: Aggregatrix boss fight (NightElf + pulse ready)
                     ch2Flow = C2_BOSS;
                     dLabQueued = true; dUpgradeQueued = true; dBossWarnQueued = true;
                     player = &nightElf;
@@ -2233,7 +2322,7 @@ private:
                     pulseSystem.unlocked = true;
                     pulseSystem.energy = Ch2PulseSystem::MAX_ENERGY;
                     autoSpawnPhase = 6;   // energy wall active
-                    wardenBoss.startEntering();
+                    aggregatrixBoss.startEntering();
                 }
                 tJustEntered = true; return;
             }
@@ -2359,7 +2448,7 @@ private:
                 SDL_SetRenderDrawColor(r, 100, 100, 100, 255);
                 SDL_RenderDrawLine(r, CENTER_X - 180, 90, CENTER_X + 180, 90);
                 const char* labels[6] = {"SPHERE BOSS FULL", "COMBAT ONLY", "PULSE ORB TEST",
-                                         "GATE SEQUENCE", "NIGHTELF LAB", "WARDEN BOSS"};
+                                         "GATE SEQUENCE", "NIGHTELF LAB", "AGGREGATRIX BOSS"};
                 const int MENU_Y0 = 140, GAP = 52;
                 for (int i = 0; i < 6; ++i) {
                     int itemW = (int)strlen(labels[i]) * 6 * 3;
@@ -2507,7 +2596,7 @@ private:
         ar.ioObj(skillOrb);
         ar.ioObj(gateScene);
         ar.ioObj(labScene);
-        ar.ioObj(wardenBoss);
+        ar.ioObj(aggregatrixBoss);
         ar.ioObj(*background);
         ar.ioObj(*sideBg);
     }
@@ -2906,9 +2995,12 @@ private:
                 }
 
                 int noseX = px + player->getNoseOffset();
-                // Energy wall only during combat (after auto-spawn begins)
-                if (autoSpawnPhase > 0 && noseX > 642) {
-                    px = 642 - player->getNoseOffset();
+                // Energy wall only during combat (after auto-spawn begins)。
+                // Boss 战的大六边形盾占住右侧，活动边界收缩到 x=470（机头），
+                // 玩家不能钻进盾面里；其余段落仍是原来的 642。
+                int wallX = ch2EnergyWallX();
+                if (autoSpawnPhase > 0 && noseX > wallX) {
+                    px = wallX - player->getNoseOffset();
                     wallFlashTimer = 28; wallContactY = py; wallAnimFrame++;
                 } else if (wallFlashTimer > 0) { wallFlashTimer--; wallAnimFrame++; }
 
@@ -2963,7 +3055,7 @@ private:
             // ==== NightElf white energy (post-upgrade) ====
             if (player == &nightElf) {
                 nightElf.setTripleFire(nightElfEnergy.isTripleActive());
-                nightElfEnergy.update(playerHitCount);
+                nightElfEnergy.update();
                 if (nightElfEnergy.justEnteredTriple()) {
                     audio.sndTripleOn();
                     floatingTextMgr.spawn((float)player->getX(), (float)(player->getY() - 26),
@@ -2984,14 +3076,16 @@ private:
             shiftWas = shiftNow;
             if (pulseSystem.unlocked && pulseSystem.isFull() && shiftJustPressed) {
                 pulseSystem.release((float)player->getX(), (float)player->getY(), particleMgr, audio);
-                // Pulse is also a small emergency repair: one HP per actual release,
-                // capped at the existing three-heart maximum.
-                if (ch2PlayerHP < ch2PlayerMaxHP()) ch2PlayerHP++;
+                // v1.2.30: Pulse release repairs 0.5 HP (displayed as a half heart),
+                // capped at the current frame's maximum.
+                if (ch2PlayerHP < ch2PlayerMaxHP()) {
+                    ch2PlayerHP += 0.5;
+                    if (ch2PlayerHP > ch2PlayerMaxHP()) ch2PlayerHP = ch2PlayerMaxHP();
+                }
             }
 
-            // ==== Pulse energy from hits + pulse update + collisions ====
-            pulseSystem.addEnergy(playerHitCount);
-            playerHitCount = 0;
+            // ==== Pulse energy auto-charge + pulse update + collisions ====
+            playerHitCount = 0;   // 命中计数仅保留给旧接口，不再给任何能量条充能
             pulseSystem.update();
             pulseSystem.collideWithBullets(
                 const_cast<std::vector<Ch2EnemyBullet>&>(ch2AlienMgr.getBullets()), particleMgr);
@@ -3951,7 +4045,7 @@ private:
                 audio.stopVoice();
             }
         } else {
-            // Upgrade done → the Warden blocks the exit
+            // Upgrade done → Aggregatrix blocks the exit
             labUpgradeTimer++;
             if (!dBossWarnQueued && !dialogueSys.isActive()) {
                 dBossWarnQueued = true;
@@ -3959,33 +4053,29 @@ private:
                 dialogueSys.queueDialogue("Martha", "Then we go through it.");
                 dialogueSys.start();
                 audio.sndBossEntrance();
-                wardenBoss.startEntering();
+                aggregatrixBoss.startEntering();
                 autoSpawnPhase = 6;   // energy wall back on
+                ch2AlienMgr.clearAll();   // 关底 Boss 战不再刷新普通棱形敌人
+                dmMgr.clearAll();
                 enterCh2Flow(C2_BOSS);
             }
         }
     }
 
-    // ======== CH2 FLOW: BOSS (MOONWELL WARDEN fight) ========
-    void updateCh2Boss() {
-        // Minion summons from the boss
-        if (wardenBoss.wantsMinion()) {
-            wardenBoss.clearMinionRequest();
-            if (ch2AlienMgr.countLiving() < 2) {
-                ch2AlienMgr.forceSpawn();
-                audio.sndAlienWarp();
-            }
-        }
+    // 右侧能量墙位置：C2_BOSS 收缩到 470，给 Boss 大盾留出战斗空间；其它段落 642。
+    int ch2EnergyWallX() const { return (ch2Flow == C2_BOSS) ? 470 : 642; }
 
-        wardenBoss.update(*player, ch2PlayerHP, ch2GameOver, particleMgr, audio, floatingTextMgr);
+    // ======== CH2 FLOW: BOSS (AGGREGATRIX fight) ========
+    void updateCh2Boss() {
+        aggregatrixBoss.update(*player, ch2PlayerHP, ch2GameOver, particleMgr, audio, floatingTextMgr);
         if (ch2GameOver) gameOver = true;
 
-        Ch2WardenBoss::State bs = wardenBoss.getState();
+        Ch2AggregatrixBoss::State bs = aggregatrixBoss.getState();
 
         // Player bullets vs boss bullets
         for (auto& b : bulletMgr.all()) {
             if (!b.active || !b.canDamage) continue;
-            for (auto& eb : wardenBoss.bullets) {
+            for (auto& eb : aggregatrixBoss.bullets) {
                 if (!eb.active) continue;
                 if (std::abs(b.x - eb.x) < 10 && std::abs(b.y - eb.y) < 10) {
                     b.active = false; b.canDamage = false; eb.hp--;
@@ -4000,51 +4090,51 @@ private:
             }
         }
 
-        // Player bullets vs boss body
-        if (bs == Ch2WardenBoss::FIGHT || bs == Ch2WardenBoss::ENRAGED) {
+        // Player bullets vs boss body（大六边形盾面 + 核心）
+        if (bs == Ch2AggregatrixBoss::PHASE1 || bs == Ch2AggregatrixBoss::PHASE2) {
             for (auto& b : bulletMgr.all()) {
                 if (!b.active || !b.canDamage) continue;
-                double dx = b.x - wardenBoss.getX(), dy = b.y - wardenBoss.getY();
-                if (dx*dx + dy*dy < wardenBoss.getRadius() * wardenBoss.getRadius()) {
-                    b.active = false; b.canDamage = false;
-                    wardenBoss.takeDamage(1, &audio);
-                    playerHitCount += 2;
-                    audio.sndBossHit();
-                    particleMgr.spawnExplosion(b.x, b.y, 4);
-                }
+                if (!aggregatrixBoss.hitsMainBody(b.x, b.y)) continue;
+                b.active = false; b.canDamage = false;
+                aggregatrixBoss.takeDamage(1, &audio);
+                playerHitCount += 2;
+                audio.sndBossHit();
+                particleMgr.spawnExplosion(b.x, b.y, 4);
             }
         }
 
         // Pulse vs boss bullets + boss body
-        pulseSystem.collideWithBullets(wardenBoss.bullets, particleMgr);
+        pulseSystem.collideWithBullets(aggregatrixBoss.bullets, particleMgr);
         for (auto& w : pulseSystem.waves) {
             if (!w.active) continue;
-            if (wardenBoss.lastHitByPulse == w.id) continue;
-            if (bs != Ch2WardenBoss::FIGHT && bs != Ch2WardenBoss::ENRAGED) continue;
-            double dx = wardenBoss.getX() - w.x, dy = wardenBoss.getY() - w.y;
-            if (dx*dx + dy*dy < (w.radius + wardenBoss.getRadius()) * (w.radius + wardenBoss.getRadius())) {
-                wardenBoss.lastHitByPulse = w.id;
-                wardenBoss.takeDamage(1, &audio);
+            if (aggregatrixBoss.lastHitByPulse == w.id) continue;
+            if (bs != Ch2AggregatrixBoss::PHASE1 && bs != Ch2AggregatrixBoss::PHASE2) continue;
+            double dx = aggregatrixBoss.getX() - w.x, dy = aggregatrixBoss.getY() - w.y;
+            if (dx*dx + dy*dy < (w.radius + aggregatrixBoss.getRadius()) * (w.radius + aggregatrixBoss.getRadius())) {
+                aggregatrixBoss.lastHitByPulse = w.id;
+                aggregatrixBoss.takeDamage(1, &audio);
                 playerHitCount += 2;
-                particleMgr.spawnExplosion(wardenBoss.getX(), wardenBoss.getY(), 4);
+                particleMgr.spawnExplosion(aggregatrixBoss.getX(), aggregatrixBoss.getY(), 4);
                 audio.sndShockwaveHit();
             }
         }
 
-        // Enrage dialogue
-        if (bs == Ch2WardenBoss::ENRAGED && !dBossEnrageQueued && !dialogueSys.isActive()) {
+        // 半血分裂台词
+        if ((bs == Ch2AggregatrixBoss::SPLIT || bs == Ch2AggregatrixBoss::PHASE2) &&
+            !dBossEnrageQueued && !dialogueSys.isActive()) {
             dBossEnrageQueued = true;
-            dialogueSys.queueDialogue("Ally (ai copilot)", "It's enraged! Watch the patterns!");
+            dialogueSys.queueDialogue("Ally (ai copilot)", "It's splitting apart! Four signatures!");
+            dialogueSys.queueDialogue("Martha", "Then I only have to dodge four of them.");
             dialogueSys.start();
         }
 
         // Boss destroyed → clear the field and roll the epilogue narration
-        if (wardenBoss.isDefeated() && !ch2EpilogueStarted) {
+        if (aggregatrixBoss.isDefeated() && !ch2EpilogueStarted) {
             ch2EpilogueStarted = true;
             enterCh2Flow(C2_ENDED);   // epilogue narration runs, then mission complete
             ch2AlienMgr.clearAll();
             dmMgr.clearAll();
-            wardenBoss.clearBullets();
+            aggregatrixBoss.clearBullets();
             if (sideBg) sideBg->setSpeed(0);
             startCh2Epilogue();
         }
@@ -4095,12 +4185,12 @@ private:
         upWasM2 = upNow; downWasM2 = downNow; enterWasM2 = enterNow;
     }
 
-    // ======== CH2 EPILOGUE (blocking narration after the Warden falls) ========
+    // ======== CH2 EPILOGUE (blocking narration after Aggregatrix falls) ========
     void startCh2Epilogue() {
         dialogueSys.reset(); audio.stopVoice();
         narration.reset();
         lastNarrationPage = -1;
-        narration.queue("The Warden falls.\nThe lab falls silent.");
+        narration.queue("Aggregatrix falls.\nThe lab falls silent.");
         narration.queue("The long-range comms unit is found intact.\nBryssa loads it into the trainer's hold.");
         narration.queue("Martha takes one last look at Moonwell.\nThe engines roar to life.");
         narration.queue("Home. The \"Life\" base is waiting.");
@@ -4381,11 +4471,11 @@ private:
         SDL_RenderDrawLine(r, px + 38, 210, px + pw - 38, 210);
 
         row("ARMOR", "5 HP  //  trainer: 3", 230);
-        row("WHITE ENERGY", "Hits +2 / bullet kills +1", 266);
-        row("TRIPLE FIRE", "Full bar -> 15s triple cannon", 302);
+        row("WHITE ENERGY", "Auto-charge: 15s to full", 266);
+        row("TRIPLE FIRE", "15s charge -> 15s triple", 302);
         row("PULSE SKILL", "Retained from the sphere core", 338);
 
-        centerText("Built for the Warden. Time to finish this.", 374, 2, 194, 236, 222);
+        centerText("Built for Aggregatrix. Time to finish this.", 374, 2, 194, 236, 222);
         SDL_SetRenderDrawColor(r, 255, 214, 104, 100);
         SDL_RenderDrawLine(r, px + 58, 410, px + pw - 58, 410);
         centerText("ENTER / ESC: CONTINUE", 436, 2, 255, 220, 132);
@@ -4411,10 +4501,10 @@ private:
 
         centerText("Shift: release when bar is full", 226, 2, 196, 239, 224);
         centerText("Clears enemy bullets in a radius", 252, 2, 196, 239, 224);
-        centerText("Hits and bullet kills charge energy", 278, 2, 196, 239, 224);
+        centerText("Auto-charge: full every 5 seconds", 278, 2, 196, 239, 224);
         // “1 HP” is the healing payoff: keep the sentence normal but flag HP in red.
         const char* hpPrefix = "Each release restores ";
-        const char* hpValue = "1 HP";
+        const char* hpValue = "0.5 HP";
         int hpPrefixW = (int)strlen(hpPrefix) * 6 * 2;
         int hpValueW = (int)strlen(hpValue) * 6 * 2;
         int hpX = CENTER_X - (hpPrefixW + hpValueW) / 2;
@@ -4454,7 +4544,10 @@ private:
     // ======== DRAW GAMEPLAY ========
     void drawGameplayFrame() {
         bool isSide = chapterMgr.getConfig().isSideScrolling;
-        bool useShake = (boss.getShakeTimer() > 0);
+        // 屏幕震动：第一章用 Ch1Boss 的震动；第二章关底 Boss 的击败演出也有自己的震动。
+        bool ch1Shake = !isSide && (boss.getShakeTimer() > 0);
+        bool ch2Shake = isSide && (aggregatrixBoss.getShakeTimer() > 0);
+        bool useShake = ch1Shake || ch2Shake;
         if (useShake) {
             shakeTex = SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_RGBA8888,
                                           SDL_TEXTUREACCESS_TARGET, WIN_WIDTH, WIN_HEIGHT);
@@ -4471,7 +4564,7 @@ private:
                     sideBg->drawGateBackdrop(renderer.get());
                     gateScene.drawDoor(renderer.get());
                 } else if (ch2Flow == C2_LAB || ch2Flow == C2_BOSS || ch2Flow == C2_ENDED) {
-                    // 研究室的圆厅一直保留到 Warden 战与击破演出
+                    // 研究室的圆厅一直保留到 Aggregatrix 战与击破演出
                     labScene.draw(renderer.get());
                 } else {
                     sideBg->draw(renderer.get());
@@ -4494,8 +4587,8 @@ private:
             }
             if (isSide) {
                 if (sphereBossActive) sphereBoss.draw(renderer.get());
-                if (ch2Flow == C2_BOSS || (ch2Flow == C2_ENDED && !wardenBoss.isDefeated()))
-                    wardenBoss.draw(renderer.get());
+                if (ch2Flow == C2_BOSS || (ch2Flow == C2_ENDED && !aggregatrixBoss.isDefeated()))
+                    aggregatrixBoss.draw(renderer.get());
                 bulletMgr.draw(renderer.get());
                 player->draw(renderer.get());
                 if (ch2Flow == C2_GATE) {
@@ -4514,7 +4607,10 @@ private:
                 ch2AlienMgr.drawBullets(renderer.get());
                 dmMgr.drawEnemy(renderer.get());
                 dmMgr.drawBullets(renderer.get());
-                if (ch2Flow == C2_BOSS) wardenBoss.drawBullets(renderer.get());
+                if (ch2Flow == C2_BOSS) {
+                    aggregatrixBoss.drawBullets(renderer.get());
+                    drawBossArenaWall();
+                }
                 // Parked NightElf prototype on its pedestal (before the upgrade)
                 if (ch2Flow == C2_LAB && labUpgradeState == 0) nightElf.draw(renderer.get());
                 // Pulse waves on top of enemies
@@ -4544,8 +4640,8 @@ private:
                         (int)sphereBoss.getCx() - 100,
                         (int)(sphereBoss.getCy() - sphereBoss.getRadius() - 30), 200, 10);
                 }
-                // Warden boss HP bar
-                if (ch2Flow == C2_BOSS) wardenBoss.drawHPBar(renderer.get(), font);
+                // Aggregatrix boss HP bar
+                if (ch2Flow == C2_BOSS) aggregatrixBoss.drawHPBar(renderer.get(), font);
                 drawOrbAbsorbHint();
                 if (aimAssistOn) drawAimAssistSide();
                 dialogueSys.draw(renderer.get(), font);
@@ -4583,7 +4679,9 @@ private:
 
         if (useShake) {
             SDL_SetRenderTarget(renderer.get(), NULL);
-            SDL_Rect dst = {boss.getShakeX(), boss.getShakeY(), WIN_WIDTH, WIN_HEIGHT};
+            int shX = ch2Shake ? aggregatrixBoss.getShakeX() : boss.getShakeX();
+            int shY = ch2Shake ? aggregatrixBoss.getShakeY() : boss.getShakeY();
+            SDL_Rect dst = {shX, shY, WIN_WIDTH, WIN_HEIGHT};
             SDL_RenderCopy(renderer.get(), shakeTex, NULL, &dst);
             SDL_DestroyTexture(shakeTex);
         }
@@ -4614,12 +4712,42 @@ private:
     }
 
 
+    // C2_BOSS：右侧收缩后的活动边界画成一道很淡的纵向能量帘，
+    // 让玩家知道大盾之前不能越界（碰上去仍由 wallFlash 提示）。
+    void drawBossArenaWall() {
+        SDL_Renderer* r = renderer.get();
+        ArtFX::BlendGuard guard(r);
+        int wx = ch2EnergyWallX();
+        for (int y = 0; y < WIN_HEIGHT; y += 2) {
+            double ty = 1.0 - std::fabs((y - WIN_HEIGHT * 0.5) / (WIN_HEIGHT * 0.5));
+            double breath = 0.72 + 0.28 * std::sin(playFrames * 0.05 + y * 0.035);
+            int a = (int)((18 + 38 * ty) * breath);
+            SDL_SetRenderDrawColor(r, 255, 116, 66, (Uint8)a);
+            SDL_RenderDrawLine(r, wx, y, wx, y + 1);
+            if (y % 36 == 0) {
+                // 小六边形刻度
+                int rr = 4;
+                for (int i = 0; i < 6; ++i) {
+                    double a0 = i * 3.14159265 / 3.0 + 0.52;
+                    double a1 = a0 + 3.14159265 / 3.0;
+                    SDL_RenderDrawLine(r, wx + (int)(rr * std::cos(a0)), y + (int)(rr * std::sin(a0)),
+                                          wx + (int)(rr * std::cos(a1)), y + (int)(rr * std::sin(a1)));
+                }
+            }
+        }
+        // 向 Boss 一侧的极淡能量场
+        for (int g = 1; g <= 13; ++g) {
+            SDL_SetRenderDrawColor(r, 255, 100, 60, (Uint8)(14 - g));
+            SDL_RenderDrawLine(r, wx + g, 0, wx + g, WIN_HEIGHT);
+        }
+    }
+
     void drawWallFlash() {
         if (wallFlashTimer <= 0) return;
         SDL_Renderer* r = renderer.get();
         float t = (float)wallFlashTimer / 30.0f;
         int alpha = (int)(255.0f * t);
-        int bx = 642, cy = wallContactY;  // wall at nose-tip max reach (px=630 + nose 12)
+        int bx = ch2EnergyWallX(), cy = wallContactY;  // 当前段落的能量墙 x
 
         // === Barrier core: white-hot line at contact, fading vertically ===
         int coreH = 70;
@@ -4751,14 +4879,14 @@ private:
             }
         }
 
-        // Check the Warden boss body (chapter boss fight)
+        // Check the Aggregatrix shield/core (chapter boss fight)
         if (ch2Flow == C2_BOSS &&
-            (wardenBoss.getState() == Ch2WardenBoss::FIGHT || wardenBoss.getState() == Ch2WardenBoss::ENRAGED)) {
-            double t = wardenBoss.getX() - px;
+            (aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE1 || aggregatrixBoss.getState() == Ch2AggregatrixBoss::PHASE2)) {
+            double t = aggregatrixBoss.getX() - px;
             if (t > 0) {
-                double lateral = std::fabs(wardenBoss.getY() - py);
-                if (lateral < wardenBoss.getRadius() && t < bestT) {
-                    bestT = t; snapX = wardenBoss.getX(); snapY = wardenBoss.getY();
+                double lateral = std::fabs(aggregatrixBoss.getY() - py);
+                if (lateral < aggregatrixBoss.getRadius() && t < bestT) {
+                    bestT = t; snapX = aggregatrixBoss.getX(); snapY = aggregatrixBoss.getY();
                 }
             }
         }

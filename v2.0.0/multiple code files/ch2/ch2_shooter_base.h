@@ -13,7 +13,7 @@
 class Ch2ShooterBase {
 protected:
     std::vector<Ch2EnemyBullet> bullets;
-    int& hpRef;
+    double& hpRef;
     bool& goRef;
 
     void updateBullets(BulletManager& bulletMgr, ParticleManager& particleMgr, AudioEngine& audio,
@@ -48,7 +48,7 @@ protected:
                 if (!eb.active) continue;
                 // 胶囊碰撞：只判定机身中段，不再用 16px 的大圆把翼尖也算进去
                 if (pl.hitByCircle(eb.x, eb.y, 3.0)) {
-                    eb.active = false; hpRef--;
+                    eb.active = false; hpRef -= 1.0;
                     pl.setInvFrames(60);  // 1 second invincibility
                     particleMgr.spawnExplosion(eb.x, eb.y, 8); audio.sndPlayerHit();
                     ftMgr.spawn((float)pl.getX()+1, (float)(pl.getY()-19), "HP -1", 0,0,0);
@@ -61,11 +61,11 @@ protected:
     }
 
 public:
-    Ch2ShooterBase(int& hp, bool& go) : hpRef(hp), goRef(go) {}
+    Ch2ShooterBase(double& hp, bool& go) : hpRef(hp), goRef(go) {}
     bool isGameOver() const { return goRef; }
-    int getPlayerHP() const { return hpRef; }
+    double getPlayerHP() const { return hpRef; }
     const std::vector<Ch2EnemyBullet>& getBullets() const { return bullets; }
-    void resetBase() { bullets.clear(); hpRef = 3; goRef = false; }
+    void resetBase() { bullets.clear(); hpRef = 3.0; goRef = false; }
     void clearBullets() { bullets.clear(); }
 
     // 存档：敌方子弹（hpRef/goRef 是 Game 的引用，由 Game 层单独存）
@@ -96,8 +96,8 @@ public:
 // ============== NightElfEnergy [DORMANT — NightElf 激活后联动] ==============
 class NightElfEnergy {
 public:
-    static const int MAX_ENERGY = 100;      // 直接命中 +2，上限翻倍，纯命中充能时间保持不变
-    static const int HIT_WINDOW = 30;       // 0.5s at 60fps without hit → decay
+    static const int MAX_ENERGY = 100;
+    static const int CHARGE_FRAMES = 900;   // 15s at 60fps → auto full → triple mode
     static const int TRIPLE_DURATION = 900;  // 15s at 60fps
     static const int COUNTDOWN_START = 180;  // last 3s countdown beeps
 
@@ -109,34 +109,29 @@ public:
         tripleActive = false; tripleTimer = 0; tripleJustEntered = false;
     }
 
-    void update(int hitsThisFrame) {
+    // v1.2.30: 白色能量条改为纯时间充能（15s 充满），命中敌人不再充能。
+    void update() {
         frameCounter++;
         tripleJustEntered = false;
         if (tripleActive) {
             tripleTimer--;
             if (tripleTimer <= 0) {
-                // Rapid decay back to 0 over 1 second
+                // Triple ends: quick 1s fade of the bar back to 0, then auto recharge.
                 energy -= MAX_ENERGY / 60.0;
                 if (energy <= 0) { energy = 0; tripleActive = false; tripleTimer = 0; }
             }
             return;
         }
-        if (hitsThisFrame > 0) {
-            energy += hitsThisFrame;
-            if (energy >= MAX_ENERGY) {
-                energy = MAX_ENERGY;
-                tripleActive = true; tripleTimer = TRIPLE_DURATION;
-                tripleJustEntered = true;
-            }
-            lastHitFrame = frameCounter;
-        } else if (frameCounter - lastHitFrame > HIT_WINDOW && energy > 0) {
-            // Full bar decays in 5 seconds at the new 100-point cap.
-            energy -= MAX_ENERGY / 300.0; // MAX_ENERGY / (5*60)
-            if (energy < 0) energy = 0;
+        energy += (double)MAX_ENERGY / (double)CHARGE_FRAMES;
+        if (energy >= (double)MAX_ENERGY - 1e-6) {
+            energy = MAX_ENERGY;
+            tripleActive = true; tripleTimer = TRIPLE_DURATION;
+            tripleJustEntered = true;
         }
     }
 
-    void onHit() { if (!tripleActive) { energy += 2.0; if (energy >= MAX_ENERGY) energy = MAX_ENERGY; } lastHitFrame = frameCounter; }
+    // 兼容旧接口：命中已不再充能（保留空实现避免外部调用破坏机制）。
+    void onHit() { }
     void checkTripleTrigger() {
         if (!tripleActive && energy >= MAX_ENERGY) {
             tripleActive = true; tripleTimer = TRIPLE_DURATION; tripleJustEntered = true;
@@ -155,8 +150,8 @@ public:
         ar.ioNum(energy); ar.ioNum(lastHitFrame); ar.ioNum(frameCounter);
         ar.ioBool(tripleActive); ar.ioBool(tripleJustEntered); ar.ioNum(tripleTimer);
     }
-    bool isDecaying() const { return !tripleActive && energy > 0 && frameCounter - lastHitFrame > HIT_WINDOW; }
-    bool isCharging() const { return !tripleActive && energy > 0 && frameCounter - lastHitFrame <= HIT_WINDOW; }
+    bool isDecaying() const { return tripleActive && tripleTimer <= 0 && energy > 0; }
+    bool isCharging() const { return !tripleActive; }
 
 private:
     double energy;

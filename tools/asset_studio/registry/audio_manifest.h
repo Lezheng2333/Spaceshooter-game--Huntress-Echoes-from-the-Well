@@ -120,12 +120,22 @@
       "第二章敌机折跃进入时的短促上扫。", "v2.0.0/multiple code files/audio.h:912") \
     X("audio.sfx.alien_escape",         "异星撤离", "ch2", sndAlienEscape,         0.12, "第二章·追逐", \
       "敌机脱离时的下降式尾音。", "v2.0.0/multiple code files/audio.h:916") \
-    X("audio.sfx.warden_burst",         "Warden 爆发", "ch2", sndWardenBurst,       0.28, "第二章·Warden", \
-      "Warden 弹幕爆发时的低频推力与高速上扫。", "v2.0.0/multiple code files/audio.h:919") \
-    X("audio.sfx.warden_aim",           "Warden 瞄准", "ch2", sndWardenAim,         0.18, "第二章·Warden", \
-      "Warden 锁定目标时的雷达般双音上扫。", "v2.0.0/multiple code files/audio.h:923") \
-    X("audio.sfx.warden_spiral",        "Warden 螺旋弹幕", "ch2", sndWardenSpiral,  0.34, "第二章·Warden", \
-      "螺旋弹幕放出时的上下扫频与噪声尾音。", "v2.0.0/multiple code files/audio.h:927") \
+    X("audio.sfx.warden_burst",         "Aggregatrix 主体爆发", "ch2", sndWardenBurst, 0.28, "第二章·Aggregatrix", \
+      "主体弹幕爆发时的低频推力与高速上扫（沿用旧 Warden 合成音）。", "v2.0.0/multiple code files/audio.h:919") \
+    X("audio.sfx.warden_aim",           "Aggregatrix 主体瞄准", "ch2", sndWardenAim,  0.18, "第二章·Aggregatrix", \
+      "主体瞄准齐射时的雷达般双音上扫。", "v2.0.0/multiple code files/audio.h:923") \
+    X("audio.sfx.warden_spiral",        "Aggregatrix 环形喷发", "ch2", sndWardenSpiral, 0.34, "第二章·Aggregatrix", \
+      "环形喷发的上下扫频与噪声尾音。", "v2.0.0/multiple code files/audio.h:927") \
+    X("audio.sfx.agg_scan",             "Aggregatrix 扫描开始", "ch2", sndAggregatrixScanStart, 0.18, "第二章·Aggregatrix", \
+      "游离盾放出狙线时的冷红充能上扫。", "v2.0.0/multiple code files/audio.h:931") \
+    X("audio.sfx.agg_lock",             "Aggregatrix 锁定", "ch2", sndAggregatrixLock,  0.12, "第二章·Aggregatrix", \
+      "锁定玩家位置时的短促双音上扫。", "v2.0.0/multiple code files/audio.h:936") \
+    X("audio.sfx.agg_laser",            "Aggregatrix 激光", "ch2", sndAggregatrixLaser, 0.62, "第二章·Aggregatrix", \
+      "熔融血浆激光：低频推力、下扫与高频嘶鸣。", "v2.0.0/multiple code files/audio.h:941") \
+    X("audio.sfx.agg_split",            "Aggregatrix 分裂", "ch2", sndAggregatrixSplit, 0.72, "第二章·Aggregatrix", \
+      "半血有丝分裂：低频膨胀、下扫与噪声尾音。", "v2.0.0/multiple code files/audio.h:947") \
+    X("audio.sfx.agg_collapse",         "Aggregatrix 塌缩", "ch2", sndAggregatrixCollapse, 1.50, "第二章·Aggregatrix", \
+      "击败演出：低频塌缩、长尾噪声与核心爆裂。", "v2.0.0/multiple code files/audio.h:955") \
     X("audio.sfx.transition_swell",     "转场渐强", "ch2", sndTransitionSwell,     0.70, "转场", \
       "章节转场时的低频渐强、上行噪声与空间膨胀感。", "v2.0.0/multiple code files/audio.h:931") \
     X("audio.sfx.upgrade_start",        "升级开始", "ch2", sndUpgradeStart,        0.60, "第二章·升级", \

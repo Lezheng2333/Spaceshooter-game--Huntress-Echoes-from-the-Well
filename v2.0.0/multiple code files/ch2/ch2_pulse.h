@@ -10,6 +10,7 @@
 class Ch2PulseSystem {
 public:
     static const int MAX_ENERGY = 30;
+    static const int CHARGE_FRAMES = 300;   // 5s at 60fps → full bar
 
     int energy;
     bool unlocked;      // false until skill orb absorbed
@@ -17,21 +18,16 @@ public:
 
     std::vector<Ch2PulseWave> waves;
     int nextWaveID;
+    double chargeProgress;   // 自动充能进度（0..MAX；不参与存档，读档后从 energy 继续）
 
-    Ch2PulseSystem() : energy(0), unlocked(false), draining(false), nextWaveID(0) {}
+    Ch2PulseSystem() : energy(0), unlocked(false), draining(false), nextWaveID(0), chargeProgress(0.0) {}
 
     void reset() {
         energy = 0; unlocked = false; draining = false;
-        waves.clear(); nextWaveID = 0;
+        waves.clear(); nextWaveID = 0; chargeProgress = 0.0;
     }
 
-    void addEnergy(int hits) {
-        if (!unlocked) return;
-        if (hits <= 0) return;
-        energy += hits;
-        if (energy > MAX_ENERGY) energy = MAX_ENERGY;
-    }
-
+    // v1.2.30: 绿色脉冲能量改为纯时间充能（5s 充满），命中敌人不再充能。
     void addAbsorbEnergy() {
         // Gradually fill during orb absorption (target: 30 over 300 frames = every 10 frames)
         energy += 1;
@@ -46,7 +42,7 @@ public:
     void drainTick() {
         if (!draining) return;
         energy -= 3;
-        if (energy <= 0) { energy = 0; draining = false; }
+        if (energy <= 0) { energy = 0; draining = false; chargeProgress = 0.0; }
     }
 
     float getFill() const {
@@ -56,6 +52,7 @@ public:
     bool isFull() const { return unlocked && energy >= MAX_ENERGY; }
 
     // 存档：绿色脉冲能量/解锁状态/扩散中的冲击波环
+    // chargeProgress 是充能进度余量，不参与存档（读档后从 energy 继续，HUD 帧不变）
     template <class Ar> void visit(Ar& ar) {
         ar.ioNum(energy); ar.ioBool(unlocked); ar.ioBool(draining);
         ar.ioVecObj(waves); ar.ioNum(nextWaveID);
@@ -69,6 +66,7 @@ public:
 
     void release(double px, double py, ParticleManager& pm, AudioEngine& audio) {
         energy = 0; // consume all energy
+        chargeProgress = 0.0;
 
         Ch2PulseWave w;
         w.x = px; w.y = py;
@@ -90,6 +88,19 @@ public:
     }
 
     void update() {
+        // 自动充能：解锁后每 5 秒充满一次（0.1 点/帧）；命中不再充能。
+        if (unlocked && !draining && energy < MAX_ENERGY) {
+            if (chargeProgress < (double)energy) chargeProgress = (double)energy; // 读档/直接赋值后同步
+            chargeProgress += (double)MAX_ENERGY / (double)CHARGE_FRAMES;
+            if (chargeProgress >= (double)MAX_ENERGY - 1e-6) {
+                energy = MAX_ENERGY;
+                chargeProgress = (double)MAX_ENERGY;
+            } else {
+                energy = (int)chargeProgress;
+            }
+        } else if (energy >= MAX_ENERGY) {
+            chargeProgress = (double)MAX_ENERGY;
+        }
         // Update expanding shockwave rings
         for (auto& w : waves) {
             if (!w.active) continue;

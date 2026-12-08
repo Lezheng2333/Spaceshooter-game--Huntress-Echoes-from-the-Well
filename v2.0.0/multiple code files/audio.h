@@ -928,6 +928,37 @@ public:
         playSound(220.0f, 660.0f, 260, 0.030f, 3, 2);
         playSound(660.0f, 330.0f, 210, 0.014f, 6, 2);
     }
+    // Aggregatrix（第二章关底）：狙线充能 / 锁定 / 熔融激光 / 半血分裂
+    void sndAggregatrixScanStart() {
+        playSound(260.0f, 820.0f, 160, 0.040f, 3, 1);
+        playSound(1320.0f, 1720.0f, 90, 0.010f, 4, 2);
+    }
+    void sndAggregatrixLock() {
+        playSound(860.0f, 1480.0f, 46, 0.050f, 4, 2);
+        playSound(1720.0f, 2400.0f, 24, 0.018f, 6, 2);
+        playSound(120.0f, 90.0f, 70, 0.030f, 0, 1);
+    }
+    void sndAggregatrixLaser() {
+        playSound(150.0f, 58.0f, 620, 0.150f, 3, 0);
+        playSound(980.0f, 240.0f, 380, 0.045f, 4, 1);
+        playSound(2600.0f, 700.0f, 300, 0.030f, 6, 2);
+        playSound(52.0f, 30.0f, 520, 0.100f, 0, 0);
+    }
+    void sndAggregatrixSplit() {
+        playSound(84.0f, 220.0f, 700, 0.160f, 3, 0);
+        playSound(232.0f, 96.0f, 520, 0.090f, 5, 1);
+        playSound(1840.0f, 620.0f, 380, 0.030f, 4, 2);
+        playSound(120.0f, 60.0f, 600, 0.080f, 2, 0);
+    }
+
+    // 关底 Boss 击败演出：低频塌缩 + 长尾噪声
+    void sndAggregatrixCollapse() {
+        playSound(72.0f, 26.0f, 1500, 0.26f, 3, 0);
+        playSound(180.0f, 52.0f, 1250, 0.13f, 5, 0);
+        playSound(2400.0f, 300.0f, 900, 0.030f, 6, 2);
+        playSound(44.0f, 0.0f, 900, 0.22f, 2, 0);
+    }
+
     void sndTransitionSwell() {
         playSound(190.0f, 760.0f, 500, 0.040f, 3, 1);
         playSound(85.0f, 48.0f, 600, 0.055f, 0, 0);

@@ -5,28 +5,31 @@
 #include <algorithm>
 #include <cmath>
 
-// ============== Ch2LabScene (central research lab — NightElf pedestal room) ==============
-// 完整场景（不再叠在廊桥背景上）：
-//   - 圆形研究大厅：上半部是巨大的环形观景窗，下半部是环形地板
-//   - 左侧气闸门是玩家飞入的入口，右侧是 Warden 后来封死的出口
-//   - 中央是暗夜精灵原型机的全息基座
+// ============== Ch2LabScene (central research lab — full-screen spherical hall) ==============
+// v1.2.30：把研究室扩展成"全屏大房间"——整个 800x600 画布都是球形大厅的内部：
+//   · 上方是巨大的环形观景穹顶（原有球形风格的延续，半径 350，穹顶顶到屏幕上缘）
+//   · 下方是带透视椭圆环的环形地板，房间中心放暗夜精灵原型机
+//   · 左右墙边各有一道大型气闸门框（左=玩家飞入的入口；右=Aggregatrix 封死的出口）
+//   · 中央基座 / 全息光柱 / 通电动画沿用旧逻辑，仍全部由已入档 timer 推导
 // 进入时按 timer 做一次"通电"：墙灯逐段亮起、全息环展开，正好覆盖转场飞入。
-// 动画全部由已入档的 timer 推导，不改变存档布局。
 class Ch2LabScene {
 public:
-    double cx, cy, radius;
+    double cx, cy;          // 穹顶圆心 / 房间中心（cy 同时是地板地平线）
+    double radius;          // 观景穹顶半径
     int timer;
 
-    // Pedestal / NightElf parking spot (Game aligns the parked plane here)
-    static const int PARK_X = 430;
+    // NightElf 停放点：大厅正中央
+    static const int PARK_X = 400;
     static const int PARK_Y = 300;
 
     Ch2LabScene() { reset(); }
 
-    void reset() { cx = PARK_X; cy = PARK_Y; radius = 250.0; timer = 0; }
+    void reset() {
+        cx = PARK_X; cy = 330.0; radius = 350.0; timer = 0;
+    }
     void update() { timer++; }
 
-    // 存档：研究室计时（房间几何是常量，只需存 timer 保证动画帧一致）
+    // 存档：房间几何 + 通电计时（几何随版本变化，由 reset/读档恢复）
     template <class Ar> void visit(Ar& ar) {
         ar.ioNum(cx); ar.ioNum(cy); ar.ioNum(radius); ar.ioNum(timer);
     }
@@ -36,12 +39,10 @@ public:
         SDL_GetRenderDrawBlendMode(r, &prev);
         SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
 
-        drawBackdrop(r);
-        drawWindow(r);
-        drawRoomShell(r);
+        drawWallBase(r);
+        drawWindowDome(r);
+        drawWallStructure(r);
         drawFloor(r);
-        drawPortal(r);
-        drawExitDoor(r);
         drawPedestal(r);
         drawHolo(r);
         drawAmbience(r);
@@ -79,20 +80,35 @@ private:
                     double a0, double a1, int cr, int cg, int cb, int ca) {
         int steps = (int)(std::fabs(a1 - a0) * rad / 3.0);
         if (steps < 3) steps = 3;
-        if (steps > 128) steps = 128;
+        if (steps > 160) steps = 160;
         int px = (int)(x + rad * std::cos(a0));
         int py = (int)(y + rad * std::sin(a0));
         for (int i = 1; i <= steps; ++i) {
             double a = a0 + (a1 - a0) * i / steps;
             int nx = (int)(x + rad * std::cos(a));
             int ny = (int)(y + rad * std::sin(a));
-            if (i < steps) line(r, px, py, nx, ny, cr, cg, cb, ca);
+            line(r, px, py, nx, ny, cr, cg, cb, ca);
+            px = nx; py = ny;
+        }
+    }
+    static void ellipseArc(SDL_Renderer* r, double x, double y, double rx, double ry,
+                           double a0, double a1, int cr, int cg, int cb, int ca) {
+        int steps = (int)(std::fabs(a1 - a0) * std::max(rx, ry) / 3.0);
+        if (steps < 3) steps = 3;
+        if (steps > 160) steps = 160;
+        int px = (int)(x + rx * std::cos(a0));
+        int py = (int)(y + ry * std::sin(a0));
+        for (int i = 1; i <= steps; ++i) {
+            double a = a0 + (a1 - a0) * i / steps;
+            int nx = (int)(x + rx * std::cos(a));
+            int ny = (int)(y + ry * std::sin(a));
+            line(r, px, py, nx, ny, cr, cg, cb, ca);
             px = nx; py = ny;
         }
     }
     static void ellipse(SDL_Renderer* r, double x, double y, double rx, double ry,
                         int cr, int cg, int cb, int ca) {
-        const int SEG = 48;
+        const int SEG = 56;
         int px = (int)(x + rx), py = (int)y;
         for (int i = 1; i <= SEG; ++i) {
             double a = 2.0 * M_PI * i / SEG;
@@ -112,376 +128,336 @@ private:
             fill(r, (int)(x - hw), yy, (int)(hw * 2), 1, cr, cg, cb, ca);
         }
     }
-
-    // ---------------- backdrop：房间外的暗色结构 ----------------
-    void drawBackdrop(SDL_Renderer* r) const {
-        fill(r, 0, 0, WIN_WIDTH, WIN_HEIGHT, 4, 5, 8, 255);
-        // 屏幕边缘的暗色立柱，避免圆厅"浮"在黑底上
-        for (int i = 0; i < 9; ++i) {
-            int x = 30 + i * 96;
-            line(r, x, 0, x, WIN_HEIGHT, 11, 14, 19, 255);
-            line(r, x + 1, 0, x + 1, WIN_HEIGHT, 7, 9, 12, 255);
+    static void fillCircle(SDL_Renderer* r, double x, double y, double rad,
+                           int cr, int cg, int cb, int ca) {
+        for (int yy = (int)(y - rad); yy <= (int)(y + rad); ++yy) {
+            double dy = yy - y;
+            double hw2 = rad * rad - dy * dy;
+            if (hw2 <= 0) continue;
+            double hw = std::sqrt(hw2);
+            fill(r, (int)(x - hw), yy, (int)(hw * 2), 1, cr, cg, cb, ca);
         }
-        // 从圆厅外环放射出去的支撑梁
-        for (int i = 0; i < 8; ++i) {
-            double a = 2.0 * M_PI * i / 8.0 + M_PI / 8.0;
-            int x0 = (int)(cx + std::cos(a) * (radius + 6));
-            int y0 = (int)(cy + std::sin(a) * (radius + 6));
-            int x1 = (int)(cx + std::cos(a) * 620.0);
-            int y1 = (int)(cy + std::sin(a) * 620.0);
-            line(r, x0, y0, x1, y1, 15, 19, 26, 255);
-            line(r, x0 + 1, y0 + 1, x1 + 1, y1 + 1, 8, 10, 14, 255);
-        }
-        // 外环的冷光晕
-        for (int k = 0; k < 3; ++k)
-            arc(r, cx, cy, radius + 8 + k * 6, 0, 2.0 * M_PI, 40, 62, 80, 18 - k * 4);
     }
 
-    // ---------------- 环形观景窗 + 星空 ----------------
-    void drawWindow(SDL_Renderer* r) const {
-        const double wx = cx, wy = cy - 20.0;
-        const double wr = 200.0;
-
-        // 玻璃底色（整圆，随后地板会盖住下半）
-        for (int y = (int)(wy - wr); y <= (int)(wy + wr); ++y) {
-            double dy = y - wy;
-            double hw = std::sqrt(std::max(0.0, wr * wr - dy * dy));
-            fill(r, (int)(wx - hw), y, (int)(hw * 2), 1, 5, 7, 12, 255);
+    // ---------------- 全屏墙体底色 ----------------
+    void drawWallBase(SDL_Renderer* r) const {
+        // 整个画面都是球形大厅内部：上部墙面、下部地板，中间没有黑边。
+        for (int y = 0; y < WIN_HEIGHT; y += 2) {
+            double t = (double)y / WIN_HEIGHT;
+            int rr = 8 + (int)(6.0 * (1.0 - t));
+            int gg = 10 + (int)(8.0 * (1.0 - t));
+            int bb = 15 + (int)(12.0 * (1.0 - t));
+            fill(r, 0, y, WIN_WIDTH, 2, rr, gg, bb, 255);
         }
-        // 窗内星空：只画在地板线以上
-        for (int i = 0; i < 130; ++i) {
+        // 球形大厅的远处壳体：从中心放射出去的极淡结构线，铺满角落。
+        for (int i = 0; i < 26; ++i) {
+            double a = 2.0 * M_PI * i / 26.0 + 0.08;
+            int x0 = (int)(cx + std::cos(a) * 380.0);
+            int y0 = (int)(cy + std::sin(a) * 380.0);
+            int x1 = (int)(cx + std::cos(a) * 760.0);
+            int y1 = (int)(cy + std::sin(a) * 760.0);
+            line(r, x0, y0, x1, y1, 20, 25, 34, 42);
+        }
+        // 全屏的冷色暗角，让巨大球厅有包裹感。
+        for (int k = 0; k < 26; ++k) {
+            int a = (int)(14.0 * (1.0 - k / 26.0));
+            if (a <= 0) continue;
+            box(r, k * 2, k, WIN_WIDTH - k * 4, WIN_HEIGHT - k * 2, 4, 6, 10, a);
+        }
+    }
+
+    // ---------------- 巨型环形观景穹顶 ----------------
+    void drawWindowDome(SDL_Renderer* r) const {
+        const double wx = cx, wy = cy - 10.0, wr = radius;
+
+        // 玻璃底色：整个穹顶（下半圆会被地板盖住）
+        fillCircle(r, wx, wy, wr, 4, 6, 11, 255);
+        // 玻璃内侧的暗角渐变
+        for (int k = 0; k < 10; ++k) {
+            double rr = wr - k * 16.0;
+            if (rr <= 0) break;
+            arc(r, wx, wy, rr, M_PI, 2.0 * M_PI, 14, 22, 36, 16);
+        }
+        // 星空：只在地平线以上
+        for (int i = 0; i < 190; ++i) {
             double sx = wx - wr + hash01(i * 3 + 1) * 2.0 * wr;
             double sy = wy - wr + hash01(i * 7 + 5) * 2.0 * wr;
             double dx = sx - wx, dy = sy - wy;
-            if (dx * dx + dy * dy > (wr - 8) * (wr - 8)) continue;
-            if (sy > cy - 5) continue;
-            double tw = 0.35 + 0.65 * std::fabs(std::sin(timer * 0.018 + i * 0.9));
-            int b = (int)(95 + 150 * tw);
+            if (dx * dx + dy * dy > (wr - 10) * (wr - 10)) continue;
+            if (sy > cy - 8) continue;
+            double tw = 0.30 + 0.70 * std::fabs(std::sin(timer * 0.015 + i * 0.9));
+            int b = (int)(85 + 160 * tw);
             if (b > 255) b = 255;
             fill(r, (int)sx, (int)sy, 1, 1, b, b, b, 255);
-            if (i % 19 == 0) {
+            if (i % 29 == 0) {
                 line(r, (int)sx - 3, (int)sy, (int)sx + 3, (int)sy, b, b, b, 255);
                 line(r, (int)sx, (int)sy - 3, (int)sx, (int)sy + 3, b, b, b, 255);
             }
         }
-        // 窗外远处的行星边缘（被窗户裁掉一部分）
-        arc(r, cx + 96, cy + 286, 300, -M_PI * 0.86, -M_PI * 0.40, 84, 128, 174, 105);
-        arc(r, cx + 96, cy + 288, 301, -M_PI * 0.84, -M_PI * 0.42, 140, 188, 230, 80);
-        for (int k = 1; k <= 3; ++k)
-            arc(r, cx + 96, cy + 286 + k * 5, 292 - k * 15,
-                -M_PI * 0.80, -M_PI * 0.46, 100, 142, 184, 40);
+        // 穹顶外的行星边缘（从左侧窗口外掠过）
+        arc(r, cx - 210, cy + 300, 410, -M_PI * 0.80, -M_PI * 0.36, 78, 120, 166, 95);
+        arc(r, cx - 210, cy + 302, 411, -M_PI * 0.78, -M_PI * 0.38, 132, 180, 224, 78);
+        for (int k = 1; k <= 4; ++k)
+            arc(r, cx - 210, cy + 300 + k * 6, 398 - k * 16,
+                -M_PI * 0.76, -M_PI * 0.40, 96, 138, 180, 36);
 
-        // 窗框：内圈 + 外圈 + 放射状窗棂
-        for (int pass = 0; pass < 2; ++pass) {
-            int rr = (int)(wr + 2 + pass * 3);
-            arc(r, wx, wy, rr, 0, 2.0 * M_PI, 150, 176, 205, pass ? 70 : 130);
+        // 穹顶外框：三重环 + 分段状态灯
+        const double frameAng0 = M_PI, frameAng1 = 2.0 * M_PI;
+        arc(r, wx, wy, wr + 3, frameAng0, frameAng1, 150, 176, 205, 120);
+        arc(r, wx, wy, wr - 1, frameAng0, frameAng1, 86, 102, 126, 190);
+        arc(r, wx, wy, wr - 7, frameAng0, frameAng1, 40, 50, 68, 210);
+
+        // 放射状窗棂（从内环伸到外框）
+        for (int i = 0; i <= 14; ++i) {
+            double a = M_PI + M_PI * i / 14.0;
+            int x0 = (int)(wx + std::cos(a) * 118);
+            int y0 = (int)(wy + std::sin(a) * 118);
+            int x1 = (int)(wx + std::cos(a) * (wr - 9));
+            int y1 = (int)(wy + std::sin(a) * (wr - 9));
+            line(r, x0, y0, x1, y1, 92, 108, 134, 86);
+            line(r, x0 + 1, y0 + 1, x1 + 1, y1 + 1, 52, 64, 82, 70);
+            // 窗棂中段螺栓
+            int mx = (int)(wx + std::cos(a) * (wr * 0.60));
+            int my = (int)(wy + std::sin(a) * (wr * 0.60));
+            fill(r, mx - 1, my - 1, 3, 3, 132, 150, 176, 120);
         }
-        for (int i = 0; i < 12; ++i) {
-            double a = 2.0 * M_PI * i / 12.0;
-            int x0 = (int)(wx + std::cos(a) * (wr + 1));
-            int y0 = (int)(wy + std::sin(a) * (wr + 1));
-            int x1 = (int)(wx + std::cos(a) * (radius - 2));
-            int y1 = (int)(wy + std::sin(a) * (radius - 2));
-            line(r, x0, y0, x1, y1, 96, 112, 138, 95);
-            line(r, x0 + 1, y0 + 1, x1 + 1, y1 + 1, 58, 70, 88, 80);
-            // 窗棂螺栓
-            fill(r, x0 - 1, y0 - 1, 2, 2, 150, 166, 192, 130);
+        // 内环 + 中心毂
+        arc(r, wx, wy, 118, frameAng0, frameAng1, 110, 128, 156, 120);
+        arc(r, wx, wy, 111, frameAng0, frameAng1, 54, 66, 84, 130);
+        for (int i = 0; i <= 14; ++i) {
+            double a = M_PI + M_PI * i / 14.0;
+            int x = (int)(wx + std::cos(a) * 118);
+            int y = (int)(wy + std::sin(a) * 118);
+            fill(r, x - 1, y - 1, 3, 3, 120, 224, 240, 120);
         }
-        // 环形窗框上的状态灯（通电后亮）
-        int lit = std::min(12, timer / 5 + 1);
-        for (int i = 0; i < 12; ++i) {
+        // 环形窗框状态灯：随 timer 逐段亮起
+        int lit = std::min(28, timer / 3 + 1);
+        for (int i = 0; i < 28; ++i) {
             if (i >= lit) continue;
-            double a = 2.0 * M_PI * i / 12.0 + 0.13;
-            int x = (int)(wx + std::cos(a) * (wr + 10));
-            int y = (int)(wy + std::sin(a) * (wr + 10));
+            double a = M_PI + M_PI * (i + 0.5) / 28.0;
+            int x = (int)(wx + std::cos(a) * (wr + 7));
+            int y = (int)(wy + std::sin(a) * (wr + 7));
             if (y > cy - 4) continue;
             fill(r, x - 1, y - 1, 3, 3, 110, 225, 255, 190);
-            fill(r, x - 3, y - 3, 7, 7, 90, 190, 230, 30);
+            fill(r, x - 3, y - 3, 7, 7, 90, 190, 230, 24);
         }
-    }
-
-    // ---------------- 圆厅壳体：外环 / 墙板 / 顶部灯 ----------------
-    void drawRoomShell(SDL_Renderer* r) const {
+        // 顶部吊灯
+        fill(r, (int)cx - 3, 0, 6, 20, 38, 46, 60, 255);
+        fill(r, (int)cx - 16, 18, 32, 7, 40, 47, 60, 255);
+        box(r, (int)cx - 16, 18, 32, 7, 130, 146, 172, 190);
         double boot = clamp01(timer / 42.0);
-        // 外环（双线 + 分段亮条）
-        arc(r, cx, cy, radius, 0, 2.0 * M_PI, 118, 136, 164, 200);
-        arc(r, cx, cy, radius - 3, 0, 2.0 * M_PI, 66, 78, 96, 220);
-        arc(r, cx, cy, radius - 6, 0, 2.0 * M_PI, 34, 41, 54, 210);
+        fill(r, (int)cx - 9, 25, 18, 4, 170, 232, 252, (int)(180 * boot));
+        fill(r, (int)cx - 4, 25, 8, 3, 255, 255, 255, (int)(230 * boot));
+    }
 
-        // 墙板分格：外环到窗框之间的环带
-        for (int i = 0; i < 24; ++i) {
-            double a0 = 2.0 * M_PI * i / 24.0;
-            double a1 = 2.0 * M_PI * (i + 1) / 24.0;
-            int rr = 226;
-            arc(r, cx, cy, rr, a0, a1, 78, 90, 112, 50);
-            if (i % 3 == 0) {
-                // 主肋
-                int x0 = (int)(cx + std::cos(a0) * (radius - 6));
-                int y0 = (int)(cy + std::sin(a0) * (radius - 6));
-                int x1 = (int)(cx + std::cos(a0) * 206);
-                int y1 = (int)(cy + std::sin(a0) * 206);
-                line(r, x0, y0, x1, y1, 92, 106, 132, 90);
+    // ---------------- 球厅墙面结构（穹顶之外的壳体） ----------------
+    void drawWallStructure(SDL_Renderer* r) const {
+        double boot = clamp01(timer / 42.0);
+        const double wx = cx, wy = cy - 10.0;
+        // 穹顶外侧的几层壳体弧线（大部分在屏幕外，只在角落/上缘可见）
+        arc(r, wx, wy, radius + 20, M_PI, 2.0 * M_PI, 84, 98, 122, 70);
+        arc(r, wx, wy, radius + 54, M_PI, 2.0 * M_PI, 60, 72, 92, 54);
+        arc(r, wx, wy, radius + 104, M_PI, 2.0 * M_PI, 38, 46, 60, 46);
+        // 壳体放射肋
+        for (int i = 0; i <= 10; ++i) {
+            double a = M_PI + M_PI * i / 10.0;
+            int x0 = (int)(wx + std::cos(a) * (radius + 6));
+            int y0 = (int)(wy + std::sin(a) * (radius + 6));
+            int x1 = (int)(wx + std::cos(a) * 700.0);
+            int y1 = (int)(wy + std::sin(a) * 700.0);
+            line(r, x0, y0, x1, y1, 66, 80, 102, 46);
+            line(r, x0 + 1, y0 + 1, x1 + 1, y1 + 1, 34, 42, 56, 46);
+        }
+        // 左右两侧的墙面竖梁 / 灯带（让"全屏"仍有球形房间的边界）
+        for (int side = 0; side < 2; ++side) {
+            int baseX = side ? WIN_WIDTH - 34 : 20;
+            for (int k = 0; k < 3; ++k) {
+                int x = baseX + (side ? -k * 10 : k * 10);
+                line(r, x, 0, x, WIN_HEIGHT, 24, 30, 40, 120);
+                line(r, x + 1, 0, x + 1, WIN_HEIGHT, 10, 13, 18, 140);
             }
-            // 墙灯：逐段点亮
-            if (i < (int)(24 * boot)) {
-                double a = (a0 + a1) * 0.5;
-                int x = (int)(cx + std::cos(a) * (radius - 12));
-                int y = (int)(cy + std::sin(a) * (radius - 12));
-                fill(r, x - 1, y - 1, 3, 3, 108, 224, 255, 190);
-                fill(r, x - 4, y - 4, 9, 9, 80, 190, 230, 26);
+            for (int k = 0; k < 9; ++k) {
+                int y = 40 + k * 64;
+                if (k >= (int)(9 * boot)) continue;
+                int x = baseX + (side ? -4 : 4);
+                fill(r, x - 1, y - 1, 3, 3, 110, 224, 255, 150);
+                fill(r, x - 3, y - 3, 7, 7, 80, 190, 230, 22);
             }
         }
-        // 顶部穹顶灯
-        fill(r, (int)cx - 20, 58, 40, 6, 40, 47, 60, 255);
-        box(r, (int)cx - 20, 58, 40, 6, 130, 146, 172, 190);
-        fill(r, (int)cx - 12, 64, 24, 5, 170, 232, 252, (int)(180 * boot));
-        fill(r, (int)cx - 5, 64, 10, 4, 255, 255, 255, (int)(230 * boot));
-        if (boot > 0.1) {
-            for (int k = 0; k < 3; ++k)
-                ellipse(r, cx, 74, 80 + k * 30, 8 + k * 3, 150, 220, 245, (int)(26 * boot));
+        // 墙脚/墙顶的结构环，让球厅有"上下方向"
+        for (int k = 0; k < 3; ++k) {
+            int y = 18 + k * 9;
+            line(r, 0, y, WIN_WIDTH, y, 22, 28, 38, 120 - k * 26);
         }
     }
 
-    // ---------------- 下半圆地板 ----------------
+    // ---------------- 全屏地板（透视圆环） ----------------
     void drawFloor(SDL_Renderer* r) const {
-        // 半圆地板填充（按 y 逐行，避免出现矩形直角）
-        for (int y = (int)cy; y <= (int)(cy + radius); y += 2) {
-            double dy = y - cy;
-            double hw = std::sqrt(std::max(0.0, radius * radius - dy * dy));
-            int shade = 17 + (int)((y - cy) * 12.0 / radius);
-            fill(r, (int)(cx - hw), y, (int)(hw * 2), 2, shade, shade + 3, shade + 10, 255);
+        const int horizon = (int)cy;
+        // 地板底色渐变
+        for (int y = horizon; y < WIN_HEIGHT; y += 2) {
+            double t = (double)(y - horizon) / (WIN_HEIGHT - horizon);
+            int shade = 12 + (int)(18.0 * t);
+            fill(r, 0, y, WIN_WIDTH, 2, shade, shade + 3, shade + 10, 255);
         }
-        // 墙脚线（房间后墙与地板交线）
-        line(r, (int)(cx - radius), (int)cy, (int)(cx + radius), (int)cy, 120, 140, 168, 170);
-        line(r, (int)(cx - radius), (int)cy + 1, (int)(cx + radius), (int)cy + 1, 46, 54, 68, 190);
+        // 地平线 / 墙脚
+        line(r, 0, horizon, WIN_WIDTH, horizon, 120, 140, 168, 150);
+        line(r, 0, horizon + 1, WIN_WIDTH, horizon + 1, 46, 54, 68, 190);
+        line(r, 0, horizon - 1, WIN_WIDTH, horizon - 1, 20, 26, 36, 160);
 
-        // 同心环 + 放射线
-        for (int k = 1; k <= 5; ++k) {
-            double rr = 34.0 + k * 38.0;
-            if (rr > radius - 6) break;
-            arc(r, cx, cy, rr, 0, M_PI, 92, 116, 144, 105 - k * 9);
-            arc(r, cx, cy, rr + 1, 0, M_PI, 150, 182, 212, 42);
+        // 透视椭圆环（越往外越扁、越淡）
+        static const double RING[7] = {70, 138, 214, 300, 400, 512, 640};
+        for (int k = 0; k < 7; ++k) {
+            double rx = RING[k];
+            double ry = rx * 0.145;
+            ellipseArc(r, cx, cy, rx, ry, 0.0, M_PI, 92, 116, 144, 120 - k * 12);
+            ellipseArc(r, cx, cy, rx, ry * 1.01, 0.0, M_PI, 150, 182, 212, 44 - k * 4);
         }
-        for (int i = 0; i <= 8; ++i) {
-            double a = M_PI * i / 8.0;
-            int x0 = (int)(cx + std::cos(a) * 54);
-            int y0 = (int)(cy + std::sin(a) * 54);
-            int x1 = (int)(cx + std::cos(a) * (radius - 12));
-            int y1 = (int)(cy + std::sin(a) * (radius - 12));
-            line(r, x0, y0, x1, y1, 74, 90, 114, 58);
+        // 放射状地板缝（透视向地平线中心收束）
+        for (int i = -8; i <= 8; ++i) {
+            int xTop = (int)(cx + i * 26);
+            int xBot = (int)(cx + i * 108);
+            line(r, xTop, horizon + 4, xBot, WIN_HEIGHT, 74, 90, 114, 52);
         }
-        // 外沿灯带
-        for (int i = 0; i < 16; ++i) {
-            double a0 = M_PI * i / 16.0 + 0.02;
-            double a1 = a0 + 0.055;
-            arc(r, cx, cy, radius - 10, a0, a1, 100, 216, 244, 120);
+        // 中心圆台（基座下方）
+        fillEllipse(r, cx, cy + 96, 210, 34, 20, 24, 33, 255);
+        ellipse(r, cx, cy + 96, 210, 34, 96, 112, 136, 170);
+        ellipse(r, cx, cy + 96, 168, 27, 60, 72, 92, 150);
+        // 外沿灯带 / 警示刻度
+        for (int i = 0; i < 36; ++i) {
+            double a = M_PI * i / 36.0 + 0.02;
+            double a1 = a + 0.028;
+            arc(r, cx, cy, 470, a, a1, 100, 216, 244, 90);
         }
         // 窗光落在地板上的冷色反光
-        for (int k = 0; k < 6; ++k)
-            fill(r, (int)cx - 70 + k * 4, (int)cy + 10, 140 - k * 8, 8,
-                 80, 140, 175, 14);
-        // 从中心向外的脉冲环（每 90 帧一次）
-        int ph = timer % 90;
-        double pulseR = 28.0 + ph * 2.4;
-        if (pulseR < radius - 12) {
-            int a = (int)(90 * (1.0 - ph / 90.0));
-            arc(r, cx, cy, pulseR, 0, M_PI, 110, 226, 255, a);
+        for (int k = 0; k < 8; ++k)
+            fill(r, (int)cx - 120 + k * 6, horizon + 14, 240 - k * 12, 6,
+                 80, 140, 175, 12);
+        // 从中心向外扩散的脉冲环
+        int ph = timer % 110;
+        double pulseRx = 40.0 + ph * 4.6;
+        if (pulseRx < 620) {
+            int a = (int)(80 * (1.0 - ph / 110.0));
+            ellipseArc(r, cx, cy, pulseRx, pulseRx * 0.145, 0.0, M_PI, 110, 226, 255, a);
         }
-        // 地面的缓慢雷达扫线（只在下半圆）
-        double sa = M_PI * 0.5 + std::sin(timer * 0.008) * 0.9;
-        line(r, (int)cx, (int)cy,
-             (int)(cx + std::cos(sa) * (radius - 18)),
-             (int)(cy + std::sin(sa) * (radius - 18)),
-             100, 200, 230, 34);
-        // 地板填色会盖住外环下半圈，补画回来
-        arc(r, cx, cy, radius, 0, 2.0 * M_PI, 112, 130, 158, 190);
-        arc(r, cx, cy, radius - 3, 0, 2.0 * M_PI, 62, 74, 92, 200);
+        // 地面雷达扫线
+        double sa = M_PI * 0.5 + std::sin(timer * 0.008) * 0.95;
+        line(r, (int)cx, horizon,
+             (int)(cx + std::cos(sa) * 560),
+             (int)(cy + std::sin(sa) * 560 * 0.145),
+             100, 200, 230, 30);
+        // 地平线附近的前景压暗，强化进深
+        for (int k = 0; k < 8; ++k)
+            fill(r, 0, WIN_HEIGHT - 6 - k * 3, WIN_WIDTH, 2, 2, 3, 5, 16 - k);
     }
 
-    // ---------------- 左侧气闸：玩家从这里飞入 ----------------
-    void drawPortal(SDL_Renderer* r) const {
-        // 门后的短通道
-        fill(r, 74, 252, 116, 96, 5, 7, 10, 255);
-        line(r, 74, 252, 190, 252, 66, 78, 96, 190);
-        line(r, 74, 348, 190, 348, 66, 78, 96, 190);
-        line(r, 74, 252, 190, 252, 100, 118, 142, 80);
-        // 通道透视线
-        for (int k = 1; k <= 3; ++k) {
-            double t = k / 4.0;
-            line(r, (int)(74 + 40 * t), (int)(252 + 8 * t),
-                 (int)(74 + 40 * t), (int)(348 - 8 * t), 40, 52, 68, 70);
-        }
-        // 通道尽头的光 + 灯带
-        fill(r, 78, 272, 10, 56, 120, 220, 245, 26);
-        fill(r, 82, 280, 5, 40, 190, 242, 255, 90);
-        line(r, 84, 300, 190, 300, 120, 224, 250, 150);
-        line(r, 84, 296, 190, 296, 160, 238, 255, 60);
-
-        // 外框
-        fill(r, 126, 236, 126, 128, 26, 31, 41, 255);
-        box(r, 126, 236, 126, 128, 142, 160, 188, 230);
-        box(r, 130, 240, 118, 120, 78, 90, 112, 210);
-        // 开门后的两扇门叶（收进上下框里）
-        fill(r, 138, 242, 28, 10, 44, 51, 65, 255);
-        fill(r, 138, 348, 28, 10, 44, 51, 65, 255);
-        fill(r, 218, 242, 26, 10, 44, 51, 65, 255);
-        fill(r, 218, 348, 26, 10, 44, 51, 65, 255);
-        // 门框内侧冷光
-        line(r, 140, 252, 140, 348, 128, 218, 245, 130);
-        line(r, 236, 252, 236, 348, 128, 218, 245, 100);
-        // 门框警示斜纹
-        for (int k = 0; k < 7; ++k) {
-            int bx = 130 + k * 17;
-            line(r, bx, 244, bx + 8, 252, 224, 166, 62, 130);
-            line(r, bx, 348, bx + 8, 356, 224, 166, 62, 130);
-        }
-        // 门顶状态灯
-        double pulse = 0.5 + 0.5 * std::sin(timer * 0.06);
-        fill(r, 184, 228, 6, 5, 120, 230, 255, (int)(110 + 110 * pulse));
-        fill(r, 181, 225, 12, 11, 90, 200, 235, 26);
-        // 门槛
-        line(r, 126, 362, 252, 362, 104, 118, 142, 180);
-        line(r, 136, 366, 242, 366, 60, 70, 88, 160);
-    }
-
-    // ---------------- 右侧出口：Warden 后来封死的地方 ----------------
-    void drawExitDoor(SDL_Renderer* r) const {
-        // 门框
-        fill(r, 640, 206, 86, 188, 24, 28, 37, 255);
-        box(r, 640, 206, 86, 188, 136, 152, 180, 220);
-        box(r, 645, 211, 76, 178, 72, 84, 104, 210);
-        // 两扇门板
-        fill(r, 650, 220, 30, 168, 34, 39, 51, 255);
-        fill(r, 682, 220, 30, 168, 30, 34, 45, 255);
-        line(r, 681, 220, 681, 388, 110, 124, 148, 170);
-        // 门板细节
-        for (int y = 238; y < 380; y += 26) {
-            line(r, 652, y, 678, y, 58, 66, 82, 160);
-            line(r, 684, y, 710, y, 58, 66, 82, 160);
-        }
-        // 中央密封条（红色警示）
-        double pulse = 0.5 + 0.5 * std::sin(timer * 0.045);
-        line(r, 679, 220, 679, 388, 190, 50, 46, 160);
-        line(r, 680, 220, 680, 388, 255, 84, 70, (int)(90 + 80 * pulse));
-        // 门顶红色状态灯
-        for (int k = 0; k < 3; ++k) {
-            fill(r, 656 + k * 20, 213, 8, 4, 255, 70, 58,
-                 (int)(90 + 120 * ((k % 2) ? pulse : 1.0 - pulse)));
-        }
-        // 底部警示斜纹
-        for (int k = 0; k < 8; ++k) {
-            int bx = 648 + k * 10;
-            line(r, bx, 380, bx + 7, 388, 220, 158, 58, 90);
-        }
-        // 门底灯光
-        line(r, 642, 396, 724, 396, 90, 110, 136, 90);
-    }
-
-    // ---------------- 中央基座 ----------------
+    // ---------------- 中央基座（房间正中） ----------------
     void drawPedestal(SDL_Renderer* r) const {
         double boot = clamp01(timer / 38.0);
+        const int bx = (int)cx;
+
         // 地面基座光晕
-        ellipse(r, cx, 366, 116, 22, 80, 200, 225, (int)(45 * boot));
-        ellipse(r, cx, 366, 100, 18, 110, 230, 250, (int)(30 * boot));
+        ellipse(r, bx, cy + 96, 150, 30, 80, 200, 225, (int)(42 * boot));
+        ellipse(r, bx, cy + 96, 128, 24, 110, 230, 250, (int)(28 * boot));
 
         // 底座下沿
-        fillEllipse(r, cx, 404, 120, 22, 24, 29, 38, 255);
-        ellipse(r, cx, 404, 120, 22, 96, 110, 134, 190);
-        // 底座主体（圆柱）
-        fill(r, (int)cx - 96, 382, 192, 22, 30, 36, 47, 255);
-        line(r, (int)cx - 96, 382, (int)cx - 96, 404, 116, 132, 160, 170);
-        line(r, (int)cx + 96, 382, (int)cx + 96, 404, 116, 132, 160, 170);
+        fillEllipse(r, bx, cy + 104, 152, 28, 24, 29, 38, 255);
+        ellipse(r, bx, cy + 104, 152, 28, 96, 110, 134, 190);
+        // 底座圆柱
+        fill(r, bx - 126, cy + 74, 252, 30, 30, 36, 47, 255);
+        line(r, bx - 126, cy + 74, bx - 126, cy + 104, 116, 132, 160, 170);
+        line(r, bx + 126, cy + 74, bx + 126, cy + 104, 116, 132, 160, 170);
         // 上平台
-        fillEllipse(r, cx, 382, 104, 19, 38, 45, 58, 255);
-        ellipse(r, cx, 382, 104, 19, 146, 164, 192, 210);
-        ellipse(r, cx, 380, 78, 14, 96, 224, 255, (int)(80 * boot));
+        fillEllipse(r, bx, cy + 74, 138, 26, 38, 45, 58, 255);
+        ellipse(r, bx, cy + 74, 138, 26, 146, 164, 192, 210);
+        ellipse(r, bx, cy + 72, 104, 19, 96, 224, 255, (int)(78 * boot));
         // 中央立柱
-        fill(r, (int)cx - 26, 348, 52, 34, 33, 39, 51, 255);
-        line(r, (int)cx - 26, 348, (int)cx - 20, 382, 116, 132, 160, 160);
-        line(r, (int)cx + 26, 348, (int)cx + 20, 382, 116, 132, 160, 160);
-        // 悬浮光环平台
-        fillEllipse(r, cx, 348, 66, 13, 42, 49, 64, 255);
-        ellipse(r, cx, 348, 66, 13, 170, 190, 220, 190);
-        ellipse(r, cx, 346, 46, 9, 120, 235, 255, (int)(90 * boot));
-        // 基座侧面的状态灯
-        for (int k = 0; k < 6; ++k) {
-            double a = M_PI * (0.15 + 0.7 * k / 5.0);
-            int x = (int)(cx + std::cos(a) * 92);
-            int y = (int)(382 + std::sin(a) * 15);
-            bool on = timer > 8 + k * 4;
+        fill(r, bx - 34, cy + 30, 68, 44, 33, 39, 51, 255);
+        line(r, bx - 34, cy + 30, bx - 26, cy + 74, 116, 132, 160, 160);
+        line(r, bx + 34, cy + 30, bx + 26, cy + 74, 116, 132, 160, 160);
+        // 悬浮光环平台（飞机停在它上方）
+        fillEllipse(r, bx, cy + 30, 88, 17, 42, 49, 64, 255);
+        ellipse(r, bx, cy + 30, 88, 17, 170, 190, 220, 190);
+        ellipse(r, bx, cy + 28, 62, 12, 120, 235, 255, (int)(88 * boot));
+        // 基座侧面状态灯
+        for (int k = 0; k < 8; ++k) {
+            double a = M_PI * (0.12 + 0.76 * k / 7.0);
+            int x = (int)(bx + std::cos(a) * 122);
+            int y = (int)(cy + 74 + std::sin(a) * 19);
+            bool on = timer > 8 + k * 3;
             fill(r, x - 1, y - 1, 3, 3, on ? 120 : 60, on ? 230 : 70, on ? 255 : 80,
                  on ? 190 : 120);
         }
-        // 基座到地面的几根导管
-        for (int k = -2; k <= 2; ++k) {
-            int x = (int)cx + k * 34;
-            line(r, x, 402, x + k * 4, 442, 62, 74, 92, 90);
+        // 基座到地面的导管
+        for (int k = -3; k <= 3; ++k) {
+            int x = bx + k * 36;
+            line(r, x, cy + 102, x + k * 4, cy + 146, 62, 74, 92, 90);
         }
     }
 
     // ---------------- 全息环 / 光柱 ----------------
     void drawHolo(SDL_Renderer* r) const {
-        double holo = clamp01((timer - 24) / 34.0);
+        double holo = clamp01((timer - 20) / 34.0);
         if (holo <= 0.01) return;
-        // 穹顶到飞机的光柱
-        for (int k = 1; k <= 6; ++k) {
-            double t = k / 7.0;
-            int hw = (int)(16 + t * 44);
-            int y = (int)(70 + (cy - 70) * t);
-            line(r, (int)cx - hw, y, (int)cx + hw, y, 130, 205, 235,
-                 (int)(16 * holo));
+        const int bx = (int)cx;
+        // 从顶部吊灯到机体的光柱
+        for (int k = 1; k <= 7; ++k) {
+            double t = k / 8.0;
+            int hw = (int)(18 + t * 58);
+            int y = (int)(34 + (PARK_Y - 34) * t);
+            line(r, bx - hw, y, bx + hw, y, 130, 205, 235, (int)(15 * holo));
         }
-        line(r, (int)cx - 14, 72, (int)cx - 60, 296, 120, 205, 235, (int)(40 * holo));
-        line(r, (int)cx + 14, 72, (int)cx + 60, 296, 120, 205, 235, (int)(40 * holo));
-        line(r, (int)cx, 74, (int)cx, 292, 170, 235, 255, (int)(74 * holo));
+        line(r, bx - 16, 34, bx - 74, PARK_Y - 4, 120, 205, 235, (int)(38 * holo));
+        line(r, bx + 16, 34, bx + 74, PARK_Y - 4, 120, 205, 235, (int)(38 * holo));
+        line(r, bx, 32, bx, PARK_Y - 8, 170, 235, 255, (int)(70 * holo));
 
         // 环绕原型机的三层全息环
         for (int k = 0; k < 3; ++k) {
             double phase = timer * 0.018 + k * 2.1;
-            double rx = 64.0 + k * 20.0;
-            double ry = 13.0 + k * 4.0 + std::sin(phase) * 2.0;
-            double oy = std::sin(phase * 0.8) * 5.0;
-            int a = (int)((64 + k * 16) * holo);
-            ellipse(r, cx, cy + 12 + oy, rx, ry, 100, 225, 255, a);
-            // 环上的光点
+            double rx = 84.0 + k * 24.0;
+            double ry = 17.0 + k * 5.0 + std::sin(phase) * 2.5;
+            double oy = std::sin(phase * 0.8) * 6.0;
+            int a = (int)((62 + k * 16) * holo);
+            ellipse(r, bx, PARK_Y + 14 + oy, rx, ry, 100, 225, 255, a);
             double ga = phase * 1.6;
-            int gx = (int)(cx + std::cos(ga) * rx);
-            int gy = (int)(cy + 12 + oy + std::sin(ga) * ry);
+            int gx = (int)(bx + std::cos(ga) * rx);
+            int gy = (int)(PARK_Y + 14 + oy + std::sin(ga) * ry);
             fill(r, gx - 1, gy - 1, 3, 3, 190, 250, 255, (int)(180 * holo));
         }
         // 扫描弧
         double sa = timer * 0.03;
-        arc(r, cx, cy + 12, 84, sa, sa + 1.1, 120, 255, 200, (int)(70 * holo));
+        arc(r, bx, PARK_Y + 14, 108, sa, sa + 1.0, 120, 255, 200, (int)(64 * holo));
         // 基座到机体的连接光
-        line(r, (int)cx, 332, (int)cx, 310, 140, 245, 220, (int)(90 * holo));
-        fill(r, (int)cx - 3, 330, 6, 4, 190, 255, 235, (int)(150 * holo));
+        line(r, bx, cy + 18, bx, PARK_Y + 24, 140, 245, 220, (int)(88 * holo));
+        fill(r, bx - 3, cy + 16, 6, 4, 190, 255, 235, (int)(150 * holo));
     }
 
     // ---------------- 浮动尘埃 / 扫描余波 ----------------
     void drawAmbience(SDL_Renderer* r) const {
-        double holo = clamp01((timer - 20) / 36.0);
+        double holo = clamp01((timer - 16) / 36.0);
         // 光柱里的尘埃
-        for (int i = 0; i < 26; ++i) {
+        for (int i = 0; i < 34; ++i) {
             double t = std::fmod(timer * 0.004 + hash01(i * 11 + 3), 1.0);
-            int y = (int)(90 + t * 210);
-            int hw = (int)(10 + t * 54);
+            int y = (int)(40 + t * 250);
+            int hw = (int)(10 + t * 66);
             int x = (int)(cx - hw + hash01(i * 17 + 9) * hw * 2);
-            int a = (int)((20 + 40 * hash01(i * 23 + 5)) * holo);
+            int a = (int)((18 + 40 * hash01(i * 23 + 5)) * holo);
             fill(r, x, y, 1, 1, 190, 235, 255, a);
         }
-        // 窗边偶尔的冷光脉冲
+        // 穹顶边缘偶尔的冷光脉冲
         double pulse = std::fabs(std::sin(timer * 0.012));
-        if (pulse > 0.86) {
+        if (pulse > 0.85) {
             for (int k = 0; k < 4; ++k)
-                arc(r, cx, cy, radius - 18 - k * 4, -M_PI * 0.82, -M_PI * 0.18,
-                    120, 210, 240, (int)((pulse - 0.86) * 220));
+                arc(r, cx, cy - 10, radius - 16 - k * 5,
+                    -M_PI * 0.86, -M_PI * 0.14, 120, 210, 240,
+                    (int)((pulse - 0.85) * 200));
         }
-        // 左侧气闸口的往返气流线
-        for (int i = 0; i < 5; ++i) {
-            int y = 268 + i * 14;
-            int len = 18 + (int)(hash01(timer / 3 + i) * 20);
-            line(r, 240, y, 240 + len, y, 130, 220, 245,
-                 (int)(18 + 22 * hash01(i * 7 + 1)));
+        // 地板上的几粒飘散冷光
+        for (int i = 0; i < 14; ++i) {
+            double t = std::fmod(timer * 0.003 + hash01(i * 31 + 7), 1.0);
+            int x = (int)(cx - 300 + hash01(i * 13 + 5) * 600);
+            int y = (int)(cy + 30 + t * 200);
+            fill(r, x, y, 1, 1, 120, 200, 230, (int)(22 + 26 * hash01(i * 3 + 2)));
         }
     }
 };

@@ -1638,12 +1638,12 @@ def run_baseline(driver: UiDriver, h: Harness, args) -> None:
 # ---------------------------------------------------------------------------
 # 新版画廊 0.2.0 用例（data-test 选择器）
 # ---------------------------------------------------------------------------
-EXPECT_TOTAL = 107   # 106 + 训练机升级·狮鹫（休眠）；5 个训练机概念稿已清理
-EXPECT_CH2 = 44
-EXPECT_AUDIO = 57
+EXPECT_TOTAL = 115   # 107 + Aggregatrix 三套方案草稿（3）+ Boss 重制/击败演出新增 5 个音效
+EXPECT_CH2 = 49
+EXPECT_AUDIO = 62
 PALETTE_SWATCH_COUNT = 8
 EXPECT_SORT_FIRST = "Boss 战 BGM · 132 BPM"   # lead 给的期望值，实测会核对并在报告里说明
-EXPECT_WARDEN = "第二章 Boss · MOONWELL WARDEN"
+EXPECT_AGGREGATRIX = "第二章 Boss · AGGREGATRIX"
 EXPECT_SPHERE = "第二章 Boss · 球体"
 
 
@@ -1867,7 +1867,7 @@ def run_v2(driver: UiDriver, h: Harness, args) -> None:
             timeout=t,
             desc=f"章节 ch2 → {EXPECT_CH2} 张",
         )
-        h.check("章节筛第二章 → 44 张", n == EXPECT_CH2, f"实际 {n} 张")
+        h.check(f"章节筛第二章 → {EXPECT_CH2} 张", n == EXPECT_CH2, f"实际 {n} 张")
         chips_text = driver.text("[data-test=active-chips]") or ""
         h.check("筛选后 active-chips 非空", bool(chips_text.strip()), f"文本={_short(chips_text, 100)}")
         _v2_clear_filters(driver, t)
@@ -1883,7 +1883,7 @@ def run_v2(driver: UiDriver, h: Harness, args) -> None:
             desc="类型 audio → 57 张",
         )
         n_audio = driver.count("#grid .card.audio-card")
-        h.check("类型筛音频 → 57 张音频卡", n_audio == EXPECT_AUDIO, f"实际 {n_audio} 张音频卡")
+        h.check(f"类型筛音频 → {EXPECT_AUDIO} 张音频卡", n_audio == EXPECT_AUDIO, f"实际 {n_audio} 张音频卡")
         _v2_clear_filters(driver, t)
     except Exception as exc:
         h.fail("v2 类型筛选", f"{type(exc).__name__}: {exc}")
@@ -2125,41 +2125,41 @@ def run_v2(driver: UiDriver, h: Harness, args) -> None:
         driver.key("k", "KeyK", meta=True)
         cmd = driver.wait_visible("[data-test=cmd-modal]", timeout=t, desc="⌘K 打开命令面板")
         h.check("⌘K 打开命令面板", True, h.fmt_vis(cmd))
-        _v2_type(driver, "[data-test=cmd-input]", "warden")
+        _v2_type(driver, "[data-test=cmd-input]", "aggregatrix")
         n_items = driver.poll(
             "document.querySelectorAll('[data-test=cmd-list] .cmd-item').length",
             lambda v: bool(v) and v > 0,
             timeout=t,
-            desc="命令面板搜索 warden 有结果",
+            desc="命令面板搜索 aggregatrix 有结果",
         )
-        h.check("命令面板输入 warden 有结果", n_items > 0, f"{n_items} 项")
-        warden_idx = driver.poll(
+        h.check("命令面板输入 aggregatrix 有结果", n_items > 0, f"{n_items} 项")
+        agg_idx = driver.poll(
             "(function(){var items=Array.prototype.slice.call("
             "document.querySelectorAll('[data-test=cmd-list] .cmd-item'));"
-            "for(var i=0;i<items.length;i++){if((items[i].textContent||'').indexOf('ch2.boss.warden')>=0)return i;}"
+            "for(var i=0;i<items.length;i++){if((items[i].textContent||'').indexOf('ch2.boss.aggregatrix')>=0)return i;}"
             "return -1;})()",
             lambda v: isinstance(v, (int, float)) and int(v) >= 0,
             timeout=t,
-            desc="命令面板出现 ch2.boss.warden 入口",
+            desc="命令面板出现 ch2.boss.aggregatrix 入口",
         )
-        h.check("命令面板包含 ch2.boss.warden 入口", int(warden_idx) >= 0, f"index={warden_idx}")
+        h.check("命令面板包含 ch2.boss.aggregatrix 入口", int(agg_idx) >= 0, f"index={agg_idx}")
         driver.screenshot("08_v2_cmd_palette.png")
-        if int(warden_idx) >= 0:
-            driver.click(f'[data-test=cmd-list] .cmd-item[data-cmd-index="{int(warden_idx)}"]')
+        if int(agg_idx) >= 0:
+            driver.click(f'[data-test=cmd-list] .cmd-item[data-cmd-index="{int(agg_idx)}"]')
             driver.poll(
                 "document.querySelector('[data-test=detail]').hidden",
                 lambda v: v is False,
                 timeout=t,
                 desc="命令面板点选后打开详情",
             )
-            warden_name = detail_name()
-            h.check("命令面板点选打开对应素材", "WARDEN" in warden_name, f"实际={warden_name!r}")
+            agg_name = detail_name()
+            h.check("命令面板点选打开对应素材", "AGGREGATRIX" in agg_name, f"实际={agg_name!r}")
         else:
-            h.fail("命令面板点选打开对应素材", f"未找到 ch2.boss.warden 入口（items={n_items}）")
-            open_card("ch2.boss.warden")
+            h.fail("命令面板点选打开对应素材", f"未找到 ch2.boss.aggregatrix 入口（items={n_items}）")
+            open_card("ch2.boss.aggregatrix")
 
         timeline = driver.wait_visible("[data-test=timeline]", timeout=t, desc="时间轴可见")
-        h.check("Warden 详情显示时间轴", True, h.fmt_vis(timeline))
+        h.check("Aggregatrix 详情显示时间轴", True, h.fmt_vis(timeline))
         frame_max = int(driver.eval("Number(document.querySelector('[data-test=frame-range]').max)"))
         h.check("时间轴帧数足够（max ≥ 6）", frame_max >= 6, f"max={frame_max}")
         driver.set_value("[data-test=frame-range]", 6, "input")
@@ -2406,7 +2406,7 @@ def run_v2(driver: UiDriver, h: Harness, args) -> None:
         _v2_goto(driver, base, t, expect_cards=EXPECT_TOTAL)
         open_card("ch1.player.trainingplane")
         close_detail()
-        open_card("ch2.boss.warden")
+        open_card("ch2.boss.aggregatrix")
         close_detail()
         recent_info = driver.visible("[data-test=facet-recent]")
         recent_text = driver.text("[data-test=facet-recent]") or ""

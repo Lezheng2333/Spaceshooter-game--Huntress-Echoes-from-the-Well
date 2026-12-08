@@ -65,7 +65,7 @@ inline void registerCh1Alien() {
 // ============================================================
 // 这两个管理器构造时需要血量和 gameOver 的引用，且 update 需要完整宿主
 struct Ch2EnemyHost {
-    int  hp;
+    double hp;
     bool go;
     Ch2AlienManager   aliens;
     Ch2DanmakuManager danmaku;
@@ -77,7 +77,7 @@ struct Ch2EnemyHost {
     int score, hitCount;
 
     Ch2EnemyHost()
-        : hp(3), go(false),
+        : hp(3.0), go(false),
           aliens(hp, go), danmaku(hp, go),
           score(0), hitCount(0) {
         pl.setX(100); pl.setY(300);

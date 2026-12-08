@@ -1864,7 +1864,7 @@ function exportList() {
   const list = visibleAssets();
   const data = {
     generatedAt: new Date().toISOString(),
-    studio: "Asset Studio 0.2.4",
+    studio: "Asset Studio 0.2.6",
     filters: { ...S.filters },
     count: list.length,
     assets: list.map((a) => ({

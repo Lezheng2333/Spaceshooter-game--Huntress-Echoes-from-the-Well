@@ -62,7 +62,7 @@ class StudioTests(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "GIF checks require Pillow")
     def test_cache_includes_animation_options_and_build(self):
-        q = {'id': ['ch2.boss.warden'], 'frames': ['4'], 'fps': ['12']}
+        q = {'id': ['ch2.boss.aggregatrix'], 'frames': ['4'], 'fps': ['12']}
         first, _ = self.handler._render_cached(q, 'gif')
         from PIL import Image
         with Image.open(first) as im:
@@ -99,7 +99,7 @@ class StudioTests(unittest.TestCase):
         bgm = [a for a in audio if a.get('audioType') == 'bgm']
         sfx = [a for a in audio if a.get('audioType') == 'sfx']
         self.assertEqual(len(bgm), 5)
-        self.assertEqual(len(sfx), 52)
+        self.assertEqual(len(sfx), 57)
         self.assertEqual(len({a['id'] for a in audio}), len(audio))
         self.assertTrue(all(a.get('duration', 0) > 0 for a in audio))
         # 游戏里的音效方法必须全部在清单中，新增 snd* 不能静默漏掉。
@@ -125,14 +125,14 @@ class StudioTests(unittest.TestCase):
             self.assertGreater(wav.getnframes(), 44100)
 
     def test_source_resolves_stale_line_numbers(self):
-        source = studio.read_source('v2.0.0/multiple code files/ch2/ch2_boss.h:1 (Ch2WardenBoss::draw)')
+        source = studio.read_source('v2.0.0/multiple code files/ch2/ch2_boss.h:1 (Ch2AggregatrixBoss::draw)')
         self.assertIn('void draw(SDL_Renderer* r)', source['code'])
         self.assertGreater(source['line'], 200)
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pixel comparisons require Pillow")
     def test_boss_states_are_visually_distinct(self):
         from PIL import Image, ImageChops
-        for aid, a, b in [('ch2.boss.warden', 'entering', 'fight'),
+        for aid, a, b in [('ch2.boss.aggregatrix', 'entering', 'phase1'),
                           ('ch2.boss.sphere', 'fight', 'shatter')]:
             def render(state):
                 p, _ = self.handler._render_cached({'id': [aid], 'state': [state]}, 'png')
@@ -155,7 +155,7 @@ class StudioTests(unittest.TestCase):
 
     # ---------- 逐帧渲染 /api/frame ----------
     def test_frame_clamps_and_helpers(self):
-        asset = studio.find_asset('ch2.boss.warden')
+        asset = studio.find_asset('ch2.boss.aggregatrix')
         self.assertEqual(studio.requested_frame_count({}, asset), min(asset['frames'], 32))
         self.assertEqual(studio.requested_frame_count({'frames': ['999']}, asset), studio.MAX_FRAME_TOTAL)
         self.assertEqual(studio.requested_frame_count({'frames': ['0']}, asset), 1)
@@ -165,7 +165,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(studio.requested_frame_index({}, 8), 0)
 
     def test_frame_endpoint_returns_one_png_per_frame(self):
-        q0 = {'id': ['ch2.boss.warden'], 'frames': ['8'], 'frame': ['0']}
+        q0 = {'id': ['ch2.boss.aggregatrix'], 'frames': ['8'], 'frame': ['0']}
         p0, _ = self.handler._render_cached(q0, 'frame')
         with open(p0, 'rb') as f:
             b0 = f.read()
@@ -177,14 +177,14 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(p0, p0_again)
         # 不同帧：不同缓存文件、不同画面
         p4, _ = self.handler._render_cached(
-            {'id': ['ch2.boss.warden'], 'frames': ['8'], 'frame': ['4']}, 'frame')
+            {'id': ['ch2.boss.aggregatrix'], 'frames': ['8'], 'frame': ['4']}, 'frame')
         with open(p4, 'rb') as f:
             b4 = f.read()
         self.assertNotEqual(p4, p0)
         self.assertNotEqual(b0, b4)
         # 全帧并集包围盒 ⇒ frame 0 与 frame 5 的 PNG 尺寸必须相等
         p5, _ = self.handler._render_cached(
-            {'id': ['ch2.boss.warden'], 'frames': ['8'], 'frame': ['5']}, 'frame')
+            {'id': ['ch2.boss.aggregatrix'], 'frames': ['8'], 'frame': ['5']}, 'frame')
         if importlib.util.find_spec('PIL'):
             from PIL import Image
             with Image.open(p0) as im0, Image.open(p5) as im5:
@@ -197,7 +197,7 @@ class StudioTests(unittest.TestCase):
                 self.assertEqual(imz.size, (base_size[0] * 2, base_size[1] * 2))
         # 继承 scene 语义：带真实场景上下文的逐帧同样输出单文件 PNG
         ps, _ = self.handler._render_cached(
-            {'id': ['ch2.boss.warden'], 'frames': ['6'], 'frame': ['2'], 'scene': ['1']}, 'frame')
+            {'id': ['ch2.boss.aggregatrix'], 'frames': ['6'], 'frame': ['2'], 'scene': ['1']}, 'frame')
         with open(ps, 'rb') as f:
             self.assertTrue(f.read(8).startswith(b'\x89PNG'))
         # HTTP 层语义：image/png，且 no-store（与 /api/png 一致）
@@ -233,7 +233,7 @@ class StudioTests(unittest.TestCase):
         self.assertIs(studio.waveform_data(asset), studio.waveform_data(asset))
 
     def test_waveform_endpoint_rejects_non_audio_and_unknown(self):
-        bad = self.call('api_waveform', {'id': ['ch2.boss.warden']})
+        bad = self.call('api_waveform', {'id': ['ch2.boss.aggregatrix']})
         self.assertEqual(bad['code'], 400)
         self.assertIn('不是音频', bad['json']['error'])
         missing = self.call('api_waveform', {'id': ['no.such.asset']})
@@ -246,8 +246,8 @@ class StudioTests(unittest.TestCase):
     # ---------- 缓存统计 / 清理 ----------
     def test_cache_stats_and_clear_respect_global_cache_dir(self):
         # 在临时 CACHE_DIR 里产生缓存（不同帧 = 不同文件）
-        self.handler._render_cached({'id': ['ch2.boss.warden'], 'frames': ['4'], 'frame': ['1']}, 'frame')
-        self.handler._render_cached({'id': ['ch2.boss.warden'], 'frames': ['4'], 'frame': ['2']}, 'frame')
+        self.handler._render_cached({'id': ['ch2.boss.aggregatrix'], 'frames': ['4'], 'frame': ['1']}, 'frame')
+        self.handler._render_cached({'id': ['ch2.boss.aggregatrix'], 'frames': ['4'], 'frame': ['2']}, 'frame')
         if os.path.isfile(studio.AUDIO_RENDERER):
             studio.waveform_data(studio.find_asset('audio.sfx.shoot'))
             self.assertIn('audio.sfx.shoot', studio._waveform_cache)

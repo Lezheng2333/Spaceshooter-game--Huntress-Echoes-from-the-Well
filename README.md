@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.29">
-    <img src="https://img.shields.io/badge/Download-v1.2.29-C8322B?style=for-the-badge" alt="Download v1.2.29">
+  <a href="https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.30">
+    <img src="https://img.shields.io/badge/Download-v1.2.30-C8322B?style=for-the-badge" alt="Download v1.2.30">
   </a>
   <img src="https://img.shields.io/badge/macOS-11%2B-121110?style=for-the-badge" alt="macOS 11+">
   <img src="https://img.shields.io/badge/C%2B%2B11-SDL2-3AD274?style=for-the-badge" alt="C++11 / SDL2">
@@ -31,7 +31,7 @@
 | **Rendering** | SDL2 primitives, wireframe ships, CRT scanlines, cut-corner glass HUD |
 | **Audio** | 100% procedural — synth BGM + synthesized SFX + bilingual voice-over |
 | **Save system** | pause-save / load the exact frame / AUTO + SLOT 1–6 / free file browser |
-| **Latest** | **v1.2.29** — new app icon, visual README, release pipeline |
+| **Latest** | **v1.2.30** — AGGREGATRIX finale, full-screen Moonwell lab, auto-charging energy |
 
 ---
 
@@ -47,12 +47,16 @@
     <td width="50%"><img src="art/readme/shots/shot_sphere.png" width="100%" alt="Proliferatrix sphere boss"><br><sub><b>PROLIFERATRIX</b> · the diamond sphere / 万殖之母球体</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="art/readme/shots/shot_lab.png" width="100%" alt="Full-screen Moonwell lab"><br><sub><b>MOONWELL LAB</b> · full-screen spherical hall / 全屏球形研究室</sub></td>
+    <td width="50%"><img src="art/readme/shots/shot_aggregatrix.png" width="100%" alt="Aggregatrix final boss"><br><sub><b>AGGREGATRIX</b> · cellular shield &amp; heart core / 聚合母体</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="art/readme/shots/shot_upgrade_flash.png" width="100%" alt="NightElf acquisition gold flash"><br><sub><b>NIGHTELF ACQUIRED</b> · gold-flash handover / 换机金色爆闪</sub></td>
-    <td width="50%"><img src="art/readme/shots/shot_warden.png" width="100%" alt="Moonwell Warden boss arena"><br><sub><b>MOONWELL WARDEN</b> · the round lab / 章节 Boss</sub></td>
+    <td width="50%"><img src="art/readme/shots/shot_half_heart.png" width="100%" alt="Half-heart HUD after Pulse heal"><br><sub><b>PULSE HEAL</b> · +0.5 HP, half heart / 回血 0.5 HP 半颗心</sub></td>
   </tr>
 </table>
 
-> All shots are real in-game frames, captured through the game's own `--selftest` render path (headless, no screen recording).
+> All shots are real in-game frames, captured through the game's own `--selftest` render path (headless, no screen recording). The half-heart card is a real crop of that HUD.
 
 ---
 
@@ -80,7 +84,7 @@
 
 ## The App Icon / macOS 图标
 
-**v1.2.29** ships with a new hand-drawn app icon: **02 “ECHO ARRAY”**.
+**v1.2.30** ships with the same hand-drawn app icon introduced in v1.2.29: **02 “ECHO ARRAY”**.
 
 - One solid champagne-gold mark; no cockpit, no interior lines.
 - Two strings only: **HUNTRESS** / **ECHOES FROM THE WELL**.
@@ -100,25 +104,31 @@
 
 ---
 
-## What's New / 最近更新 — v1.2.29
+## What's New / 最近更新 — v1.2.30
 
-### Release & presentation
+**Ver 1.2.30 — AGGREGATRIX / 聚合母体**
 
-- **New macOS app icon** — “ECHO ARRAY”: champagne-gold mark, deep-space echo rings, red scan chord, only the two game-name strings.
-- **Release pipeline now owns the icon** — `release.sh` copies `Huntress.icns` into `Contents/Resources/`, writes `CFBundleIconFile`, verifies the `.icns`, then signs.
-- **README visual overhaul** — real screenshots, two constructivist chapter posters, upscaled pixel ship posters, icon board + Dock preview.
-- **In-game screenshot capture** — `--selftest` now also exports a Chapter I combat frame for README/QA (`/tmp/sfss_readme_shots/`).
+### Chapter II finale rebuilt
 
-### v1.2.29 gameplay & art
+- **New final boss — AGGREGATRIX** — a small vertical-slit heart core behind a massive hexagonal cellular shield, escorted by 2 floating egg-shields in phase 1 and 4 after mitosis at half HP.
+- **Shield escorts snipe the player** — 3 s red scan line → 1 s accelerating blink → 1 s molten laser to the last locked point. Phase 1 staggers the two escorts by 0.5 s; phase 2 gives each shield its own 5–7 s laser rhythm.
+- **Full-screen Moonwell lab** — the entire 800×600 canvas is now the interior of a spherical hall: giant annular observation dome, perspective floor rings, central pedestal, and the NightElf prototype parked in the middle. Side airlock doors and floor equipment were intentionally left out for a clean arena.
+- **Perspective-correct shield** — the main shield is yawed toward the player (right edge nearer/larger, left edge farther/smaller); the hex tiling deforms with the same projection, and hit detection uses its exact inverse.
+- **Staged 240-frame defeat** — shield cells tear loose and spin away, the four escorts burst one by one, the core implodes in a full-screen flash and triple shockwave, then embers darken into the epilogue. Includes screen shake and a new collapse SFX.
+- **No more minion spawning during the boss fight**; player movement is clamped to nose x=470 with a faint energy curtain.
+- **Phase-1 bullet density −10%**; phase-2 body fire reduced for balance.
 
-- **NightElf handover rebuilt** — gold particles converge → full-screen flash → radial beams/column/sparks → `NIGHTELF ACQUIRED`; the actual swap happens on the brightest frame, never a hard cut.
-- **New NightElf fanfare + SFX** — C# major 16-step procedural fanfare; dedicated charge/flash/complete cues.
-- **NightElf is now 5 HP**, trainer stays at 3; HUD hearts adapt per ship; Pulse heal cap follows the current hull.
-- **Warden max HP 350 → 500**; enrage threshold 175 → 250. Bullet patterns, damage and flow unchanged.
-- **Trainer “Swift” finalized** — one plan-view silhouette for both perspective and side-scroll chapters; **TrainerUpgrade / Gryphon** kept as a dormant asset.
-- **Capsule hitboxes** — hull mid-section capsule (trainer 8/9/4, NightElf 12/22/5); wingtips, long nose and exhaust no longer take hits.
-- **Asset Studio 0.2.4** — 107 registered assets, NightElf / Swift / Gryphon / Dryad / Druid-Wraithlight entries, hitbox overlay, command palette, frame timeline, real waveform, pinned compare.
-- **Compatibility** — no new save fields; `SAVE_FORMAT_VERSION` unchanged. `SAVE_GAME_VERSION` now `10229` (display only).
+### Combat & HUD rules
+
+- **Energy bars now auto-charge over time** — the white NightElf bar fills in **15 s**, automatically entering a 15 s triple-fire window; the green Pulse bar fills in **5 s** once unlocked. Hitting or destroying enemies **no longer grants energy**.
+- **Pulse heals +0.5 HP** — shown as a **half heart**; Chapter II HP is now a `double`, so 3.5 / 4.5 hearts display correctly. Enemy bullets and lasers still deal 1.0 HP.
+- **UI text updated** — NightElf skill card, Pulse tutorial and HUD descriptions now explain auto-charging; the TEST menu boss entry is AGGREGATRIX BOSS.
+- **QA / rendering fixes** — Chapter I boss shake no longer leaks into Chapter II rendering; lab QA screenshots no longer fall back to the game-over background.
+
+### Compatibility
+
+- **Save format v4** (`SAVE_FORMAT_VERSION = 4`, `SAVE_GAME_VERSION = 10230`). v1.2.29 and earlier saves are **not compatible**; all 34 node saves were regenerated.
+- **Asset Studio 0.2.6** — 115 registered assets (62 audio), Aggregatrix 7-state preview with the full-screen lab scene, new `agg_scan / agg_lock / agg_laser / agg_split / agg_collapse` audio entries, auto-charge HUD descriptions and a half-heart preview slider.
 
 ---
 
@@ -147,15 +157,16 @@ There is **no official Windows binary** — the maintainer develops on macOS. Wi
 - **Quick start**: install MSYS2 (UCRT64) + `mingw-w64-ucrt-x86_64-gcc` + `mingw-w64-ucrt-x86_64-SDL2`, then compile `main.cpp`.
 - **Full step-by-step guide**: [`docs/BUILD_WINDOWS.md`](docs/BUILD_WINDOWS.md) — build, embed `Huntress.ico`, package `SDL2.dll`, portable save folder, voice assets, `--selftest`, MSVC portability notes and an AI-agent checklist.
 
-**[Download v1.2.29](https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.29) — latest**
+**[Download v1.2.30](https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.30) — latest**
 
-Download the `.zip`, unzip, and run `Huntress: Echoes from the Well ver1.2.29.app`.
+Download the `.zip`, unzip, and run `Huntress: Echoes from the Well ver1.2.30.app`.
 
-下载 `.zip` 后解压，直接运行 `Huntress: Echoes from the Well ver1.2.29.app`。
+下载 `.zip` 后解压，直接运行 `Huntress: Echoes from the Well ver1.2.30.app`。
 
 <details>
 <summary>Previous releases</summary>
 
+- [v1.2.29](https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.29)
 - [v1.2.28](https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.28)
 - [v1.2.27](https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.27)
 - [v1.2.26](https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.26)
@@ -212,7 +223,7 @@ Package `Huntress.exe` + `SDL2.dll` + `voice/` (optional) + `Huntress.ico`; full
 
 ---
 
-## Asset Studio / 素材工坊 v0.2.4
+## Asset Studio / 素材工坊 v0.2.6
 
 The game's art is code, not image files. Asset Studio calls the real drawing functions so previews never drift from the game.
 
@@ -231,17 +242,17 @@ python3 registry/scanner.py                # registry completeness
 make server                                # server only
 ```
 
-Features: command palette (⌘K), favorites/recent, frame timeline, real waveform, pinned compare, deep links, part relationships, cache manager, keyboard shortcuts, headless UI smoke tests.
+Features: command palette (⌘K), favorites/recent, frame timeline, real waveform, pinned compare, deep links, part relationships, cache manager, keyboard shortcuts, headless UI smoke tests. **v0.2.6** adds the Aggregatrix 7-state preview, the full-screen Moonwell lab scene, and the auto-charge / half-heart HUD descriptions (115 assets, 62 audio).
 
 ---
 
 ## QA / Engineering
 
-- `--selftest`: **PASS** — save round-trips, menu wiring, Ch2 seven-stage flow, gate/airlock, sphere drops/ghost/shatter, NightElf 5 HP + gold swap + skill card, Warden 500 HP, capsule hitboxes.
+- `--selftest`: **PASS** — save round-trips, menu wiring, Ch2 seven-stage flow, gate/airlock, sphere drops/ghost/shatter, NightElf gold swap + skill card, Aggregatrix scan/laser/half-split/four-escort/defeat, auto-charge timing (white 900 / green 300 frames), Pulse +0.5 HP and half-heart HUD.
 - `make -Wall -Wextra`: zero warnings.
 - Icon pipeline: `art/icon/huntress/_pipeline/` — Edge headless render → Big Sur squircle mask → `iconutil` `.icns`; 10 representations verified.
 - README art pipeline: `art/readme/` — real frames captured through the game's offscreen renderer; posters/hero drawn in HTML/SVG.
-- No new save fields in v1.2.29; `SAVE_FORMAT_VERSION` unchanged.
+- **Save format v4** in v1.2.30 (Ch2 HP as `double`, Aggregatrix escort/shake state); v1.2.29 saves are not compatible. Node saves regenerated.
 
 ---
 
@@ -257,7 +268,7 @@ Features: command palette (⌘K), favorites/recent, frame timeline, real wavefor
 │   └── readme/                 # README hero, chapter posters, real screenshots
 ├── docs/BUILD_WINDOWS.md        # unofficial Windows source-build guide
 ├── v1.0.0/                     # historical archive
-└── v2.0.0/                     # current mainline (v1.2.29)
+└── v2.0.0/                     # current mainline (v1.2.30)
     ├── multiple code files/    # C++ source (34 headers + main.cpp)
     │   ├── main.cpp  game.h
     │   ├── save_system.h  save_menu.h
@@ -267,7 +278,7 @@ Features: command palette (⌘K), favorites/recent, frame timeline, real wavefor
     ├── space_shooting ver1.2.20 single-file archive.cpp
     └── Release Version/
         ├── historical .app / .zip
-        └── Huntress: Echoes from the Well ver1.2.29.app + .zip
+        └── Huntress: Echoes from the Well ver1.2.30.app + .zip
 ```
 
 ---

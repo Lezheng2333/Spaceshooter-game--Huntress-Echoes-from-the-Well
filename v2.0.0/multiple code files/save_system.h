@@ -21,8 +21,8 @@
 #include <unistd.h>
 
 static const char SAVE_MAGIC[8] = {'S', 'F', 'S', 'S', 'A', 'V', 'E', '0'};
-static const uint32_t SAVE_FORMAT_VERSION = 1;    // 结构变更时 +1（旧存档自动判为不兼容）
-static const uint32_t SAVE_GAME_VERSION = 10229;  // 游戏版本：major*10000 + minor*100 + patch（Ver 1.2.29）
+static const uint32_t SAVE_FORMAT_VERSION = 4;    // v4: v1.2.30 发布格式（Ch2 血量 double / 半心 / Aggregatrix 状态）
+static const uint32_t SAVE_GAME_VERSION = 10230;  // 游戏版本：major*10000 + minor*100 + patch（Ver 1.2.30）
 
 // ============== CRC32 ==============
 static inline uint32_t saveCrc32(const unsigned char* d, size_t n) {
@@ -144,14 +144,14 @@ struct SaveMeta {
     char chapterTitle[24];   // 章节名（显示用）
     int score;
     int baseHP;              // Ch1 基地血量
-    int playerHP;            // Ch2 战机血量
+    double playerHP;         // Ch2 战机血量（v4：支持 0.5 HP 半心）
     int flow;                // Ch2Flow（-1 = 第一章）
     int plane;               // 0=Ch2Trainer 1=NightElf 2=TrainingPlane
     bool valid;
     bool broken;             // 文件存在但读不出（损坏 / 版本不符）——仅界面用，不入档
 
     SaveMeta() : fmtVer(SAVE_FORMAT_VERSION), gameVer(SAVE_GAME_VERSION), savedAt(0), playFrames(0),
-                 chapterIdx(0), score(0), baseHP(0), playerHP(0), flow(-1), plane(0),
+                 chapterIdx(0), score(0), baseHP(0), playerHP(0.0), flow(-1), plane(0),
                  valid(false), broken(false) {
         chapterTitle[0] = '\0';
     }
@@ -342,6 +342,13 @@ public:
         return true;
     }
 
+    static std::string toStr(double v) {
+        char b[32];
+        double rounded = std::floor(v + 1e-6);
+        if (std::fabs(v - rounded) < 0.001) snprintf(b, sizeof(b), "%d", (int)rounded);
+        else snprintf(b, sizeof(b), "%.1f", v);
+        return std::string(b);
+    }
     static std::string toStr(int v) {
         char b[16];
         snprintf(b, sizeof(b), "%d", v);

@@ -100,7 +100,7 @@ inline void registerCh2Bullet() {
 
 // ---------------- 第二章 · 敌弹 -
 struct EnemyBulletHost {
-    int hp; bool go;
+    double hp; bool go;
     Ch2AlienManager aliens;
     BulletManager   bm;
     ParticleManager pm;
@@ -108,7 +108,7 @@ struct EnemyBulletHost {
     FloatingTextManager ft;
     Player pl;
     int score, hitCount;
-    EnemyBulletHost() : hp(3), go(false), aliens(hp, go), score(0), hitCount(0) {
+    EnemyBulletHost() : hp(3.0), go(false), aliens(hp, go), score(0), hitCount(0) {
         pl.setX(60); pl.setY(300);
     }
 };

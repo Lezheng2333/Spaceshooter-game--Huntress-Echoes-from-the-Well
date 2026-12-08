@@ -35,17 +35,19 @@ inline void registerHudScore() {
 static void drawHudHearts(DrawCtx& c) {
     Font f;
     int maxHp = (int)c.P("maxHp", 3);
-    int hp = (int)c.P("hp", 3);
+    double hp = c.P("hp", 3);
+    if (c.P("half", 0) > 0.5) hp += 0.5;
     if (hp > maxHp) hp = maxHp;
     HUDBase::drawHPHearts(c.r, f, hp, maxHp,
                           (int)c.P("rightEdge", 760), (int)c.P("y", 30));
 }
 inline void registerHudHearts() {
     reg("shared.hud.hearts", "HUD · 爱心血量", "shared", "hud")
-        .describe("爱心血量条。拖动「当前血量」可以从满血看到空血。")
+        .describe("爱心血量条。v1.2.30 起支持半颗心：勾选「半心」可预览 Pulse 回血后的 0.5 HP 显示。")
         .from("v2.0.0/multiple code files/ch2/ch2_hud.h:15 (HUDBase::drawHPHearts)")
         .tag("HUD").tag("共享").tag("血量")
         .param("hp",        "当前血量", 0, 8, 3, 1)
+        .param("half",      "显示半心", 0, 1, 0, 1)
         .param("maxHp",     "血量上限", 1, 8, 3, 1)
         .param("rightEdge", "右边界",   0, 800, 760, 1)
         .param("y",         "垂直位置", 0, 600, 30, 1)
@@ -61,7 +63,7 @@ static void drawHudEnergy(DrawCtx& c) {
 }
 inline void registerHudEnergy() {
     reg("shared.hud.energy", "HUD · 绿色能量条", "shared", "hud")
-        .describe("脉冲技能能量条。「呼吸」开关对应游戏里能量满时的脉动效果。")
+        .describe("脉冲技能能量条（v1.2.30 起自动充能：解锁后 5 秒充满，命中不再充能）。「呼吸」开关对应满能量脉动。")
         .from("v2.0.0/multiple code files/ch2/ch2_hud.h:22 (HUDBase::drawEnergyBar)")
         .tag("HUD").tag("共享").tag("技能")
         .param("fill",      "充能百分比", 0, 100, 60, 1)
@@ -82,7 +84,7 @@ static void drawHudEnergyWhite(DrawCtx& c) {
 }
 inline void registerHudEnergyWhite() {
     reg("shared.hud.energy_white", "HUD · 白色能量条", "shared", "hud")
-        .describe("暗夜精灵号三炮模式的充能条。「模式」对应三炮激活的不同阶段配色。")
+        .describe("暗夜精灵号三炮模式的充能条（v1.2.30 起自动充能：15 秒充满并自动进入三炮，命中不再充能）。")
         .from("v2.0.0/multiple code files/ch2/ch2_hud.h:42 (HUDBase::drawEnergyBarWhite)")
         .tag("HUD").tag("共享").tag("三炮模式")
         .param("fill",      "充能百分比", 0, 100, 50, 1)

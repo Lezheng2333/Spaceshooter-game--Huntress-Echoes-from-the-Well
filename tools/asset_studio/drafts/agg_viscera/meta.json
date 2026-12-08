@@ -1,0 +1,10 @@
+{
+  "id": "draft.agg_viscera",
+  "title": "Aggregatrix · 方案2 消化母体",
+  "dir": "agg_viscera",
+  "status": "promoted",
+  "derivedFrom": "ch2.boss.warden",
+  "createdAt": "2026-12-08",
+  "note": "第二章关底 Boss Aggregatrix 美术方案 2：赤红器官 / 生物机械。已按此方案实装进 ch2/ch2_boss.h（Ch2AggregatrixBoss）：细胞膜六边形大盾 + 小心脏（竖瞳）+ 2/4 枚卵形游离盾；扫描狙线 / 锁定闪烁 / 熔融激光 / 半血有丝分裂二变四。本草稿保留为设计定稿参考。",
+  "tuned": {}
+}
