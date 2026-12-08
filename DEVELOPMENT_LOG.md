@@ -1877,7 +1877,7 @@ Ver 1.0.1 | 2026-05-08
 
     - 发布包：`v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.30.app` + `Huntress: Echoes from the Well ver1.2.30.zip`
       （GitHub Release：https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.30；
-      zip SHA-256：55d913508c90dc026a67c87039be81b70a6c1abad462369a8babffe0cc7d6376）
+      zip SHA-256：f8f261a6375086b37cf246a17270d39b302676cc6fc66fb400e06fa2a2d205e8）
 
 ----------------------------------------------------------------
 
@@ -1889,3 +1889,17 @@ Ver 1.0.1 | 2026-05-08
     - tools/asset_studio/SPEC.md 顶部增加历史说明：第 1–17 节为历史设计发现，旧 Warden / 旧 HP / 旧能量规则已被 v1.2.30 取代，当前同步见第 18 节
 
     - 仅文档与语音脚本改动，未改游戏代码/存档格式，不触发新版本发布；GitHub Release v1.2.30 保持为当前版本
+
+
+----------------------------------------------------------------
+
+  Ver 1.2.30 (补充 3) | 2026-12-08 | App 图标满幅修正（只更新 Release 附件，不升版本）
+    - macOS App 图标改为满幅：`mac_preview.py ... --margin 0 --content 1024 --radius 230.4`，图像占满 1024 画布、仅保留圆角透明区，不再保留 100px 外留白；Finder/Dock 中不再出现一圈灰色
+
+    - 重新生成 `Huntress.icns`（10 rep）/ `Huntress.ico`（7 尺寸）/ `preview/Huntress_mac_*`；`dock_preview.py` 新增 `--full-bleed` 并重出 Dock 预览与 `art/readme/icon_*.png`
+
+    - 只替换 `v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.30.app` 的图标并重新签名/打包，GitHub Release v1.2.30 的 zip 附件原地替换；无新 tag、无新版本、游戏代码/存档/版本号均未变
+
+    - 新 zip：24,818,916 bytes，SHA-256 f8f261a6375086b37cf246a17270d39b302676cc6fc66fb400e06fa2a2d205e8（GitHub Release assets 已回读校验）
+
+    - 文档：`art/icon/huntress/README.md` 几何表与重新生成命令改为满幅；顶层 README 图标段同步为 full-bleed 说明

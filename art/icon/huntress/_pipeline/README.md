@@ -22,6 +22,8 @@ PY=/Users/song_jiarui/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/
 ```
 
 - Big Sur 几何：1024² 画布 / 824² 内容区 / 每边 100 留白 / 圆角 185.4（= 824×0.225），4× 超采样蒙版。
+- **v1.2.30 App 图标例外（满幅）**：导出实际 `.icns` 时用 `--margin 0 --content 1024 --radius 230.4`，
+  图像占满 1024 画布（仅圆角透明），避免 Finder/Dock 出现一圈灰色留白；标准 824 网格仍用于设计板/概念稿预览。
 - 自测：`./_selftest/run_selftest.sh`（约 7 s，43/43 PASS，日志 `_selftest/last_run.log`）。
 - 详细参数 / 规范说明 / 故障排查见下方。
 

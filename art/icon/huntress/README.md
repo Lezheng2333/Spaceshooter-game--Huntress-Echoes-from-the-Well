@@ -1,7 +1,7 @@
 # HUNTRESS — ECHOES FROM THE WELL
 ## macOS App Icon · 02「回声阵列 / ECHO ARRAY」最终版
 
-![HUNTRESS icon](preview/Huntress_presentation.png)
+![HUNTRESS icon](preview/Huntress_mac_1024.png)
 
 > 最终方向：02 回声阵列。
 > 图标内只有两个字符串：**HUNTRESS** / **ECHOES FROM THE WELL**。
@@ -57,10 +57,14 @@
 | 项 | 值 |
 |---|---|
 | 画布 | 1024 × 1024 |
-| 内容区 | 824 × 824，居中，四边 100 |
-| 圆角 | 185.4（Big Sur 规范） |
+| 内容区 | **1024 × 1024，满幅**（v1.2.30 起；仅四角透明，不再保留 100 px 外留白） |
+| 圆角 | 230.4（= 185.4 × 1024 / 824，squircle） |
 | 格式 | `Huntress.icns`，10 个 rep（16/32/64/128/256/512/1024；512@2x 用 1024 源图） |
 | 已检查 | 1024 / 512 / 256 / 128 / 64 / 32；浅色/深色表面；仿 Dock 128 槽位 |
+
+> **v1.2.30 App 图标满幅修正**：App 内实际使用的 `Huntress.icns` 已改为满幅版本，
+> 图像占满 1024 画布，Finder/Dock 不再出现一圈灰色留白；`Huntress_presentation.png`
+> 为 v1.2.29 的 824 内容区标准网格设计板，仅作历史参考。
 
 ---
 
@@ -74,8 +78,8 @@ art/icon/huntress/
 ├── Huntress.icns                     macOS 图标
 ├── Huntress.ico                      Windows 图标（7 个尺寸）
 ├── preview/
-│   ├── Huntress_presentation.png     设计板
-│   ├── Huntress_mac_1024.png         macOS squircle
+│   ├── Huntress_presentation.png     v1.2.29 标准网格设计板（历史）
+│   ├── Huntress_mac_1024.png         macOS squircle（v1.2.30 满幅）
 │   ├── Huntress_mac_{512,256,128,64,32}.png
 │   ├── Huntress_raw_1024.png
 │   └── Huntress_dock.png
@@ -88,8 +92,11 @@ art/icon/huntress/
 cd art/icon/huntress
 _pipeline/render.sh huntress_icon.html huntress_icon_1024.png 1024 1
 /Users/song_jiarui/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/bin/python3 \
-  _pipeline/mac_preview.py huntress_icon_1024.png _pipeline/huntress_icon_mac.png --shape squircle --inner
+  _pipeline/mac_preview.py huntress_icon_1024.png _pipeline/huntress_icon_mac.png \
+    --shape squircle --inner --margin 0 --content 1024 --radius 230.4
 _pipeline/make_icns.sh _pipeline/huntress_icon_mac.png Huntress.icns
+# Dock 预览（满幅）：
+_pipeline/dock_preview.py _pipeline/huntress_icon_mac.png --full-bleed --out preview/Huntress_dock.png
 ```
 
 ---
@@ -97,7 +104,7 @@ _pipeline/make_icns.sh _pipeline/huntress_icon_mac.png Huntress.icns
 ## 5. 装进 macOS App（下一步，尚未对 .app 执行）
 
 ```bash
-APP="v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.28.app"
+APP="v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.30.app"
 cp art/icon/huntress/Huntress.icns "$APP/Contents/Resources/Huntress.icns"
 /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string Huntress" "$APP/Contents/Info.plist" 2>/dev/null \
   || /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile Huntress" "$APP/Contents/Info.plist"
@@ -109,5 +116,6 @@ touch "$APP"
 
 ## 6. 清理记录
 
+- v1.2.30 发布后只替换了 App 图标（满幅）+ GitHub Release 附件，未改游戏版本/代码/存档。
 - 其余 4 个方向、10 个中央形体变体已删除；旧 `planet_icon_*` 等旧图标资产已清理。
 - 当前 `art/icon/` 下只剩 `huntress/`。

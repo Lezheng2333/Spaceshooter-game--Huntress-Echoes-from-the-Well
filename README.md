@@ -84,21 +84,22 @@
 
 ## The App Icon / macOS 图标
 
-**v1.2.30** ships with the same hand-drawn app icon introduced in v1.2.29: **02 “ECHO ARRAY”**.
+**v1.2.30** ships with a **full-bleed** version of the hand-drawn app icon introduced in v1.2.29: **02 “ECHO ARRAY”**.
 
 - One solid champagne-gold mark; no cockpit, no interior lines.
 - Two strings only: **HUNTRESS** / **ECHOES FROM THE WELL**.
-- 1024×1024 canvas · 824×824 content · 185.4 px corner radius · 10 `.icns` representations.
+- **1024×1024 artwork fills the entire icon canvas** — only the rounded corners remain transparent; the old 100 px outer margin (which showed up as a gray ring in Finder/Dock) is gone.
+- 10 `.icns` representations · matching `.ico` for Windows builds.
 - The outline also reads as a three-toed beast track — a quiet echo of **Huntress**.
 
 <table>
   <tr>
-    <td width="62%"><img src="art/readme/icon_presentation.png" width="100%" alt="App icon design board"></td>
+    <td width="62%"><img src="art/readme/icon_presentation.png" width="100%" alt="Huntress app icon — full-bleed"></td>
     <td width="38%"><img src="art/readme/icon_dock.png" width="100%" alt="App icon in macOS Dock"></td>
   </tr>
 </table>
 
-- Icon files: [`Huntress.icns`](art/icon/huntress/Huntress.icns) for macOS · [`Huntress.ico`](art/icon/huntress/Huntress.ico) for Windows builds
+- Icon files: [`Huntress.icns`](art/icon/huntress/Huntress.icns) for macOS (full-bleed) · [`Huntress.ico`](art/icon/huntress/Huntress.ico) for Windows builds
 - Editable source: [`art/icon/huntress/huntress_icon.html`](art/icon/huntress/huntress_icon.html)
 - Preview set: [`art/icon/huntress/preview/`](art/icon/huntress/preview/)
 
