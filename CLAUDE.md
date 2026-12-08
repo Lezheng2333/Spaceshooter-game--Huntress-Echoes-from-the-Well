@@ -62,7 +62,7 @@
 - **2026-11-18 训练机定稿**：默认采用 B 方案「雨燕」（第一章透视 / 第二章侧滚共用一张平面图），D 方案「训练机升级·狮鹫」作为休眠资产 TrainerUpgrade 保留；碰撞盒改为机身中段胶囊（训练机 8/9/4、暗夜精灵 12/22/5），翼尖/长机鼻尖端不再吃弹；素材工坊 0.2.4（总数 107）
 - **2026-11-18 NightElf 机体定稿**：采用评审 C 案（大后掠翼 + 翼尖双发 + 中央主发），名称仍为暗夜精灵；新增休眠资产 Dryad（树妖）与 DruidWraithlight（德鲁伊·幽光），原版 Druid 不动；素材工坊 0.2.2 时期已入册
 - **当前发布版本 v1.2.30：Aggregatrix 关底 Boss 重制 + 全屏研究室 + 自动充能/半心 HUD（2026-12-08）**
-  - 发布包：`v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.30.app` + `Huntress: Echoes from the Well ver1.2.30.zip`；GitHub Release `v1.2.30`（zip SHA-256 `f8f261a6…d205e8`；2026-12-08 图标满幅重打包，仅替换附件）
+  - 发布包：`v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.30.app` + `Huntress: Echoes from the Well ver1.2.30.zip`；GitHub Release `v1.2.30`（zip SHA-256 `cf085f5d…a6dbde`；2026-12-08 图标满幅重打包，仅替换附件）
   - 核心内容见上方"当前焦点"；存档 `SAVE_FORMAT_VERSION=4`、`SAVE_GAME_VERSION=10230`，与 v1.2.29 存档不兼容
   - 素材工坊 v0.2.6（115 项 / 音频 62 项）；自检 --verify-all 111、audiopreview 62、unittest 13、UI 冒烟 129/129
 - **上一发布版本 v1.2.29：新版 macOS App 图标 + README 视觉化 + 发布流程图标化（2026-11-18）**

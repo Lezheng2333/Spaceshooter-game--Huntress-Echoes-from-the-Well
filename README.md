@@ -88,7 +88,7 @@
 
 - One solid champagne-gold mark; no cockpit, no interior lines.
 - Two strings only: **HUNTRESS** / **ECHOES FROM THE WELL**.
-- **1024×1024 artwork fills the entire icon canvas** — only the rounded corners remain transparent; the old 100 px outer margin (which showed up as a gray ring in Finder/Dock) is gone.
+- **Opaque 1024×1024 app-icon source** — the `.icns` is built from an opaque square so macOS 26/27 applies its native rounded app-icon container; the artwork fills the whole icon instead of being inset into the system's gray legacy tray (the gray ring seen in earlier downloads).
 - 10 `.icns` representations · matching `.ico` for Windows builds.
 - The outline also reads as a three-toed beast track — a quiet echo of **Huntress**.
 

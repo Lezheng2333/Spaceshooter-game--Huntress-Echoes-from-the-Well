@@ -57,14 +57,16 @@
 | 项 | 值 |
 |---|---|
 | 画布 | 1024 × 1024 |
-| 内容区 | **1024 × 1024，满幅**（v1.2.30 起；仅四角透明，不再保留 100 px 外留白） |
-| 圆角 | 230.4（= 185.4 × 1024 / 824，squircle） |
+| 内容区 | **1024 × 1024 不透明方图（alpha 全 255）**；由 macOS 26/27 自动套用系统圆角 App 图标容器 |
+| 圆角 | 系统绘制（不再由 PNG 自带透明圆角） |
 | 格式 | `Huntress.icns`，10 个 rep（16/32/64/128/256/512/1024；512@2x 用 1024 源图） |
 | 已检查 | 1024 / 512 / 256 / 128 / 64 / 32；浅色/深色表面；仿 Dock 128 槽位 |
 
-> **v1.2.30 App 图标满幅修正**：App 内实际使用的 `Huntress.icns` 已改为满幅版本，
-> 图像占满 1024 画布，Finder/Dock 不再出现一圈灰色留白；`Huntress_presentation.png`
-> 为 v1.2.29 的 824 内容区标准网格设计板，仅作历史参考。
+> **v1.2.30 App 图标满幅修正（关键）**：App 内实际使用的 `Huntress.icns` 由
+> **不透明 1024 方图**打包。macOS 26/27 对带透明画布 / 自带透明圆角的 `icns`
+> 会判定为 legacy 图标，缩进一个浅灰底板里（这就是之前持续可见的灰边）；
+> 不透明方图则会由系统直接套用圆角 App 图标容器，图像占满整个图标。
+> `Huntress_presentation.png` 为 v1.2.29 的 824 内容区标准网格设计板，仅作历史参考。
 
 ---
 
@@ -79,7 +81,8 @@ art/icon/huntress/
 ├── Huntress.ico                      Windows 图标（7 个尺寸）
 ├── preview/
 │   ├── Huntress_presentation.png     v1.2.29 标准网格设计板（历史）
-│   ├── Huntress_mac_1024.png         macOS squircle（v1.2.30 满幅）
+│   ├── Huntress_mac_1024.png         macOS 系统实际渲染（v1.2.30 满幅）
+│   ├── Huntress_app_icon_1024.png    App 图标系统渲染原图
 │   ├── Huntress_mac_{512,256,128,64,32}.png
 │   ├── Huntress_raw_1024.png
 │   └── Huntress_dock.png
@@ -92,11 +95,11 @@ art/icon/huntress/
 cd art/icon/huntress
 _pipeline/render.sh huntress_icon.html huntress_icon_1024.png 1024 1
 /Users/song_jiarui/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/bin/python3 \
-  _pipeline/mac_preview.py huntress_icon_1024.png _pipeline/huntress_icon_mac.png \
-    --shape squircle --inner --margin 0 --content 1024 --radius 230.4
-_pipeline/make_icns.sh _pipeline/huntress_icon_mac.png Huntress.icns
-# Dock 预览（满幅）：
-_pipeline/dock_preview.py _pipeline/huntress_icon_mac.png --full-bleed --out preview/Huntress_dock.png
+# macOS 26/27：icns 用不透明方图源，系统负责圆角/材质；不要用透明圆角图打包
+_pipeline/make_icns.sh huntress_icon_1024.png Huntress.icns
+# Dock 预览（使用系统实际渲染的 App 图标）：
+_pipeline/dock_preview.py preview/Huntress_mac_1024.png --pre-rendered \
+    --out preview/Huntress_dock.png
 ```
 
 ---

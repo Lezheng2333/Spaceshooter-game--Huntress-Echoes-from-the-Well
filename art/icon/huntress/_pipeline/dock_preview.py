@@ -204,7 +204,7 @@ def _glass_dock(canvas: Image.Image, box) -> None:
 
 def build_dock(icon_paths, *, width=2000, height=520, icon_size=128, gap=22,
                placeholders=2, title="DOCK PREVIEW", show_title=True,
-               inner=True, full_bleed=False) -> Image.Image:
+               inner=True, full_bleed=False, pre_rendered=False) -> Image.Image:
     n = len(icon_paths)
     if n < 1:
         raise ValueError("至少需要 1 张输入图")
@@ -241,7 +241,12 @@ def build_dock(icon_paths, *, width=2000, height=520, icon_size=128, gap=22,
     # 图标
     icons = []
     for path in icon_paths:
-        if full_bleed:
+        if pre_rendered:
+            # 输入已是 macOS 最终渲染的 App 图标（含系统圆角/阴影），直接使用
+            with Image.open(path) as im:
+                im.load()
+                preview = im.convert("RGBA")
+        elif full_bleed:
             # 满幅图标：源图本身已是 1024 透明圆角方形，不再套 824 内容区
             with Image.open(path) as im:
                 im.load()
@@ -269,9 +274,10 @@ def build_dock(icon_paths, *, width=2000, height=520, icon_size=128, gap=22,
         od.text((48, 34), title, font=f_title, fill=(234, 237, 244, 235))
         od.text(
             (48, 72),
-            "%d 个图标 + %d 个灰色占位 · Dock 槽位 %d px（Big Sur 内容区 %.0f px）"
-            " · squircle 4× 超采样" % (n, int(placeholders), icon_size,
-                                        icon_size if full_bleed else icon_size * 824 / 1024.0),
+            "%d 个图标 + %d 个灰色占位 · Dock 槽位 %d px（%s） · squircle 4× 超采样"
+            % (n, int(placeholders), icon_size,
+               "系统 App 图标（满幅）" if pre_rendered else (
+                   "满幅" if full_bleed else "Big Sur 内容区 %.0f px" % (icon_size * 824 / 1024.0))),
             font=f_sub, fill=(156, 164, 179, 225),
         )
         od.text((width - 48, 40), "%d × %d px" % (width, height), font=f_dim,
@@ -299,7 +305,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--no-title", action="store_true", help="不画标题/说明文字")
     p.add_argument("--no-inner", action="store_true", help="关闭图标内高光/压暗")
     p.add_argument("--full-bleed", action="store_true",
-                   help="输入已是满幅 1024 图标（不再套 824 内容区；用于 v1.2.30 满幅 App 图标）")
+                   help="输入已是满幅 1024 图标（不再套 824 内容区）")
+    p.add_argument("--pre-rendered", action="store_true",
+                   help="输入已是 macOS 最终 App 图标渲染图（含系统圆角/阴影），直接使用")
     p.add_argument("--quiet", action="store_true", help="不打印成功信息")
     return p
 
@@ -319,7 +327,7 @@ def main(argv=None) -> int:
             icon_size=args.icon_size, gap=args.gap,
             placeholders=args.placeholders, title=args.title,
             show_title=not args.no_title, inner=not args.no_inner,
-            full_bleed=args.full_bleed,
+            full_bleed=args.full_bleed, pre_rendered=args.pre_rendered,
         )
     except (ValueError, OSError) as exc:
         sys.stderr.write("error: 生成 Dock 预览失败: %s\n" % exc)

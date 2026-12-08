@@ -1877,7 +1877,7 @@ Ver 1.0.1 | 2026-05-08
 
     - 发布包：`v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.30.app` + `Huntress: Echoes from the Well ver1.2.30.zip`
       （GitHub Release：https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.30；
-      zip SHA-256：f8f261a6375086b37cf246a17270d39b302676cc6fc66fb400e06fa2a2d205e8）
+      zip SHA-256：cf085f5d655851b8c488794b7d7bc334eacbc628e696c375faaa3c5187a6dbde）
 
 ----------------------------------------------------------------
 
@@ -1894,12 +1894,14 @@ Ver 1.0.1 | 2026-05-08
 ----------------------------------------------------------------
 
   Ver 1.2.30 (补充 3) | 2026-12-08 | App 图标满幅修正（只更新 Release 附件，不升版本）
-    - macOS App 图标改为满幅：`mac_preview.py ... --margin 0 --content 1024 --radius 230.4`，图像占满 1024 画布、仅保留圆角透明区，不再保留 100px 外留白；Finder/Dock 中不再出现一圈灰色
+    - 第一次尝试：把 icns 内容区从 824 放大到 1024（透明圆角）。下载后仍有灰边——排查发现 macOS 26/27 会对**带透明画布**的旧式 `icns` 套一个浅灰默认底板，并把图标缩进底板中间，透明圆角反而被判定为 legacy 图标
 
-    - 重新生成 `Huntress.icns`（10 rep）/ `Huntress.ico`（7 尺寸）/ `preview/Huntress_mac_*`；`dock_preview.py` 新增 `--full-bleed` 并重出 Dock 预览与 `art/readme/icon_*.png`
+    - 最终修正：`Huntress.icns` 改为从**不透明 1024×1024 原图**（`huntress_icon_1024.png`，alpha 全 255）打包；macOS 自己套用圆角 App 图标容器，图像直接占满，不再出现灰色底板
+
+    - 重新生成 `Huntress.icns`（10 rep）；`Huntress.ico` / 预览图 / Dock 预览改用系统实际渲染结果（`NSWorkspace` 取 App 图标）；`dock_preview.py` 新增 `--pre-rendered`，`_pipeline/huntress_icon_mac.png` 改为 icns 使用的原图
 
     - 只替换 `v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.30.app` 的图标并重新签名/打包，GitHub Release v1.2.30 的 zip 附件原地替换；无新 tag、无新版本、游戏代码/存档/版本号均未变
 
-    - 新 zip：24,818,916 bytes，SHA-256 f8f261a6375086b37cf246a17270d39b302676cc6fc66fb400e06fa2a2d205e8（GitHub Release assets 已回读校验）
+    - 最终 zip：24,508,774 bytes，SHA-256 cf085f5d655851b8c488794b7d7bc334eacbc628e696c375faaa3c5187a6dbde（GitHub Release assets 已回读校验）
 
-    - 文档：`art/icon/huntress/README.md` 几何表与重新生成命令改为满幅；顶层 README 图标段同步为 full-bleed 说明
+    - 验证：用 NSWorkspace 对「从发布 zip 解压出的 App」取图标，深色画面横向覆盖 100–923 px（旧透明方案仅 232–791 px），确认不再缩进灰色底板；codesign 通过、包内 `--selftest` PASS
