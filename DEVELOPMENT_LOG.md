@@ -1875,4 +1875,6 @@ Ver 1.0.1 | 2026-05-08
 
     - 验证：make 零警告；./shooter --selftest RESULT PASS；./shooter --mknodes 34 ok / 0 failed；工坊 --verify-all 111 项、audiopreview 62 项、后端 unittest 13 项、无头画廊 UI 冒烟 129/129（115 张素材）
 
-    - 发布包：v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.30.app + .zip（发布包与 SHA-256 见 GitHub Release）
+    - 发布包：`v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.30.app` + `Huntress: Echoes from the Well ver1.2.30.zip`
+      （GitHub Release：https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.30；
+      zip SHA-256：55d913508c90dc026a67c87039be81b70a6c1abad462369a8babffe0cc7d6376）
