@@ -1878,3 +1878,14 @@ Ver 1.0.1 | 2026-05-08
     - 发布包：`v2.0.0/Release Version/Huntress: Echoes from the Well ver1.2.30.app` + `Huntress: Echoes from the Well ver1.2.30.zip`
       （GitHub Release：https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.2.30；
       zip SHA-256：55d913508c90dc026a67c87039be81b70a6c1abad462369a8babffe0cc7d6376）
+
+----------------------------------------------------------------
+
+  Ver 1.2.30 (补充) | 2026-12-08 | 发布后文档一致性巡检
+    - story/游戏实际台本/narration_scripts_flow_analysis.txt 标记为 v1.2.28 历史归档，并追加「八、v1.2.30 现状补记」：Aggregatrix 500 HP / 六边盾 / 2→4 游离盾 / 扫描锁定激光 / 全屏研究室 / 自动充能 / 0.5 HP 半心 / 存档 v4
+
+    - tools/voice_pipeline.py 与 tools/voice_script.json 按当前 game.h 重新 collect：结局旁白由 “The Warden falls.” 改为 “Aggregatrix falls.”，补齐新 Boss 台词中文；翻译覆盖 102/102。voice/ 目录 WAV/manifest 为本地生成资源，未重新生成（发布包仍为旧配音，缺失行会回退到合成音效）
+
+    - tools/asset_studio/SPEC.md 顶部增加历史说明：第 1–17 节为历史设计发现，旧 Warden / 旧 HP / 旧能量规则已被 v1.2.30 取代，当前同步见第 18 节
+
+    - 仅文档与语音脚本改动，未改游戏代码/存档格式，不触发新版本发布；GitHub Release v1.2.30 保持为当前版本

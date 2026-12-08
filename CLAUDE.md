@@ -266,7 +266,7 @@ main.cpp            (82 lines)  #include 所有头文件 + main()（--test / --s
   语音生成管线 `tools/voice_pipeline.py`（collect 提取 game.h 台词+按章节归属
   +校验中英翻译 → generate 按角色音色合成并生成 manifest，
   `--chapters 1,2` 按章节过滤，edge-tts/piper/gpt-sovits 后端）
-- **语音资源现状**：第一+二章已生成（182 个 WAV，34MB），目录结构
+- **语音资源现状**：第一+二章已生成（182 个 WAV，34MB）；v1.2.30 改写后的结局旁白与新 Boss 台词尚未重新配音（`voice/` 为旧版本地生成资源），需要时运行 `python3 tools/voice_pipeline.py generate --chapters 2` 重新生成 WAV/manifest。目录结构
   `voice/<zh|en>/ch<N>/nar_XX.wav + dlg_<角色>_XX.wav`；
   第三~五章占位旁白未生成（`generate --chapters 3,4,5` 可补）；
   发布 .app 时需一并打包 voice/ 目录

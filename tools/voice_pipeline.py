@@ -107,7 +107,10 @@ ZH = {
     "Give it everything you've got!": "倾尽全力!",
 
     # ---- Ch2 结局旁白 ----
-    "The Warden falls.\nThe lab falls silent.": "守护者倒下了。\n实验室归于寂静。",
+    "Aggregatrix falls.\nThe lab falls silent.": "聚合母体倒下了。\n实验室归于寂静。",
+    "The shards — they're coming back around! Incoming!": "碎片掉头回来了! 小心!",
+    "It's splitting apart! Four signatures!": "它分裂了! 四个信号!",
+    "Then I only have to dodge four of them.": "那我只要躲开四个就行了。",
     "The long-range comms unit is found intact.\nBryssa loads it into the trainer's hold.":
         "大功率通讯设备完好无损。\nBryssa将它装入教练机的货舱。",
     "Martha takes one last look at Moonwell.\nThe engines roar to life.":

@@ -309,9 +309,9 @@
   "kind": "narration",
   "chapter": 2,
   "speaker": "NARRATOR",
-  "en": "The Warden falls.\nThe lab falls silent.",
-  "hash": "4a258586",
-  "zh": "守护者倒下了。\n实验室归于寂静。",
+  "en": "Aggregatrix falls.\nThe lab falls silent.",
+  "hash": "80884f1c",
+  "zh": "聚合母体倒下了。\n实验室归于寂静。",
   "name": "ch2/nar_15.wav"
  },
  {
@@ -649,6 +649,42 @@
  },
  {
   "kind": "dialogue",
+  "chapter": 1,
+  "speaker": "Martha",
+  "en": "We're in. The whole facility is silent.",
+  "hash": "747cd0a9",
+  "zh": "我们进来了。整座设施寂静无声。",
+  "name": "ch1/dlg_martha_01.wav"
+ },
+ {
+  "kind": "dialogue",
+  "chapter": 1,
+  "speaker": "Bryssa",
+  "en": "It feels like no one has been here for years.",
+  "hash": "f7f9377e",
+  "zh": "感觉这里已经好几年没人来过了。",
+  "name": "ch1/dlg_bryssa_10.wav"
+ },
+ {
+  "kind": "dialogue",
+  "chapter": 1,
+  "speaker": "Ally (ai copilot)",
+  "en": "Main power is online. No life signs detected.",
+  "hash": "c4732c0b",
+  "zh": "主电源在线。未检测到生命信号。",
+  "name": "ch1/dlg_ally_16.wav"
+ },
+ {
+  "kind": "dialogue",
+  "chapter": 1,
+  "speaker": "Martha",
+  "en": "Stay sharp. We came here for the comms equipment.",
+  "hash": "7105902d",
+  "zh": "保持警惕。我们来这里是为了通讯设备。",
+  "name": "ch1/dlg_martha_02.wav"
+ },
+ {
+  "kind": "dialogue",
   "chapter": 2,
   "speaker": "Bryssa",
   "en": "Are we there? ... Why did we stop?",
@@ -758,47 +794,11 @@
  {
   "kind": "dialogue",
   "chapter": 2,
-  "speaker": "Martha",
-  "en": "We're in. The whole facility is silent.",
-  "hash": "747cd0a9",
-  "zh": "我们进来了。整座设施寂静无声。",
-  "name": "ch2/dlg_martha_03.wav"
- },
- {
-  "kind": "dialogue",
-  "chapter": 2,
-  "speaker": "Bryssa",
-  "en": "It feels like no one has been here for years.",
-  "hash": "f7f9377e",
-  "zh": "感觉这里已经好几年没人来过了。",
-  "name": "ch2/dlg_bryssa_03.wav"
- },
- {
-  "kind": "dialogue",
-  "chapter": 2,
-  "speaker": "Ally (ai copilot)",
-  "en": "Main power is online. No life signs detected.",
-  "hash": "c4732c0b",
-  "zh": "主电源在线。未检测到生命信号。",
-  "name": "ch2/dlg_ally_06.wav"
- },
- {
-  "kind": "dialogue",
-  "chapter": 2,
-  "speaker": "Martha",
-  "en": "Stay sharp. We came here for the comms equipment.",
-  "hash": "7105902d",
-  "zh": "保持警惕。我们来这里是为了通讯设备。",
-  "name": "ch2/dlg_martha_04.wav"
- },
- {
-  "kind": "dialogue",
-  "chapter": 2,
   "speaker": "Bryssa",
   "en": "Martha... what is THAT?",
   "hash": "f4fd7a49",
   "zh": "玛莎……那是什么?",
-  "name": "ch2/dlg_bryssa_04.wav"
+  "name": "ch2/dlg_bryssa_03.wav"
  },
  {
   "kind": "dialogue",
@@ -807,7 +807,7 @@
   "en": "Massive object ahead! Slowing down!",
   "hash": "7960189d",
   "zh": "前方发现巨大物体!正在减速!",
-  "name": "ch2/dlg_ally_07.wav"
+  "name": "ch2/dlg_ally_06.wav"
  },
  {
   "kind": "dialogue",
@@ -816,7 +816,7 @@
   "en": "Brace yourselves.",
   "hash": "e8f22826",
   "zh": "大家做好心理准备。",
-  "name": "ch2/dlg_martha_05.wav"
+  "name": "ch2/dlg_martha_03.wav"
  },
  {
   "kind": "dialogue",
@@ -825,7 +825,7 @@
   "en": "Its surface is shifting. Blue to orange!",
   "hash": "3a84ff38",
   "zh": "它的表面在变化。蓝色变成橙色了!",
-  "name": "ch2/dlg_ally_08.wav"
+  "name": "ch2/dlg_ally_07.wav"
  },
  {
   "kind": "dialogue",
@@ -834,16 +834,16 @@
   "en": "Orange means vulnerable. Open fire!",
   "hash": "db99025a",
   "zh": "橙色代表可以攻击。开火!",
-  "name": "ch2/dlg_martha_06.wav"
+  "name": "ch2/dlg_martha_04.wav"
  },
  {
   "kind": "dialogue",
   "chapter": 2,
   "speaker": "Ally (ai copilot)",
-  "en": "Energy constructs! We'll have to fight through!",
-  "hash": "ff5f902d",
-  "zh": "这些是能量构造体!我们只能一路打过去了!",
-  "name": "ch2/dlg_ally_09.wav"
+  "en": "The shards — they're coming back around! Incoming!",
+  "hash": "7760c655",
+  "zh": "碎片掉头回来了! 小心!",
+  "name": "ch2/dlg_ally_08.wav"
  },
  {
   "kind": "dialogue",
@@ -852,16 +852,7 @@
   "en": "That one dropped something! Break the shell, grab the core!",
   "hash": "43dcd8d7",
   "zh": "那个家伙掉了东西!打碎外壳,抓住核心!",
-  "name": "ch2/dlg_ally_10.wav"
- },
- {
-  "kind": "dialogue",
-  "chapter": 2,
-  "speaker": "Ally (ai copilot)",
-  "en": "Pulse skill online! Full bar + SHIFT to release.",
-  "hash": "928c04ab",
-  "zh": "脉冲技能上线!能量满时按Shift释放。",
-  "name": "ch2/dlg_ally_11.wav"
+  "name": "ch2/dlg_ally_09.wav"
  },
  {
   "kind": "dialogue",
@@ -870,7 +861,7 @@
   "en": "Look! The center of the lab...",
   "hash": "f571f818",
   "zh": "快看!实验室中央……",
-  "name": "ch2/dlg_bryssa_05.wav"
+  "name": "ch2/dlg_bryssa_04.wav"
  },
  {
   "kind": "dialogue",
@@ -879,7 +870,7 @@
   "en": "A fighter. A real one.",
   "hash": "279a3844",
   "zh": "一架战斗机。一架真正的战斗机。",
-  "name": "ch2/dlg_martha_07.wav"
+  "name": "ch2/dlg_martha_05.wav"
  },
  {
   "kind": "dialogue",
@@ -888,25 +879,7 @@
   "en": "Prototype identified: NightElf. Touch it to transfer control.",
   "hash": "3cf4983f",
   "zh": "原型机确认:暗夜精灵号。触碰以接管控制权。",
-  "name": "ch2/dlg_ally_12.wav"
- },
- {
-  "kind": "dialogue",
-  "chapter": 2,
-  "speaker": "Ally (ai copilot)",
-  "en": "NightElf online. Welcome aboard, Martha.",
-  "hash": "ab1e2bee",
-  "zh": "暗夜精灵号上线。欢迎登机,玛莎。",
-  "name": "ch2/dlg_ally_13.wav"
- },
- {
-  "kind": "dialogue",
-  "chapter": 2,
-  "speaker": "Ally (ai copilot)",
-  "en": "Chain hits to charge white energy. Full bar = triple fire!",
-  "hash": "3b2230bd",
-  "zh": "连续命中积攒白色能量。满格即可三炮齐发!",
-  "name": "ch2/dlg_ally_14.wav"
+  "name": "ch2/dlg_ally_10.wav"
  },
  {
   "kind": "dialogue",
@@ -915,7 +888,7 @@
   "en": "Massive energy signature! It's blocking the exit!",
   "hash": "3fd8a08f",
   "zh": "巨大能量信号!它挡住了出口!",
-  "name": "ch2/dlg_ally_15.wav"
+  "name": "ch2/dlg_ally_11.wav"
  },
  {
   "kind": "dialogue",
@@ -924,15 +897,24 @@
   "en": "Then we go through it.",
   "hash": "098d3d13",
   "zh": "那就从它身上碾过去。",
-  "name": "ch2/dlg_martha_08.wav"
+  "name": "ch2/dlg_martha_06.wav"
  },
  {
   "kind": "dialogue",
   "chapter": 2,
   "speaker": "Ally (ai copilot)",
-  "en": "It's enraged! Watch the patterns!",
-  "hash": "6668344e",
-  "zh": "它狂暴了!小心弹幕!",
-  "name": "ch2/dlg_ally_16.wav"
+  "en": "It's splitting apart! Four signatures!",
+  "hash": "c4ab91f6",
+  "zh": "它分裂了! 四个信号!",
+  "name": "ch2/dlg_ally_12.wav"
+ },
+ {
+  "kind": "dialogue",
+  "chapter": 2,
+  "speaker": "Martha",
+  "en": "Then I only have to dodge four of them.",
+  "hash": "9ea9fe76",
+  "zh": "那我只要躲开四个就行了。",
+  "name": "ch2/dlg_martha_07.wav"
  }
 ]
