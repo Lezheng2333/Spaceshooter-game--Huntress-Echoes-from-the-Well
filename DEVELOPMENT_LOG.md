@@ -2166,4 +2166,4 @@ Ver 1.0.1 | 2026-05-08
 
     - BUGFIX: 地图覆盖层打开时 2B 基础帧 6.5 ms + 全量重绘 15.4 ms 超 12 ms → 覆盖层改不透明填充/去背景大光晕/去标题与路径光/关页脚阴影，降至 11.07 ms（PASS，2B 基础 6.49 + 覆盖层 ≈4.6）；过场在纯白/纯黑满屏段跳过后处理与前景、裁 inlay 密度，帧 500 由 16.3 → 13.93 ms（仍 >12，非操作画面，记为遗留）
 
-    - 发布后补记（2026-12-15）：发布包 `Huntress: Echoes from the Well ver1.3.1.zip` = **25,166,285 bytes**，SHA-256 `a632849ed7fdf8dab8e4d1ffbeb87b96f8160fc86aec0316dd5af3881dc47ac5`（本地 zip 与 GitHub Release 附件 digest 一致，回读下载校验通过）；tag `v1.3.1` → commit `886aaf7`（`Ver 1.3.1: Chapter III 3渲2 Art Upgrade + Palace Map & Compass`；GitHub 附件名 `Huntress.Echoes.from.the.Well.ver1.3.1.zip`）；`.app` 与解压 zip 内 `--selftest` 均 PASS、codesign 校验通过；GitHub Release 已发布并回读校验。
+    - 发布后补记（2026-12-15）：发布包 `Huntress: Echoes from the Well ver1.3.1.zip` = **25,166,285 bytes**，SHA-256 `a632849ed7fdf8dab8e4d1ffbeb87b96f8160fc86aec0316dd5af3881dc47ac5`（本地 zip 与 GitHub Release API 返回的附件 digest 完全一致；tag `v1.3.1` 与附件信息已回读校验）；tag `v1.3.1` → commit `886aaf7`（`Ver 1.3.1: Chapter III 3渲2 Art Upgrade + Palace Map & Compass`；GitHub 附件名 `Huntress.Echoes.from.the.Well.ver1.3.1.zip`）；`.app` 与解压 zip 内 `--selftest` 均 PASS、codesign 校验通过；GitHub Release 已发布并回读校验。
