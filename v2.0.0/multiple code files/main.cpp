@@ -34,6 +34,10 @@
 #include "ch2/ch2_airlock.h"
 #include "ch2/ch2_lab.h"
 #include "ch2/ch2_boss.h"
+#include "ch2/ch2_wingman.h"
+#include "ch2/ch2_ending.h"
+#include "ch3/ch3_glass_palace.h"
+#include "ch4/ch4_nest.h"
 #include "chapter_manager.h"
 #include "ui.h"
 #include "game.h"
@@ -46,11 +50,27 @@ int main(int argc, char** argv) {
     //   --test      主菜单显示隐藏的 TEST 入口（[DORMANT] 测试模式）
     //   --selftest  存档/读档自检后退出（无窗口，返回 0=PASS）
     //   --mknodes   生成/刷新节点存档到 saves/（等价于旧 TEST 模式的跳关）
+    //   --cutscene-qa [outdir] [frames]  第二章结尾过场审片截图
+    //   --cutscene-audio [out.wav]       离线渲染过场完整混音（T_DONE = 4680 帧 = 78.0s）
     bool devMode = false, selfTest = false, mkNodes = false;
+    bool cutsceneQa = false;
+    bool cutsceneAudioDump = false;
+    const char* qaOutWav = "/tmp/sfss_cutscene_audio.wav";
+    const char* qaOutDir = "/tmp/sfss_cutscene_qa";
+    const char* qaFrames = nullptr;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--test") == 0) devMode = true;
         else if (strcmp(argv[i], "--selftest") == 0) selfTest = true;
         else if (strcmp(argv[i], "--mknodes") == 0) mkNodes = true;
+        else if (strcmp(argv[i], "--cutscene-audio") == 0) {
+            cutsceneAudioDump = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-') qaOutWav = argv[++i];
+        }
+        else if (strcmp(argv[i], "--cutscene-qa") == 0) {
+            cutsceneQa = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-') qaOutDir = argv[++i];
+            if (i + 1 < argc && argv[i + 1][0] != '-') qaFrames = argv[++i];
+        }
     }
     // 自检把存档目录重定向到临时目录，避免覆盖玩家真实存档
     if (selfTest) setenv("HUNTRESS_SAVE_DIR", "/tmp/sfss_selftest", 1);
@@ -64,7 +84,7 @@ int main(int argc, char** argv) {
                                           SDL_WINDOWPOS_CENTERED,
                                           SDL_WINDOWPOS_CENTERED,
                                           WIN_WIDTH, WIN_HEIGHT,
-                                          (selfTest || mkNodes) ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN);
+                                          (selfTest || mkNodes || cutsceneQa || cutsceneAudioDump) ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN);
     if (!window) { SDL_Quit(); return 1; }
 
     Renderer renderer(window);
@@ -74,6 +94,8 @@ int main(int argc, char** argv) {
     int rc = 0;
     if (selfTest) rc = game.runSelfTest();
     else if (mkNodes) rc = game.generateNodeSaves(SaveSystem::baseDir());
+    else if (cutsceneQa) rc = game.runCutsceneQa(qaOutDir, qaFrames);
+    else if (cutsceneAudioDump) rc = audio.renderCutsceneToWav(qaOutWav, Ch2EndingCutscene::T_DONE) ? 0 : 1;
     else game.run();
 
     SDL_DestroyWindow(window);

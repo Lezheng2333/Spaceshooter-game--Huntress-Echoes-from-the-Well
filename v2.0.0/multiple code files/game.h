@@ -44,7 +44,8 @@ enum GamePhase { PHASE_PLAY, PHASE_BOSS_INTRO, PHASE_BOSS_FIGHT, PHASE_BOSS_PHAS
 
 // Chapter 2 scripted flow state machine (normal play):
 // GATE → CORRIDOR → SPHERE → CHASE → LAB → BOSS → ENDED
-enum Ch2Flow { C2_GATE, C2_CORRIDOR, C2_SPHERE, C2_CHASE, C2_LAB, C2_BOSS, C2_ENDED, C2_AIRLOCK };
+// C2_ENDING 追加在末尾：旧存档的 ch2Flow 数值 (0..7) 保持不变。
+enum Ch2Flow { C2_GATE, C2_CORRIDOR, C2_SPHERE, C2_CHASE, C2_LAB, C2_BOSS, C2_ENDED, C2_AIRLOCK, C2_ENDING };
 
 class Game {
     Renderer& renderer;
@@ -106,6 +107,7 @@ class Game {
     int defeatMCDelay, defeatFadeTimer;
     bool missionCompleteShown, missionComplete;
     int mcMenuSelection;
+    bool mcUpWas, mcDownWas, mcEnterWas;   // 结算菜单边沿（第三/四章与 Ch2 共用）
 
     // Chapter unlock tracking
     bool isNormalPlay;
@@ -148,9 +150,17 @@ class Game {
     Ch2GateScene gateScene;
     Ch2LabScene labScene;
     Ch2AggregatrixBoss aggregatrixBoss;
+    Ch2Wingman wingman;               // 布丽莎驾驶教练机作为僚机（Boss 战演出）
+    Ch2EndingCutscene endingCutscene; // 第二章结尾过场：假胜利/异常/黑洞/外逃/失去/归航（纯画面）
+    bool ch2EndingStarted;
+    // Chapter 3 / 4 rough playable modules（自包含；Game 只负责调度/存档/旁白）
+    Ch3GlassPalace ch3Scene;
+    Ch4Nest ch4Scene;
+    bool ch3EpilogueStarted;
+    bool ch4EpilogueStarted;
     int labUpgradeState;  // 0=approach, 1=upgrading animation, 2=done
     int labUpgradeTimer;
-    bool ch2EpilogueStarted;
+    bool ch2EpilogueStarted;          // 过场已交接的一次性标记（沿用旧名，存档 v7 兼容；Ch2 已无独立旁白）
     // Ch2 scripted dialogue one-shot flags
     bool dGateQueued, dMoonwellQueued, dCorridorQueued, dSphereIntroQueued, dSphereActQueued;
     bool dChaseQueued, dOrbQueued, dPulseQueued, dLabQueued, dUpgradeQueued;
@@ -211,6 +221,7 @@ public:
           bossDefeatTimer(0), defeatAlienTimer(0), defeatReturnTimer(0), defeatFWTimer(0),
           defeatMCDelay(0), defeatFadeTimer(0),
           missionCompleteShown(false), missionComplete(false), mcMenuSelection(0),
+          mcUpWas(false), mcDownWas(false), mcEnterWas(false),
           isNormalPlay(false),
           wallFlashTimer(0), wallContactY(0), wallAnimFrame(0),
           ch2PlayerHP(3.0), ch2GameOver(false),
@@ -221,7 +232,8 @@ public:
           nightElfInfoPopupActive(false), nightElfInfoPopupEnterWas(false),
           ch2Flow(C2_GATE), ch2PhaseTimer(0), ch2FadeTimer(0),
           ch2GateInitDone(false), ch2LabInitDone(false),
-          labUpgradeState(0), labUpgradeTimer(0), ch2EpilogueStarted(false),
+          labUpgradeState(0), labUpgradeTimer(0), ch2EpilogueStarted(false), ch2EndingStarted(false),
+          ch3EpilogueStarted(false), ch4EpilogueStarted(false),
           dGateQueued(false), dMoonwellQueued(false), dCorridorQueued(false),
           dSphereIntroQueued(false), dSphereActQueued(false),
           dChaseQueued(false), dOrbQueued(false), dPulseQueued(false),
@@ -331,6 +343,10 @@ public:
         ch2Flow = C2_GATE; ch2PhaseTimer = 0; ch2FadeTimer = 0;
         ch2GateInitDone = false; ch2LabInitDone = false;
         gateScene.reset(); labScene.reset(); aggregatrixBoss.reset();
+        wingman.reset(); endingCutscene.reset(); ch2EndingStarted = false;
+        ch3Scene.reset(); ch4Scene.reset();
+        ch3EpilogueStarted = false; ch4EpilogueStarted = false;
+        mcUpWas = mcDownWas = mcEnterWas = false;
         labUpgradeState = 0; labUpgradeTimer = 0; ch2EpilogueStarted = false;
         dGateQueued = false; dMoonwellQueued = false; dCorridorQueued = false;
         dSphereIntroQueued = false; dSphereActQueued = false;
@@ -401,8 +417,18 @@ public:
                 ((atOptionScreen || atSoundMenu) && optionFromPause);
             audio.setStartBgm(startTheme);
             audio.setBgmOff(bgmMuted);
-            audio.setCh2Bgm(chapterMgr.getConfig().isSideScrolling &&
+            bool ch2EndingScene = chapterMgr.getConfig().isSideScrolling &&
+                ch2Flow == C2_ENDING && !atStartScreen && !atChapterSelect && !atTestSelect &&
+                !atOptionScreen && !atSoundMenu && !atSaveLoadScreen && !gameOver;
+            audio.setCutsceneMusic(ch2EndingScene);
+            if (ch2EndingScene) audio.setCutsceneScene(endingCutscene.getMusicScene());
+            audio.setCh2Bgm(chapterMgr.getConfig().isSideScrolling && !ch2EndingScene &&
                 !atStartScreen && !atChapterSelect && !atTestSelect && !atOptionScreen && !atSoundMenu && !atSaveLoadScreen && !gameOver);
+            // 第三章镜宫：专属 5 场景 BGM（探索 / Boss / 狂暴 / 过场 / 余晖）；与 Ch2 的 BGM 开关互斥。
+            bool ch3Gameplay = chapterMode() == 2 && !atStartScreen && !atChapterSelect && !atTestSelect &&
+                !atOptionScreen && !atSoundMenu && !atSaveLoadScreen && !gameOver;
+            audio.setCh3Scene(ch3Scene.getMusicScene());
+            audio.setCh3Bgm(ch3Gameplay);
             int musicIntensity = 0;
             if (chapterMgr.getConfig().isSideScrolling) {
                 if (ch2Flow == C2_CORRIDOR || ch2Flow == C2_SPHERE || ch2Flow == C2_BOSS)
@@ -558,6 +584,101 @@ public:
         return true;
     }
     void shotEnd() { SDL_SetRenderTarget(renderer.get(), NULL); }
+
+    // ======== 开发用：第二章结尾过场审片（--cutscene-qa）========
+    // 直接跳到 C2_ENDING，按给定帧号逐帧渲染 BMP，便于比对构图/分镜/演出。
+    // v1.2.31.2 起过场为纯画面自动播放（无台词/无文字），无需模拟 ENTER。
+    // 用法：./shooter --cutscene-qa [outdir] [frames]
+    //   frames 缺省 = 关键节拍；也可 "a:b:step" 连续取帧，或逗号分隔列表。
+    void qaStartCh2Ending() {
+        chapterMgr.selectChapter(1);
+        resetGame();
+        atStartScreen = false; atTestSelect = false; atChapterSelect = false;
+        isNormalPlay = false; inNarration = false;
+        alienMgr.applyChapterConfig(chapterMgr.getConfig());
+        bulletMgr.updateParams(0);
+        shockwaveMgr.updateParams(0);
+        ch2Flow = C2_ENDING;
+        ch2EndingStarted = true;
+        ch2EpilogueStarted = false;
+        wingman.reset();
+        player = &nightElf;
+        nightElf.reset();
+        nightElf.setX(300); nightElf.setY(336);
+        labScene.reset();
+        autoSpawnPhase = 6;
+        if (sideBg) sideBg->setSpeed(0);
+        dialogueSys.reset();
+        audio.stopVoice();
+        endingCutscene.begin(332.0, 294.0, 420.0, 336.0);
+        paused = false; countdown = -1; gameOver = false; missionComplete = false;
+    }
+
+    int runCutsceneQa(const char* outDir, const char* framesSpec) {
+        SaveSystem::ensureDir(outDir);
+        qaStartCh2Ending();
+        std::vector<Uint8> keys(SDL_NUM_SCANCODES, 0);
+        std::vector<int> targets;
+        if (!framesSpec || !framesSpec[0]) {
+            // 覆盖新时间轴的关键节拍：余波 → 假胜利 → 寂静 → 异常 → 黑洞 →
+            // 外逃/拖缆/缆断 → 慢镜头/跨视界 → 坍缩 → 回收/接合 → 淡出。
+            static const int DEF[] = {
+                0, 40, 80, 150, 240, 320, 420, 500, 600, 690, 760, 850, 930, 1020,
+                1100, 1160, 1240, 1320, 1400, 1480, 1560, 1620, 1700, 1780, 1870,
+                1900, 1960, 2040, 2100, 2152, 2200, 2260, 2330, 2350, 2384, 2440,
+                2460, 2560, 2700, 2850, 2970, 2984, 3040, 3120, 3240, 3300, 3420,
+                3520, 3542, 3580, 3640, 3760, 3840, 3920, 3990, 4024, 4100, 4200,
+                4320, 4440, 4560, 4660
+            };
+            targets.assign(DEF, DEF + sizeof(DEF) / sizeof(DEF[0]));
+        } else if (strchr(framesSpec, ':')) {
+            int a = 0, b = 0, st = 1;
+            if (sscanf(framesSpec, "%d:%d:%d", &a, &b, &st) >= 2 && st > 0) {
+                if (b < a) b = a;
+                for (int f = a; f <= b; f += st) targets.push_back(f);
+            }
+        } else {
+            const char* p = framesSpec;
+            char* end = nullptr;
+            while (*p) {
+                long v = strtol(p, &end, 10);
+                if (end == p) break;
+                targets.push_back((int)v);
+                p = end;
+                if (*p == ',') ++p;
+            }
+        }
+        std::sort(targets.begin(), targets.end());
+        int failures = 0;
+        char path[512];
+        for (size_t i = 0; i < targets.size(); ++i) {
+            int target = targets[i];
+            if (target < 0) target = 0;
+            if (target > Ch2EndingCutscene::T_DONE - 1) target = Ch2EndingCutscene::T_DONE - 1;
+            int guard = 0;
+            while (endingCutscene.getTimer() < target && guard++ < 40000) {
+                endingCutscene.shakeTimer = 0;   // 截图先看清原构图，不带震动
+                endingCutscene.shakeX = 0; endingCutscene.shakeY = 0;
+                nodeStep(keys.data());
+            }
+            // 截图前关掉环境震动，便于逐帧比对构图（不影响后续时间轴）。
+            endingCutscene.shakeTimer = 0;
+            endingCutscene.shakeX = 0; endingCutscene.shakeY = 0;
+            int t = endingCutscene.getTimer();
+            if (t < target) { printf("[cutscene-qa] stuck at %d (want %d)\n", t, target); failures++; }
+            if (!shotBegin()) { failures++; continue; }
+            drawGameplayFrame();
+            snprintf(path, sizeof(path), "%s/cut_%04d_p%d.bmp", outDir, t, endingCutscene.getPhase());
+            if (!captureBmp(path)) failures++;
+            shotEnd();
+            printf("[cutscene-qa] frame=%d phase=%d warp=%.2f holeR=%.1f shards=%d\n",
+                   t, endingCutscene.getPhase(), endingCutscene.warpAmount(),
+                   endingCutscene.holeRadiusAt(), (int)endingCutscene.shards.size());
+        }
+        printf("[cutscene-qa] wrote %d frames to %s (%s)\n", (int)targets.size(), outDir,
+               failures == 0 ? "PASS" : "FAIL");
+        return failures == 0 ? 0 : 1;
+    }
 
     // 界面截图组合（pause/存档界面需要游戏画面垫底）
     void shotStartScreen()   { drawStartScreen(); }
@@ -1091,29 +1212,311 @@ public:
             player->setInvFrames(0);
             check(std::fabs(ch2PlayerHP - 4.5) < 1e-6, "pulse release heals 0.5 HP");
             pulseSystem.waves.clear();
+
+            // ---- 僚机（v1.2.31）：每 5 秒锁定一次 → 0.5 秒激光，不伤 Boss ----
+            check(wingman.isActive(), "Bryssa wingman joins Aggregatrix fight");
+            {
+                player->setInvFrames(100000);   // QA：避免僚机测试期间被弹幕打死
+                int guard = 0;
+                while (!wingman.isFiring() && guard++ < 900) nodeStep(k.data());
+                check(wingman.isFiring(), "wingman reaches laser phase");
+                int hpBefore = aggregatrixBoss.getHp();
+                int fireFrames = 0;
+                for (int i = 0; i < 40; ++i) {
+                    nodeStep(k.data());
+                    if (wingman.isFiring()) fireFrames++;
+                }
+                check(aggregatrixBoss.getHp() == hpBefore, "wingman laser deals no damage");
+                check(fireFrames >= 24 && fireFrames <= 31, "wingman laser lasts about 0.5s");
+                // 以“连续两次开火”的间隔验证 5 秒循环（周期内先锁定后开火）
+                int s0 = wingman.shotsFired;
+                guard = 0;
+                while (wingman.shotsFired == s0 && guard++ < 400) nodeStep(k.data());
+                int s1 = wingman.shotsFired;
+                int tShot1 = wingman.timer;
+                guard = 0;
+                while (wingman.shotsFired == s1 && guard++ < 400) nodeStep(k.data());
+                int cadence = wingman.timer - tShot1;
+                check(wingman.shotsFired == s1 + 1 && cadence >= 296 && cadence <= 304,
+                      "wingman locks and fires every 5 seconds");
+                // 等下一轮激光生长完再截图（玩家固定到画面中部，构图更清楚）
+                {
+                    guard = 0;
+                    while (!wingman.isFiring() && guard++ < 420) nodeStep(k.data());
+                    for (int i = 0; i < 12 && wingman.isFiring(); ++i) nodeStep(k.data());
+                    player->setX(400); player->setY(330);
+                    nodeStep(k.data());
+                    snap("05d_wingman_laser");
+                }
+                player->setInvFrames(0);
+            }
+
             aggregatrixBoss.takeDamage(Ch2AggregatrixBoss::MAX_HP);
+            nodeHealCh2();
             aggregatrixBoss.shakeTimer = 0; aggregatrixBoss.shakeX = 0; aggregatrixBoss.shakeY = 0;
             snap("06_aggregatrix_dying");
             nodeRun(k, 62);
             aggregatrixBoss.shakeTimer = 0; aggregatrixBoss.shakeX = 0; aggregatrixBoss.shakeY = 0;
             snap("06b_aggregatrix_death_mid");
-            nodeRun(k, 92);
+
+            // ---- 第二章结尾过场（v1.2.31.2）：Boss 核心白闪直接接上过场开场 ----
+            bool cutscene = nodeRunUntil(k, 400, [this]{ return ch2Flow == C2_ENDING; });
             aggregatrixBoss.shakeTimer = 0; aggregatrixBoss.shakeX = 0; aggregatrixBoss.shakeY = 0;
-            snap("06c_aggregatrix_implosion");
-            nodeRun(k, 62);
-            aggregatrixBoss.shakeTimer = 0; aggregatrixBoss.shakeX = 0; aggregatrixBoss.shakeY = 0;
-            snap("06d_aggregatrix_aftermath");
-            nodeRunUntil(k, 1000, [this]{ return ch2Flow == C2_ENDED; });
-            check(ch2Flow == C2_ENDED && inNarration && aggregatrixBoss.isDefeated(), "Aggregatrix death enters epilogue");
-            for (int i = 0; i < 12000 && inNarration; ++i) {
-                k[SDL_SCANCODE_RETURN] = (i % 2 == 0);
-                updateNarration(k.data());
+            snap("06c_ending_open");
+            check(cutscene && ch2EndingStarted && !wingman.isActive(),
+                  "Aggregatrix death enters ending cutscene");
+            if (cutscene) {
+                // 纯画面自动播放：无台词、无字幕、无画面文字，不按任何键也持续推进。
+                auto cutRun = [&](int frames) { for (int i = 0; i < frames; ++i) nodeStep(k.data()); };
+                auto cutRunUntil = [&](int maxFrames, int targetTimer) {
+                    for (int i = 0; i < maxFrames; ++i) {
+                        nodeStep(k.data());
+                        if (endingCutscene.getTimer() >= targetTimer) return true;
+                    }
+                    return false;
+                };
+                int t0 = endingCutscene.getTimer();
+                cutRun(90);
+                check(endingCutscene.getTimer() >= t0 + 88 && !endingCutscene.isWaitingForEnter(),
+                      "ending cutscene auto-plays without dialogue or ENTER");
+                {
+                    SaveArchive w(true); serializeAll(w);
+                    int cutT = endingCutscene.getTimer();
+                    cutRun(24);
+                    SaveArchive rd(false); rd.buf = w.buf;
+                    serializeAll(rd);
+                    check(!rd.bad && endingCutscene.getTimer() == cutT,
+                          "ending cutscene state round-trips through save");
+                }
+                auto waitCut = [&](int t) {
+                    return cutRunUntil(Ch2EndingCutscene::T_DONE + 200, t);
+                };
+                waitCut(Ch2EndingCutscene::T_RELIEF + 80);
+                snap("06d_ending_victory");
+                waitCut(Ch2EndingCutscene::T_SILENCE + 120);
+                snap("06e_ending_silence");
+                waitCut(Ch2EndingCutscene::T_HOLE - 110);
+                snap("06f_ending_anomaly");
+                waitCut(Ch2EndingCutscene::T_HOLE + 90);
+                snap("06g_ending_birth");
+                waitCut(Ch2EndingCutscene::T_TETHER + 70);
+                snap("06h_ending_tether");
+                waitCut(Ch2EndingCutscene::T_SNAP + 8);
+                snap("06i_ending_snap");
+                waitCut(Ch2EndingCutscene::T_LOSS + 220);
+                snap("06j_ending_loss");
+                waitCut(Ch2EndingCutscene::T_SINK + 40);
+                check(endingCutscene.bellRung, "trainer crosses the horizon (silver bell rung)");
+                snap("06k_ending_sink");
+                waitCut(Ch2EndingCutscene::T_IMPLODE + 40);
+                check(endingCutscene.collapseEventDone && endingCutscene.deviceRevealed,
+                      "well implodes; comms array revealed intact");
+                snap("06l_ending_collapse");
+                waitCut(Ch2EndingCutscene::T_ATTACH + 80);
+                check(endingCutscene.deviceAttached, "comms array locks onto NightElf");
+                snap("06m_ending_retrieve");
+                bool handsOff = false;
+                for (int i = 0; i < 8000 && !handsOff; ++i) {
+                    nodeStep(k.data());
+                    handsOff = (ch2Flow == C2_ENDED);
+                }
+                check(handsOff && !inNarration && aggregatrixBoss.isDefeated(),
+                      "cutscene auto-plays through to C2_ENDED (no Ch2 epilogue narration)");
             }
-            k[SDL_SCANCODE_RETURN] = 0;
-            nodeStep(k.data());
-            check(missionComplete, "epilogue reaches mission complete");
+            // 过场结束 → C2_ENDED（保持黑场）→ MISSION COMPLETE；原 Ch2 结局旁白
+            // 已整体并入第三章开场，这里不应再进入旁白。
+            for (int i = 0; i < 60 && !missionComplete; ++i) nodeStep(k.data());
+            check(missionComplete && !inNarration,
+                  "cutscene hands off directly to mission complete");
             nodeRun(k, 80);
             snap("07_ended");
+        }
+
+        // ======== 第三、四章（rough 章节）整合自检 ========
+        // 只验证 Game 接线（章节切换 / 模块 update+draw / 整机存档 / 收束旁白 / 结算），
+        // 模块内部玩法细节由各自的 tests/ch3_smoke.cpp、tests/ch4_smoke.cpp 覆盖。
+        {
+            chapterMgr.unlockChapter(2);
+            chapterMgr.unlockChapter(3);
+            auto skipNarration = [&]() {
+                for (int i = 0; i < 6000 && inNarration; ++i) {
+                    k[SDL_SCANCODE_RETURN] = (i % 2 == 0);
+                    updateNarration(k.data());
+                }
+                k[SDL_SCANCODE_RETURN] = 0;
+            };
+            auto startChapter = [&](int idx) {
+                chapterMgr.selectChapter(idx);
+                resetGame();
+                atStartScreen = false; atChapterSelect = false; isNormalPlay = false;
+                alienMgr.applyChapterConfig(chapterMgr.getConfig());
+                bulletMgr.updateParams(0);
+                shockwaveMgr.updateParams(0);
+                startChapterNarration();
+                skipNarration();
+            };
+            auto snapCap = [this](const char* name) {
+                if (!shotBegin()) return;
+                drawGameplayFrame();
+                if (missionComplete) drawMissionComplete();
+                captureBmp((std::string("/tmp/sfss_ch2_qa/") + name + ".bmp").c_str());
+                shotEnd();
+            };
+
+            // ---- 第三章：镜宫（俯视迷宫）----
+            // 先验证第三章开场旁白承接了第二章结尾解释（胜利错觉 → 异常 → 黑洞 →
+            // Bryssa 被吞 → 独自归航），再进入俯视模块。
+            {
+                chapterMgr.selectChapter(2);
+                resetGame();
+                atStartScreen = false; atChapterSelect = false; isNormalPlay = false;
+                alienMgr.applyChapterConfig(chapterMgr.getConfig());
+                bulletMgr.updateParams(0);
+                shockwaveMgr.updateParams(0);
+                startChapterNarration();
+                std::string ch3Nar;
+                for (int i = 0; i < 3000 && inNarration; ++i) {
+                    std::string cur = narration.currentRawText();
+                    if (!cur.empty() && ch3Nar.find(cur) == std::string::npos)
+                        ch3Nar += cur + "\n";
+                    k[SDL_SCANCODE_RETURN] = (i % 2 == 0);
+                    updateNarration(k.data());
+                }
+                k[SDL_SCANCODE_RETURN] = 0;
+                check(!inNarration &&
+                      ch3Nar.find("Aggregatrix") != std::string::npos &&
+                      ch3Nar.find("black hole") != std::string::npos &&
+                      ch3Nar.find("Bryssa wakes") != std::string::npos,
+                      "chapter 3 opening recaps chapter 2 ending and starts at the wreck");
+            }
+            check(chapterMode() == 2 && ch3Scene.getPhase() == Ch3GlassPalace::INTRO,
+                  "chapter 3 starts the top-down module");
+            // 跳过开场醒来演出，进入 1A 探索（第三章内部玩法细节由 tests/ch3_smoke 覆盖）
+            ch3Scene.qaSkipIntro();
+            dialogueSys.reset();
+            for (int i = 0; i < 100; ++i) {
+                k[SDL_SCANCODE_D] = (i < 30);
+                k[SDL_SCANCODE_SPACE] = 1;
+                updateGameplay(k.data());
+            }
+            k[SDL_SCANCODE_D] = 0;
+            k[SDL_SCANCODE_SPACE] = 0;
+            check(ch3Scene.getRoomId() == 0 && ch3Scene.getPhase() == Ch3GlassPalace::EXPLORE,
+                  "chapter 3 enters room 1A (Eastern Palace entrance)");
+            snapCap("08_ch3_explore");
+            {
+                // 整机存档往返（含新章节模块状态）
+                ch3Scene.qaGiveCannon();
+                ch3Scene.qaGiveBigKey();
+                ch3Scene.qaGiveSmallKeys(1);
+                ch3Scene.qaGiveMap();
+                ch3Scene.qaGiveCompass();
+                ch3Scene.qaSetShards(0x5);
+                SaveArchive w(true); serializeAll(w);
+                int ph = ch3Scene.getPhase();
+                int px = (int)ch3Scene.getPx();
+                int frag = ch3Scene.getFragments();
+                bool hadCannon = ch3Scene.hasPrismCannon();
+                bool hadMap = ch3Scene.hasMapItem();
+                bool hadCompass = ch3Scene.hasCompassItem();
+                unsigned int shards = ch3Scene.getShardMask();
+                for (int i = 0; i < 50; ++i) { k[SDL_SCANCODE_A] = 1; updateGameplay(k.data()); }
+                k[SDL_SCANCODE_A] = 0;
+                SaveArchive rd(false); rd.buf = w.buf;
+                serializeAll(rd);
+                check(!rd.bad && ch3Scene.getPhase() == ph &&
+                      (int)ch3Scene.getPx() == px && ch3Scene.getFragments() == frag &&
+                      ch3Scene.hasPrismCannon() == hadCannon && ch3Scene.getShardMask() == shards &&
+                      ch3Scene.hasMapItem() == hadMap && ch3Scene.hasCompassItem() == hadCompass,
+                      "chapter 3 state round-trips in Game::serializeAll");
+            }
+            ch3Scene.qaSkipToBoss();
+            ch3Scene.qaSetBossHp(24);   // 一发棱镜炮击破（验证锁定→2 秒→开炮→击破→过场）
+            bool ch3Done = false;
+            bool cutsceneShot = false;
+            for (int i = 0; i < 20000 && !ch3EpilogueStarted; ++i) {
+                ch3Scene.qaSetInvincible(1000);
+                k[SDL_SCANCODE_SPACE] = 1;
+                k[SDL_SCANCODE_LSHIFT] = 1;
+                if (ch3Scene.isFinished()) ch3Done = true;
+                if (!cutsceneShot && ch3Scene.getPhase() == Ch3GlassPalace::ENDING &&
+                    ch3Scene.getCutsceneFrame() == 620) {
+                    snapCap("08b_ch3_cutscene");
+                    cutsceneShot = true;
+                }
+                updateGameplay(k.data());
+            }
+            k[SDL_SCANCODE_SPACE] = 0; k[SDL_SCANCODE_LSHIFT] = 0;
+            check(ch3Done || ch3EpilogueStarted, "chapter 3 boss can be defeated in-game");
+            check(cutsceneShot, "chapter 3 boss defeat triggers the mirror cutscene");
+            check(inNarration, "chapter 3 rolls its closing narration");
+            skipNarration();
+            for (int i = 0; i < 60; ++i) updateGameplay(k.data());
+            check(missionComplete, "chapter 3 reaches mission complete");
+            snapCap("08c_ch3_complete");
+            // 结算菜单：NEXT CHAPTER → 第四章开头旁白
+            {
+                mcMenuSelection = 0;
+                k[SDL_SCANCODE_RETURN] = 1;
+                updateGameplay(k.data());
+                k[SDL_SCANCODE_RETURN] = 0;
+                updateGameplay(k.data());
+                check(chapterMgr.getCurrentIndex() == 3 && inNarration,
+                      "mission complete NEXT advances from chapter 3 to chapter 4");
+                skipNarration();
+                k[SDL_SCANCODE_RETURN] = 0;
+                for (int i = 0; i < 20; ++i) updateGameplay(k.data());
+            }
+
+            // ---- 第四章：万殖之巢（纵版射击）----
+            check(chapterMode() == 3 && ch4Scene.getPhase() == Ch4Nest::INTRO,
+                  "chapter 4 starts the vertical module");
+            for (int i = 0; i < 140; ++i) {
+                k[SDL_SCANCODE_SPACE] = 1;
+                updateGameplay(k.data());
+            }
+            k[SDL_SCANCODE_SPACE] = 0;
+            snapCap("09_ch4_zone1");
+            ch4Scene.debugGodMode(true);
+            ch4Scene.debugSkipTo(Ch4Nest::BOSS1);
+            for (int i = 0; i < 240; ++i) { k[SDL_SCANCODE_SPACE] = 1; updateGameplay(k.data()); }
+            k[SDL_SCANCODE_SPACE] = 0;
+            snapCap("09b_ch4_boss1");
+            ch4Scene.debugSkipTo(Ch4Nest::WELL);
+            for (int i = 0; i < 360; ++i) { k[SDL_SCANCODE_SPACE] = 1; updateGameplay(k.data()); }
+            k[SDL_SCANCODE_SPACE] = 0;
+            snapCap("09c_ch4_well");
+            ch4Scene.debugSkipTo(Ch4Nest::ESCAPE);
+            bool ch4Done = false;
+            for (int i = 0; i < 14000 && !ch4EpilogueStarted; ++i) {
+                ch4Scene.debugGodMode(true);
+                k[SDL_SCANCODE_SPACE] = 1;
+                if ((i / 70) % 2) { k[SDL_SCANCODE_LEFT] = 1; k[SDL_SCANCODE_RIGHT] = 0; }
+                else { k[SDL_SCANCODE_LEFT] = 0; k[SDL_SCANCODE_RIGHT] = 1; }
+                if (ch4Scene.isFinished()) ch4Done = true;
+                updateGameplay(k.data());
+            }
+            k[SDL_SCANCODE_SPACE] = 0; k[SDL_SCANCODE_LEFT] = 0; k[SDL_SCANCODE_RIGHT] = 0;
+            check(ch4Done || ch4EpilogueStarted, "chapter 4 escape sequence can be cleared in-game");
+            check(inNarration, "chapter 4 rolls its closing narration");
+            skipNarration();
+            for (int i = 0; i < 60; ++i) updateGameplay(k.data());
+            check(missionComplete, "chapter 4 reaches mission complete");
+            snapCap("09d_ch4_complete");
+            {
+                mcMenuSelection = 0;
+                k[SDL_SCANCODE_RETURN] = 1;
+                updateGameplay(k.data());
+                k[SDL_SCANCODE_RETURN] = 0;
+                updateGameplay(k.data());
+                check(atStartScreen, "chapter 4 RETURN TO MAIN MENU goes back to title");
+            }
+
+            // 回到干净的主菜单状态，避免影响后续自检
+            resetGame();
+            atStartScreen = true; atChapterSelect = false;
+            inNarration = false; missionComplete = false;
+            chapterMgr.selectChapter(0);
         }
 
         // 能量条自动充能时序（v1.2.30）：白色 15s、绿色 5s，命中不再充能
@@ -1412,7 +1815,7 @@ public:
             {"n31_ch2_boss_intro.sav",   "第二章 · Aggregatrix 登场", "章节 Boss AGGREGATRIX 从核心侧组装六边形盾与游离盾"},
             {"n32_ch2_boss_fight.sav",   "第二章 · Aggregatrix 战斗", "满血：主体弹幕 + 游离盾错开 0.5s 的扫描/锁定/激光"},
             {"n33_ch2_boss_split.sav",   "第二章 · Aggregatrix 分裂", "半血：二变四有丝分裂，四盾各自 5~7 秒激光"},
-            {"n34_ch2_boss_dying.sav",   "第二章 · Aggregatrix 击破", "链式爆炸演出 → 结局旁白"}
+            {"n34_ch2_boss_dying.sav",   "第二章 · Aggregatrix 击破", "链式爆炸演出 → 纯画面结尾过场 → MISSION COMPLETE"}
         };
         return t;
     }
@@ -1744,7 +2147,7 @@ public:
                 nodeCh2BossBase(false);
                 nodeCh2BossToFight(k);
                 aggregatrixBoss.hp = 5;
-                aggregatrixBoss.takeDamage(10);                     // → DYING（未到结局旁白）
+                aggregatrixBoss.takeDamage(10);                     // → DYING（未到过场交接）
                 nodeRun(k, 40);
                 nodeHealCh2();
                 break;
@@ -2157,7 +2560,7 @@ private:
         const char* help = "W/S SELECT   ENTER CONFIRM   F2 CRT";
         int helpW = (int)strlen(help) * 6 * 2;
         font.drawStringColor(r, help, CENTER_X - helpW / 2, 500, 2, 118, 183, 149, 220);
-        font.drawStringColor(r, "Ver 1.2.30", 55, WIN_HEIGHT - 52, 2, 83, 126, 106, 170);
+        font.drawStringColor(r, "Ver 1.3.1", 55, WIN_HEIGHT - 52, 2, 83, 126, 106, 170);
         SDL_SetRenderDrawColor(r, 83, 238, 141, 195);
         SDL_Rect l1 = {54, 204, 3, 3}; SDL_RenderFillRect(r, &l1);
         SDL_SetRenderDrawColor(r, 238, 164, 76, 160);
@@ -2261,16 +2664,48 @@ private:
             if (mk.up && !upWas && testChapterSelection > 0)       testChapterSelection--;
             if (mk.down && !downWas && testChapterSelection < 4)   testChapterSelection++;
             if (mk.enter && !enterWas) {
-                if (testChapterSelection == 0) { chapterMgr.selectChapter(0); testAtChapterSelect = false; tJustEntered = true; }
-                else if (testChapterSelection == 1) {
-                    chapterMgr.selectChapter(1);
+                if (testChapterSelection <= 3) {
+                    chapterMgr.selectChapter(testChapterSelection);
                     testAtChapterSelect = false; testScoreSelection = 0; tJustEntered = true;
                 }
             }
         } else {
             // Level 2: sub-menu for selected chapter
+            int tch = chapterMgr.getCurrentIndex();
+            if (tch == 2 || tch == 3) {
+                // 第三/四章：起点 / 直接 Boss（/ 直接逃亡；第三章另有 1D 棱镜炮入口）
+                int maxSel = (tch == 3 || tch == 2) ? 2 : 1;
+                if (mk.esc && !escWas) { testAtChapterSelect = true; tJustEntered = true; }
+                if (mk.up && !upWas && testScoreSelection > 0) testScoreSelection--;
+                if (mk.down && !downWas && testScoreSelection < maxSel) testScoreSelection++;
+                if (mk.enter && !enterWas) {
+                    int sel = testScoreSelection;
+                    resetGame();
+                    atStartScreen = false; atTestSelect = false; isNormalPlay = false;
+                    alienMgr.applyChapterConfig(chapterMgr.getConfig());
+                    bulletMgr.updateParams(0);
+                    shockwaveMgr.updateParams(0);
+                    inNarration = false;
+                    if (tch == 2) {
+                        if (sel == 1) ch3Scene.qaSkipToBoss();
+                        else if (sel == 2) {
+                            ch3Scene.qaSkipIntro();
+                            ch3Scene.qaTeleportRoom(ch3::R_1D, 400.0, 405.0);
+                            ch3Scene.qaGiveBigKey();
+                            ch3Scene.qaGiveSmallKeys(1);
+                            ch3Scene.qaSetHp(6);
+                        }
+                    } else {
+                        if (sel == 1) ch4Scene.debugGodMode(true), ch4Scene.debugSkipTo(Ch4Nest::BOSS1);
+                        else if (sel == 2) ch4Scene.debugGodMode(true), ch4Scene.debugSkipTo(Ch4Nest::ESCAPE);
+                    }
+                    tJustEntered = true;
+                }
+                upWas = mk.up; downWas = mk.down; enterWas = mk.enter; escWas = mk.esc;
+                return;
+            }
             bool isCh2 = chapterMgr.getConfig().isSideScrolling;
-            int maxSel = isCh2 ? 5 : 9;
+            int maxSel = isCh2 ? 6 : 9;
             if (mk.esc && !escWas) { testAtChapterSelect = true; tJustEntered = true; }
             if (mk.up && !upWas && testScoreSelection > 0)     testScoreSelection--;
             if (mk.down && !downWas && testScoreSelection < maxSel) testScoreSelection++;
@@ -2312,7 +2747,7 @@ private:
                     sideBg->setSpeed(0);
                     pulseSystem.unlocked = true;
                     pulseSystem.energy = Ch2PulseSystem::MAX_ENERGY;
-                } else {
+                } else if (savedSel == 5) {
                     // Option 5: Aggregatrix boss fight (NightElf + pulse ready)
                     ch2Flow = C2_BOSS;
                     dLabQueued = true; dUpgradeQueued = true; dBossWarnQueued = true;
@@ -2323,6 +2758,20 @@ private:
                     pulseSystem.energy = Ch2PulseSystem::MAX_ENERGY;
                     autoSpawnPhase = 6;   // energy wall active
                     aggregatrixBoss.startEntering();
+                } else {
+                    // Option 6: 第二章结尾过场（纯画面自动播放）直接播放
+                    ch2Flow = C2_ENDING;
+                    ch2EndingStarted = true;
+                    ch2EpilogueStarted = false;
+                    wingman.reset();
+                    player = &nightElf;
+                    nightElf.reset();
+                    nightElf.setX(300); nightElf.setY(336);
+                    labScene.reset();
+                    autoSpawnPhase = 6;
+                    if (sideBg) sideBg->setSpeed(0);
+                    dialogueSys.reset(); audio.stopVoice();
+                    endingCutscene.begin(332.0, 294.0, 420.0, 336.0);
                 }
                 tJustEntered = true; return;
             }
@@ -2430,7 +2879,7 @@ private:
                 int itemW = (int)strlen(chLabels[i]) * 6 * 3;
                 int itemX = CENTER_X - itemW / 2;
                 int itemY = Y0 + i * GAP;
-                bool locked = (i > 1); // Chapter 1 & 2 unlocked for testing
+                bool locked = (i > 3); // TEST：第一~四章可直接进入
                 SDL_SetRenderDrawColor(r, locked ? 80 : 255, locked ? 80 : 255, locked ? 80 : 255, 255);
                 font.drawString(r, chLabels[i], itemX, itemY, 3);
                 if (i == testChapterSelection) {
@@ -2442,15 +2891,40 @@ private:
             font.drawString(r, "W/S:select  ENTER:enter  ESC:back", CENTER_X - 216, 490, 2);
         } else {
             // Level 2: Sub-menu for selected chapter
+            int tch = chapterMgr.getCurrentIndex();
+            if (tch == 2 || tch == 3) {
+                font.drawString(r, tch == 2 ? "TEST - CHAPTER 3" : "TEST - CHAPTER 4",
+                                CENTER_X - 192, 50, 4);
+                SDL_SetRenderDrawColor(r, 100, 100, 100, 255);
+                SDL_RenderDrawLine(r, CENTER_X - 180, 90, CENTER_X + 180, 90);
+                const char* labels3[3] = {"FROM START", "2F - MIRROR BRYSSA", "1D - PRISM CANNON"};
+                const char* labels4[3] = {"FROM START", "BOSS 1 (FORNAX)", "ESCAPE"};
+                int cnt = 3;
+                const int MENU_Y0 = 180, GAP = 60;
+                for (int i = 0; i < cnt; ++i) {
+                    const char* lab = (tch == 2) ? labels3[i] : labels4[i];
+                    int itemW = (int)strlen(lab) * 6 * 3;
+                    int itemX = CENTER_X - itemW / 2;
+                    int itemY = MENU_Y0 + i * GAP;
+                    font.drawString(r, lab, itemX, itemY, 3);
+                    if (i == testScoreSelection) {
+                        UIRenderer::drawMenuCursor(r, itemX - 24, itemY + 10, 10);
+                        UIRenderer::drawMenuUnderline(r, itemX, itemY + 24, itemW);
+                    }
+                }
+                font.drawString(r, "W/S:select  ENTER:start  ESC:back", CENTER_X - 210, 490, 2);
+                return;
+            }
             bool isCh2 = chapterMgr.getConfig().isSideScrolling;
             if (isCh2) {
                 font.drawString(r, "TEST - CHAPTER 2", CENTER_X - 192, 50, 4);
                 SDL_SetRenderDrawColor(r, 100, 100, 100, 255);
                 SDL_RenderDrawLine(r, CENTER_X - 180, 90, CENTER_X + 180, 90);
-                const char* labels[6] = {"SPHERE BOSS FULL", "COMBAT ONLY", "PULSE ORB TEST",
-                                         "GATE SEQUENCE", "NIGHTELF LAB", "AGGREGATRIX BOSS"};
-                const int MENU_Y0 = 140, GAP = 52;
-                for (int i = 0; i < 6; ++i) {
+                const char* labels[7] = {"SPHERE BOSS FULL", "COMBAT ONLY", "PULSE ORB TEST",
+                                         "GATE SEQUENCE", "NIGHTELF LAB", "AGGREGATRIX BOSS",
+                                         "ENDING CUTSCENE"};
+                const int MENU_Y0 = 132, GAP = 44;
+                for (int i = 0; i < 7; ++i) {
                     int itemW = (int)strlen(labels[i]) * 6 * 3;
                     int itemX = CENTER_X - itemW / 2;
                     int itemY = MENU_Y0 + i * GAP;
@@ -2487,6 +2961,15 @@ private:
     // 读档时反序列化回同一批成员，然后强制进入 paused 状态——
     // 于是重绘出来的就是存档瞬间那一帧，玩家按 RESUME → 3-2-1 倒计时 → 从原状态继续。
     // 所有可变量都在 serializeAll() 里列出；字段顺序即字节顺序。
+    // 章节玩法模式：0=第一章透视 1=第二章侧滚 2=第三章俯视迷宫 3=第四章纵版射击
+    int chapterMode() const {
+        int c = chapterMgr.getCurrentIndex();
+        if (c == 1) return 1;
+        if (c == 2) return 2;
+        if (c == 3) return 3;
+        return 0;
+    }
+
     int playerPlaneIndex() const {
         if (player == (Player*)&nightElf) return 1;
         if (player == (Player*)&ch2Trainer) return 0;
@@ -2597,6 +3080,13 @@ private:
         ar.ioObj(gateScene);
         ar.ioObj(labScene);
         ar.ioObj(aggregatrixBoss);
+        ar.ioObj(wingman);
+        ar.ioObj(endingCutscene);
+        ar.ioBool(ch2EndingStarted);
+        ar.ioObj(ch3Scene);
+        ar.ioObj(ch4Scene);
+        ar.ioBool(ch3EpilogueStarted);
+        ar.ioBool(ch4EpilogueStarted);
         ar.ioObj(*background);
         ar.ioObj(*sideBg);
     }
@@ -2656,6 +3146,7 @@ private:
         // 读档瞬间按住的键不允许触发菜单/对话跳过
         upWas = downWas = enterWas = escWas = leftWas = rightWas = true;
         pUpWas = pDownWas = pEnterWas = pLeftWas = pRightWas = true;
+        mcUpWas = mcDownWas = mcEnterWas = true;
         bkspWas = true;
         shiftWas = true; shiftJustPressed = false;
         pulseTutorialActive = false; pulseTutorialEnterWas = false;
@@ -2962,11 +3453,14 @@ private:
 
     // ======== GAMEPLAY UPDATE ========
     void updateGameplay(const Uint8* keys) {
+        int cm = chapterMode();
+        if (cm == 2) { updateCh3Gameplay(keys); return; }
+        if (cm == 3) { updateCh4Gameplay(keys); return; }
         bool isSide = chapterMgr.getConfig().isSideScrolling;
         if (isSide) {
             // ======== Chapter 2 side-scrolling update ========
             // 转场期间冻结玩家输入与位置：飞机位置由 updateCh2Transition() 接管
-            if (ch2FadeTimer <= 0) {
+            if (ch2FadeTimer <= 0 && ch2Flow != C2_ENDING) {
                 bool moveLeft  = keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT];
                 bool moveRight = keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT];
                 bool moveUp    = keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP];
@@ -3011,7 +3505,8 @@ private:
 
             // Shooting (disabled during the gate scene)
             if (dmFireCooldown > 0) dmFireCooldown--;
-            if (ch2Flow != C2_GATE && ch2Flow != C2_AIRLOCK && ch2Flow != C2_ENDED && shoot && dmFireCooldown <= 0) {
+            if (ch2Flow != C2_GATE && ch2Flow != C2_AIRLOCK && ch2Flow != C2_ENDED &&
+                ch2Flow != C2_ENDING && shoot && dmFireCooldown <= 0) {
                 int nGuns = player->getGunCount();
                 for (int g = 0; g < nGuns; ++g) {
                     int ox, oy;
@@ -3022,6 +3517,25 @@ private:
             }
             bulletMgr.update(alienMgr.all());
             bulletMgr.removeInactive();
+
+            // ==== C2_ENDING：结尾过场完全接管镜头与输入 ====
+            // v1.2.31.2：过场改为纯画面自动播放（无台词/无字幕/无画面文字），
+            // 走完时间轴后直接交给 C2_ENDED → MISSION COMPLETE；对第二章结尾的
+            // 解释说明移到第三章开头旁白（startChapterNarration case 2）。
+            if (ch2Flow == C2_ENDING) {
+                labScene.update();
+                endingCutscene.update(keys, audio, particleMgr, floatingTextMgr);
+                if (endingCutscene.isFinished() && !ch2EpilogueStarted) {
+                    ch2EpilogueStarted = true;
+                    endingCutscene.applyFinalPlayerPosition(*player);
+                    enterCh2Flow(C2_ENDED);
+                }
+                updateDialogueCommon();
+                floatingTextMgr.update();
+                particleMgr.update();
+                particleMgr.removeInactive();
+                return;
+            }
 
             // ==== Ch2 scripted flow state machine ====
             switch (ch2Flow) {
@@ -4049,10 +4563,14 @@ private:
             labUpgradeTimer++;
             if (!dBossWarnQueued && !dialogueSys.isActive()) {
                 dBossWarnQueued = true;
+                dialogueSys.queueDialogue("Bryssa", "I'm taking the trainer. I'll fly your wing.");
+                dialogueSys.queueDialogue("Martha", "Stay wide. Paint the target, don't try to kill it.");
+                dialogueSys.queueDialogue("Bryssa", "Wisp says the old gun still works. That's enough.");
                 dialogueSys.queueDialogue("Ally (ai copilot)", "Massive energy signature! It's blocking the exit!");
                 dialogueSys.queueDialogue("Martha", "Then we go through it.");
                 dialogueSys.start();
                 audio.sndBossEntrance();
+                wingman.start(player->getX(), player->getY());
                 aggregatrixBoss.startEntering();
                 autoSpawnPhase = 6;   // energy wall back on
                 ch2AlienMgr.clearAll();   // 关底 Boss 战不再刷新普通棱形敌人
@@ -4068,6 +4586,10 @@ private:
     // ======== CH2 FLOW: BOSS (AGGREGATRIX fight) ========
     void updateCh2Boss() {
         aggregatrixBoss.update(*player, ch2PlayerHP, ch2GameOver, particleMgr, audio, floatingTextMgr);
+        // 僚机：每 5 秒锁定一次核心并发射 0.5 秒激光（纯演出，不造成伤害）
+        if (wingman.isActive())
+            wingman.update(*player, Ch2AggregatrixBoss::CORE_CX, Ch2AggregatrixBoss::CORE_CY,
+                           audio, particleMgr, dialogueSys);
         if (ch2GameOver) gameOver = true;
 
         Ch2AggregatrixBoss::State bs = aggregatrixBoss.getState();
@@ -4128,44 +4650,68 @@ private:
             dialogueSys.start();
         }
 
-        // Boss destroyed → clear the field and roll the epilogue narration
-        if (aggregatrixBoss.isDefeated() && !ch2EpilogueStarted) {
-            ch2EpilogueStarted = true;
-            enterCh2Flow(C2_ENDED);   // epilogue narration runs, then mission complete
+        // Boss core implosion flash → 立即进入章节结尾过场（保留完整白闪衔接，
+        // 不再等死亡演出末尾的压暗，避免"亮 → 黑 → 另一间房"的硬切）。
+        bool bossHandoff = (aggregatrixBoss.getState() == Ch2AggregatrixBoss::DYING &&
+                            aggregatrixBoss.deathTimer >= 140);
+        if (!ch2EndingStarted && (aggregatrixBoss.isDefeated() || bossHandoff)) {
+            ch2EndingStarted = true;
+            aggregatrixBoss.defeated = true;   // 剩余死亡演出交给过场开场
+            dialogueSys.reset();
+            audio.stopVoice();
+            audio.setUpgradeMusic(false);
+            double trainerX = wingman.getX(), trainerY = wingman.getY();
+            wingman.stop();
+            endingCutscene.begin(trainerX, trainerY, player->getX(), player->getY());
+            enterCh2Flow(C2_ENDING);
             ch2AlienMgr.clearAll();
             dmMgr.clearAll();
             aggregatrixBoss.clearBullets();
             if (sideBg) sideBg->setSpeed(0);
-            startCh2Epilogue();
         }
     }
 
-    // ======== CH2 FLOW: ENDED (epilogue narration → mission complete menu) ========
-    void updateCh2Ended(const Uint8* keys) {
-        if (inNarration) return;   // epilogue narration is running (blocking)
+    // ======== CH2 FLOW: ENDING (cinematic cutscene) ========
+    void updateCh2Ending() {
+        // 这里留一个独立入口给 TEST/QA 直接推进过场；正常流程用 updateGameplay
+        // 里的内联分支，不会调用本函数。过场结束后直接进入结算。
+        if (endingCutscene.isFinished() && !ch2EpilogueStarted) {
+            ch2EpilogueStarted = true;
+            endingCutscene.applyFinalPlayerPosition(*player);
+            enterCh2Flow(C2_ENDED);
+        }
+    }
 
+    // ======== MISSION COMPLETE MENU（Ch2/Ch3/Ch4 共用的结算菜单）========
+    // 第一章（Ch1）沿用旧 defeat 演出，不走这里。
+    void updateMissionCompleteMenu(const Uint8* keys) {
         if (!missionComplete) {
             missionComplete = true;
             defeatFadeTimer = 0;
+            mcMenuSelection = 0;
+            mcUpWas = keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP];
+            mcDownWas = keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN];
+            mcEnterWas = keys[SDL_SCANCODE_RETURN];
             if (isNormalPlay) {
                 int cur = chapterMgr.getCurrentIndex();
-                if (cur < 4 && !chapterMgr.isUnlocked(cur + 1))
+                // Ch5 仍是占位章节：第四章通关后不自动解锁它（留给后续开发）。
+                if (cur < 3 && !chapterMgr.isUnlocked(cur + 1))
                     chapterMgr.unlockChapter(cur + 1);
             }
         }
         defeatFadeTimer++;
 
         // Mission complete menu: NEXT CHAPTER / BACK TO MAIN MENU
-        static bool upWasM2 = false, downWasM2 = false, enterWasM2 = false;
+        // 边沿检测用成员变量：读档/旁白结束瞬间按住的键不会误触发确认。
         bool upNow = keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP];
         bool downNow = keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN];
         bool enterNow = keys[SDL_SCANCODE_RETURN];
-        if (upNow && !upWasM2 && mcMenuSelection > 0) mcMenuSelection--;
-        if (downNow && !downWasM2 && mcMenuSelection < 1) mcMenuSelection++;
-        if (enterNow && !enterWasM2) {
+        if (upNow && !mcUpWas && mcMenuSelection > 0) mcMenuSelection--;
+        if (downNow && !mcDownWas && mcMenuSelection < 1) mcMenuSelection++;
+        if (enterNow && !mcEnterWas) {
             if (mcMenuSelection == 0) {
                 int cur = chapterMgr.getCurrentIndex();
-                if (cur < 4) {
+                if (cur < 3) {
                     chapterMgr.selectChapter(cur + 1);
                     resetGame();
                     atStartScreen = false;
@@ -4182,21 +4728,106 @@ private:
                 resetGame(); atStartScreen = true;
             }
         }
-        upWasM2 = upNow; downWasM2 = downNow; enterWasM2 = enterNow;
+        mcUpWas = upNow; mcDownWas = downNow; mcEnterWas = enterNow;
     }
 
-    // ======== CH2 EPILOGUE (blocking narration after Aggregatrix falls) ========
-    void startCh2Epilogue() {
+    // ======== CH2 FLOW: ENDED（纯画面过场结束 → MISSION COMPLETE 菜单）========
+    void updateCh2Ended(const Uint8* keys) {
+        if (inNarration) return;   // 通用防护：Ch2 已无独立旁白；保留以防外部状态
+        updateMissionCompleteMenu(keys);
+    }
+
+    // ======== CHAPTER 3 / 4：模块驱动章节（Game 只做调度/存档/旁白）========
+    void updateCh3Gameplay(const Uint8* keys) {
+        if (ch3EpilogueStarted) {
+            // 收束旁白已播完：进入结算菜单（第三、四章共用）
+            updateMissionCompleteMenu(keys);
+            updateDialogueCommon();
+            return;
+        }
+        ch3Scene.update(keys, audio, particleMgr, dialogueSys, floatingTextMgr);
+        updateDialogueCommon();
+        floatingTextMgr.update();
+        particleMgr.update();
+        particleMgr.removeInactive();
+        if (ch3Scene.consumeAutoSaveRequest()) pendingAutoSave = true;
+        if (ch3Scene.isFinished()) {
+            ch3EpilogueStarted = true;
+            startCh3Epilogue();
+        }
+    }
+
+    void updateCh4Gameplay(const Uint8* keys) {
+        if (ch4EpilogueStarted) {
+            updateMissionCompleteMenu(keys);
+            updateDialogueCommon();
+            return;
+        }
+        ch4Scene.update(keys, audio, particleMgr, dialogueSys, floatingTextMgr);
+        updateDialogueCommon();
+        floatingTextMgr.update();
+        particleMgr.update();
+        particleMgr.removeInactive();
+        if (ch4Scene.consumeAutoSaveRequest()) pendingAutoSave = true;
+        if (ch4Scene.isFinished()) {
+            ch4EpilogueStarted = true;
+            startCh4Epilogue();
+        }
+    }
+
+    void drawCh3GameplayFrame() {
+        SDL_Renderer* r = renderer.get();
+        renderer.setColor(0, 0, 0);
+        renderer.clear();
+        ch3Scene.draw(r, font);
+        drawFloatingTexts();
+        dialogueSys.draw(r, font);
+    }
+
+    void drawCh4GameplayFrame() {
+        SDL_Renderer* r = renderer.get();
+        renderer.setColor(0, 0, 0);
+        renderer.clear();
+        ch4Scene.draw(r, font);
+        drawFloatingTexts();
+        dialogueSys.draw(r, font);
+    }
+
+    // 第三章收束旁白（镜之布莱萨消散 → 镜面碎裂 → 白线里的 Martha）
+    // 注意：与 Ch4 开场「The comms array came home. / Bryssa did not.」对齐 ——
+    // 镜中的手确实伸到了她面前，但镜面在最后一刻合拢；她没有被带回家。
+    void startCh3Epilogue() {
         dialogueSys.reset(); audio.stopVoice();
         narration.reset();
         lastNarrationPage = -1;
-        narration.queue("Aggregatrix falls.\nThe lab falls silent.");
-        narration.queue("The long-range comms unit is found intact.\nBryssa loads it into the trainer's hold.");
-        narration.queue("Martha takes one last look at Moonwell.\nThe engines roar to life.");
-        narration.queue("Home. The \"Life\" base is waiting.");
+        narration.queue("The glass palace came apart\nin a storm of mirrors.");
+        narration.queue("At the center of the white line,\na hand reached through.");
+        narration.queue("Martha's voice:\n\"I've got you. Hold on.\"");
+        narration.queue("Bryssa reached for the hand.\nThe mirror closed around her.");
+        narration.queue("The signal had led Martha to her.\nIt was not enough.");
         narration.start();
         inNarration = true;
     }
+
+    // 第四章收束旁白（巢穴崩塌 → 带着布丽莎返航）
+    void startCh4Epilogue() {
+        dialogueSys.reset(); audio.stopVoice();
+        narration.reset();
+        lastNarrationPage = -1;
+        narration.queue("The Nest burned behind them.");
+        narration.queue("Bryssa was alive. Barely.");
+        narration.queue("The long-range array had done its job.");
+        narration.queue("But the Proliferatrix was still out there,\nand her swarm kept growing.");
+        narration.queue("Huntress would fly again.");
+        narration.start();
+        inNarration = true;
+    }
+
+    // ======== CH2 EPILOGUE ========
+    // v1.2.31.2 起，第二章结尾不再有独立旁白：过场纯画面结束 → MISSION COMPLETE；
+    // 原 5 页解释（井种闭合 / 阵列完好 / 独自归航 / 银铃沉默 / 任务完成）已并入
+    // startChapterNarration() 的 case 2（第三章开场旁白），与第三章起点连成一段。
+    // 注：成员 ch2EpilogueStarted 保留原名作为"过场已交接"的一次性标记（存档兼容）。
 
     void updateBossDefeat(const Uint8* keys) {
         bossDefeatTimer++;
@@ -4542,8 +5173,32 @@ private:
     }
 
     // ======== DRAW GAMEPLAY ========
+    // ======== C2_ENDING 专用整帧绘制 ========
+    // 过场自己负责画面（假胜利 / 异常 / 黑洞 / 双机外逃 / 失去 / 坍缩 / 归航），
+    // 并自带引力透镜式后处理；无台词、无字幕、无画面文字。
+    void drawCh2EndingFrame() {
+        // 过场自己拥有世界画布 / 虚拟镜头 / 后处理 / 外框；
+        // 不再叠加 labScene、粒子、DialogueSystem 或浮动文字。
+        endingCutscene.render(renderer.get(), font, labScene);
+    }
+
     void drawGameplayFrame() {
+        int cm = chapterMode();
+        if (cm == 2) { drawCh3GameplayFrame(); return; }
+        if (cm == 3) { drawCh4GameplayFrame(); return; }
         bool isSide = chapterMgr.getConfig().isSideScrolling;
+        // 章节结尾过场：整帧走专用绘制，跳过 Boss/HUD/普通过场元素。
+        if (isSide && ch2Flow == C2_ENDING) {
+            drawCh2EndingFrame();
+            return;
+        }
+        // C2_ENDED：过场已淡出黑场，背景保持黑色，只叠 MISSION COMPLETE 面板
+        // （避免过场黑场 → 明亮实验室的一帧闪切）。
+        if (isSide && ch2Flow == C2_ENDED) {
+            renderer.setColor(0, 0, 0);
+            renderer.clear();
+            return;
+        }
         // 屏幕震动：第一章用 Ch1Boss 的震动；第二章关底 Boss 的击败演出也有自己的震动。
         bool ch1Shake = !isSide && (boss.getShakeTimer() > 0);
         bool ch2Shake = isSide && (aggregatrixBoss.getShakeTimer() > 0);
@@ -4563,7 +5218,7 @@ private:
                     // 不再复用第一章只覆盖上半屏的星空。
                     sideBg->drawGateBackdrop(renderer.get());
                     gateScene.drawDoor(renderer.get());
-                } else if (ch2Flow == C2_LAB || ch2Flow == C2_BOSS || ch2Flow == C2_ENDED) {
+                } else if (ch2Flow == C2_LAB || ch2Flow == C2_BOSS || ch2Flow == C2_ENDED || ch2Flow == C2_ENDING) {
                     // 研究室的圆厅一直保留到 Aggregatrix 战与击破演出
                     labScene.draw(renderer.get());
                 } else {
@@ -4589,6 +5244,9 @@ private:
                 if (sphereBossActive) sphereBoss.draw(renderer.get());
                 if (ch2Flow == C2_BOSS || (ch2Flow == C2_ENDED && !aggregatrixBoss.isDefeated()))
                     aggregatrixBoss.draw(renderer.get());
+                // 僚机画在玩家之前（她是长机的掩护），激光在弹幕之后单独画
+                if (ch2Flow == C2_BOSS && wingman.isActive())
+                    wingman.draw(renderer.get());
                 bulletMgr.draw(renderer.get());
                 player->draw(renderer.get());
                 if (ch2Flow == C2_GATE) {
@@ -4609,6 +5267,7 @@ private:
                 dmMgr.drawBullets(renderer.get());
                 if (ch2Flow == C2_BOSS) {
                     aggregatrixBoss.drawBullets(renderer.get());
+                    if (wingman.isActive()) wingman.drawLaser(renderer.get());
                     drawBossArenaWall();
                 }
                 // Parked NightElf prototype on its pedestal (before the upgrade)
@@ -4703,7 +5362,11 @@ private:
             if (t < 0.05f) continue;
             int rv = (int)(ft.r * t), gv = (int)(ft.g * t), bv = (int)(ft.b * t);
             SDL_SetRenderDrawColor(renderer.get(), rv, gv, bv, 255);
-            int cx = (int)(ft.x - strlen(ft.text) * 6 * 3 / 2);
+            int tw = (int)strlen(ft.text) * 6 * 3;
+            int cx = (int)(ft.x - tw / 2);
+            // 屏幕内夹紧：宝箱/碎片在房间边缘拾取时，飘字不再被右/左边界裁掉
+            if (cx < 8) cx = 8;
+            if (cx + tw > WIN_WIDTH - 8) cx = WIN_WIDTH - 8 - tw;
             for (const char* p = ft.text; *p; ++p) {
                 if (*p != ' ') font.drawChar(renderer.get(), *p, cx, (int)ft.y, 3);
                 cx += 6 * 3;
@@ -5267,7 +5930,10 @@ private:
             int sw = (int)strlen(scoreBuf) * 6 * 2;
             font.drawStringColor(r, scoreBuf, CENTER_X - sw / 2, 238, 2, 226, 240, 232, 235);
             const int MENU_Y = 300, MENU_GAP = 44;
-            const char* items[2] = {"NEXT CHAPTER", "BACK TO MAIN MENU"};
+            // 第四章是当前可玩章节的终点：不再显示 NEXT CHAPTER（Ch5 仍是占位）。
+            bool atLastChapter = chapterMgr.getCurrentIndex() >= 3;
+            const char* items[2] = { atLastChapter ? "RETURN TO MAIN MENU" : "NEXT CHAPTER",
+                                     atLastChapter ? "EXIT" : "BACK TO MAIN MENU" };
             for (int i = 0; i < 2; ++i) {
                 int iy = MENU_Y + i * MENU_GAP;
                 bool sel = i == mcMenuSelection;
@@ -5326,19 +5992,32 @@ private:
                 narration.queue("Martha has already flown to the center's gate.\nA massive vacuum door blocks her way.");
                 break;
             case 2:
-                narration.queue("CH.3  ENEMY FORTRESS");
-                narration.queue("We have located the enemy stronghold.");
-                narration.queue("Break through their defense line!");
+                narration.queue("CHAPTER 3 -- THE GLASS PALACE");
+                // v1.2.31.2：第二章结尾过场改为纯画面叙事，解释说明整体移到本章开头。
+                // 文风模仿前两章开场：先讲上一章发生了什么、结果如何，再落到本章起点。
+                narration.queue("Aggregatrix fell.\nThe lab went quiet.\nThe comms array stood untouched.\nIts lights were green.\nTwo ships blinked their lights.");
+                narration.queue("The mission looked done.\nFor a moment, nothing moved.\nThen the green lights flickered.\nDust lifted off the floor.\nThe light began to bend.");
+                narration.queue("The dead core folded in on itself.\nA black hole opened at its center.\nSmall. Then it began to pull.");
+                narration.queue("Two ships turned for the exit.\nMartha gave the engines full thrust.\nBryssa's engine coughed and died.");
+                narration.queue("Martha threw her a tow line.\nIt caught. It held.\nThen it snapped.\nMartha reached back for her.\nThe trainer blinked its lights.\nThen the black hole swallowed her.");
+                narration.queue("The well closed.\nWhen it was gone, the array\nwas still there. Intact.");
+                narration.queue("Martha brought it home.\nShe came back alone.\nThe silver bell under her seat\nstayed silent all the way back.\nMoonwell mission: complete.\nAt a cost.");
+                narration.queue("Unknown time. Unknown place.");
+                narration.queue("Bryssa wakes in the wreck\nof her trainer.\nBlack glass. A palace with no doors.");
+                narration.queue("Her energy is being drained,\none shard at a time.");
+                narration.queue("Find the shards. Find the way out.");
                 break;
             case 3:
-                narration.queue("CH.4  ASTEROID BELT");
-                narration.queue("Danger lurks among the asteroids.");
-                narration.queue("Fly carefully and stay alert.");
+                narration.queue("CHAPTER 4 -- THE NEST");
+                narration.queue("The comms array came home.\nBryssa did not.");
+                narration.queue("Three days later, it caught a signal:\nshockwaves, carrying a trainer's frequency.");
+                narration.queue("A hollow planet. A fortress.\nThe Nest.");
+                narration.queue("Three fighters. One way in.\nFind her. Bring her home.");
                 break;
             case 4:
-                narration.queue("CH.5  FINAL ASSAULT");
-                narration.queue("This is the final battle.");
-                narration.queue("Give it everything you've got!");
+                narration.queue("CHAPTER 5 -- TO BE CONTINUED");
+                narration.queue("The swarm is still out there.");
+                narration.queue("Huntress will fly again.");
                 break;
         }
         narration.start();

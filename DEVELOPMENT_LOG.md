@@ -1905,3 +1905,265 @@ Ver 1.0.1 | 2026-05-08
     - 最终 zip：24,508,774 bytes，SHA-256 cf085f5d655851b8c488794b7d7bc334eacbc628e696c375faaa3c5187a6dbde（GitHub Release assets 已回读校验）
 
     - 验证：用 NSWorkspace 对「从发布 zip 解压出的 App」取图标，深色画面横向覆盖 100–923 px（旧透明方案仅 232–791 px），确认不再缩进灰色底板；codesign 通过、包内 `--selftest` PASS
+
+
+----------------------------------------------------------------
+
+  Ver 1.2.31 (开发中，未单独发布；Ch2 内容随 1.3.1 发布) | 2026-12-09 | 第二章僚机 + 井种结尾过场（Ch2）
+    - 第二章关底新增僚机 Ch2Wingman：获得暗夜精灵后布丽莎驾驶教练机（雨燕）在玩家左后方编队；每 300 帧（5 秒）一次循环——锁定 Aggregatrix 核心 1.5 秒 → 发射 0.5 秒激光 → 归位冷却；激光纯演出、不调用任何伤害接口（Boss 血量零变化），带锁定准星收束、命中星芒、尾烟/补丁火花；首次锁定有 Bryssa/Ally 台词；`wingman.visit` 已入档，读档后循环继续
+
+    - 第二章结尾过场 Ch2EndingCutscene（C2_ENDING，2280 帧 ≈ 38 秒，8 个阶段）：Aggregatrix 击破后实验室余震/红灯/穹顶破口 → 爆炸中心缓慢出现极小黑洞（暖色引力辉光/吸积盘/光子环/透镜光弧/螺旋吸积流）→ 玛莎全推力向左逃、与吸力拉扯（可按住 A/SPACE 加强演出，不会失败）→ 布丽莎教练机被拖住、26 条电影式字幕道别（液压坏/弹射座椅早拆了/通讯设备在井心/铃铛/“Fly, 21395”）→ 慢镜头被吞入视界（机体拉长残影 + 银铃 + 心跳 + Ally 接管）→ 吸力衰减、黑洞瞬间收缩消失（白闪 + 三重冲击环）→ 原地留下大功率通讯设备（双碟天线/状态灯/磁锁绿色弧线回收）→ 淡出接旁白
+
+    - 过场表现力：`composeWarp()` 引力透镜后处理（逐 4px 行带横向剪切 + 屏幕震动）；暗夜精灵通过离屏纹理水平翻转绘制为机头朝左、尾焰朝右 + 加色光晕、速度线；碎片玻璃/金属/线缆三类受引力旋入、拖尾限长；电影黑边 + 地点/状态/章节/时间码 + 说话人彩色字幕（MARTHA 白绿 / BRYSSA 暖金 / ALLY 冰蓝）
+
+    - 新音效（纯代码合成）：sndWingmanLock / sndWingmanLaser / sndGravityBirth / sndGravityPulse / sndGravityStrain / sndHeartbeat / sndBell / sndBlackHoleCollapse / sndCommsBeam / sndAlarmPulse
+
+    - 同批上马的第三章粗略版 Ch3GlassPalace（1952 行，3×3 镜宫迷宫 + 三锁门 + Carceratrix）已被 **1.3.0 的东方神殿 1:1 重制整体取代**；其记录与版本沿革移到 1.3.0 条目，这里不再保留实现细节
+
+    - 第四章粗略版 Ch4Nest（2142 行，含两轮视觉强化：三段视差背景/五 Boss 放大/发光弹幕/暗角扫描线/井壳玻璃球与黑洞吸积环；保留至 1.3.1，不属 Ch3 重制范围）：纵版射击三段巢穴（喉咙/教堂/核心门）；Fornax/Chorus/Portcullis 三个机制中 Boss + 3 个 CHECKPOINT（自动回满 + AUTO 存档请求）；Proliferatrix 打到 1/3 血逃走（不可击杀）；井壳黑洞 Boss（4 潮汐环 → 接缝 → 玻璃碎裂）；布丽莎救援过场；90 秒限时逃亡；玩家死亡内部回检查点
+
+    - Game 接线（Ch3 部分为当时粗略版集成记录，1.3.0 已重写；Ch2/Ch4 部分保留）：新增 `chapterMode()`（0=Ch1 透视 / 1=Ch2 侧滚 / 2=Ch3 俯视 / 3=Ch4 纵版）；`C2_ENDING` 追加在 Ch2Flow 末尾（旧 0..7 数值不变）；Ch2/Ch3/Ch4 共用 `updateMissionCompleteMenu()`（结算边沿改用成员变量，读档/旁白结束不误触发；第四章结算返回主菜单、不再解锁 Ch5 占位）；章节标题 Ch3 THE GLASS PALACE / Ch4 THE NEST；第三、四章开场/收束旁白补全
+
+    - 隐藏 TEST 模式（--test）新增：第一~四章可直接进入；Ch2 子菜单新增 ENDING CUTSCENE 直达；Ch3 子菜单 FROM START / BOSS FIGHT；Ch4 子菜单 FROM START / BOSS 1 / ESCAPE —— 方便人工验收新内容
+
+    - 存档 SAVE_FORMAT_VERSION 4 → 6：新增 wingman / endingCutscene / ch3Scene / ch4Scene / ch3EpilogueStarted / ch4EpilogueStarted；过场中可暂停存档并回到同一帧（字幕与轨迹全部由 timer 推导）；v1.2.30 及更早存档不兼容
+
+    - 自检：`--selftest` 新增僚机参战/激光 0.5 秒/零伤害/5 秒节奏、击破进入过场、过场中段整机存档往返、通讯设备生成、过场→旁白→结算；第三/四章章节启动/整机存档往返/Boss 通关/收束旁白/结算、Ch3→Ch4 与 Ch4→主菜单的结算跳转；仍 RESULT PASS
+
+    - 模块独立测试：`tests/ch3_smoke.cpp` 与 `tests/ch4_smoke.cpp`（SDL dummy 无头；脚本化通关 / 存档字节级往返 / 各阶段 draw 不崩）；Ch4 额外校验恰好 3 次检查点自动存档请求
+
+    - 文档：`docs/CH3_CH4_ROUGH_PLAN.md`（模块合同与验收标准）、`docs/CH2_ENDING_CUTSCENE.md`（时间轴/台词表/画面细节/QA 说明）
+
+    - 备注：本轮为开发中版本、未单独发布（Ch2 内容随 1.3.1 发布；Ch3 重制见 1.3.0/1.3.1）；未升 SAVE_GAME_VERSION（仍 10230）；未更新 voice/ 语音资源（新台词/旁白缺 WAV 时自动回退合成电报音）
+
+----------------------------------------------------------------
+
+  Ver 1.2.31 (补充) | 2026-12-09 | 第二章结尾过场电影化重制（视觉 / 配乐 / 台词节奏）
+    - 时间轴重制：过场从 2280 帧（38 秒）扩展到 **4520 帧（75.3 秒）**、7 个段落（AFTERMATH / BIRTH / STRUGGLE / SACRIFICE / COLLAPSE / RETRIEVE / FADE）；新增 `T_ATTACH`（磁锁接合）事件；全部演出仍由 `timer` 推导，读档无缝续播
+
+    - 视觉管线重构：过场先画到 **1600×1200 世界画布**，再由 `Ch2EndFX::composeCamera` 做 800×600 虚拟镜头裁切（1.0–1.55 推拉/焦点摇移/震动），接着 `warpLens` 2D 引力透镜 → 辉光/色差/调色/暗角/胶片颗粒/径向模糊 → 黑边与字幕；字幕与 HUD 不参与变形
+
+    - 分镜表：余震极缓推近 → 井种诞生推向黑洞 → 拉扯段缓拉再推近 → 牺牲段硬切近景并随坠落推入 → 坍缩硬切宽景 + 内爆短促推镜 → 回收从两台载机往后上方缓推 → 收束极缓推近；叠加手持呼吸感
+
+    - 场景重做：穹顶主肋/玻璃分格与反光带/左上巨大破口（星云、悬垂碎玻璃、灼热断面）/放射裂纹/中景断裂检修廊桥/垂落电缆与破灯架/旋转红色警示光柱/破口漏下冷色体积光/两层地面残火（火舌、白热核心、黑烟、火星）/破口持续掉落碎片/碎玻璃反光/近景断台与栏杆剪影
+
+    - 黑洞重做：吸积盘前后分绘 + 多普勒增亮 + 湍流热结、纯黑事件视界 + 光子环、爱因斯坦环碎弧、螺旋坠落物质流、诞生闪光、跨视界白热环；坍缩段悬停颤抖 → 最后 8 帧瞬间收缩 → 内爆三重扩张冲击环 + 径向模糊
+
+    - 飞船重做：暗夜精灵外轮廓柔光 + 暖/冷双色边缘光 + 分层尾焰与电离火花 + 全推力速度线/能量环；失去后座舱里银铃闪一次银光。教练机被拖拽横滚/黑烟/故障灯/火花、坠落末段多层残影 + 白热拖尾
+
+    - 通讯阵列重做：整体 1.35 倍放大、双碟天线/金色识别条/散热鳍片/顶端信标/三颗状态灯（冰蓝→接合后常绿）、冷色光柱 + 地面光池、磁锁绿色能量弧、接合冲击波；`COMMS ARRAY SECURED` 电影化提示
+
+    - 台词节奏重制：26 条旧台词 → **28 条新台词**（按"可读性"逐条配速，`Cue` 增加 `rate/hold`：打字速度 1.2–2.4 字/帧 + 打完停留 26–120 帧，淡出对齐下一条）；全片约 20 秒无字幕，最重要的两段静默落在跨视界（3048–3130）与内爆（3405–3660）；新增 `docs/CH2_CUTSCENE_SCRIPT_DRAFT.md`（28 条台词中英对照、表演/潜台词分析、节奏表、设定风险清单）
+
+    - 专属配乐与音效：新增 `ch2/ch2_cutscene_audio.h`（`Ch2CutsceneAudio`，自包含 DSP，44.1kHz 单声道，music/sfx 双总线，时间轴 4520 帧，零音频文件）；配乐为 C# 小调/大调 60 BPM 数据驱动乐谱（长音 → 脉冲 → 弦乐固定音型 + 布莱萨动机 → 慢镜头挽歌 → 3060 全停只剩银铃/心跳 → 坍缩不协和簇 + 反向膨胀 → 内爆低频下潜 → 温暖回收 → 终和弦淡出），另含火焰/推进器/重力嗡鸣/警铃/风噪环境音与 20+ 种时间轴音效；`audio.h` 新增 `MUSIC_CUTSCENE` 模式、`setCutsceneMusic/setCutsceneFrame`（读档 seek 对齐、暂停冻结时钟）与整体混音
+
+    - 后处理库：新增 `ch2/ch2_ending_fx.h`（namespace `Ch2EndFX`，850 行，纯 SDL2）：`composeCamera` / `warpLens` / `bloom` / `chromatic` / `radialBlur` / `vignette` / `grain` / `letterbox` / `streak` / `glowDisc`；缓存纹理按渲染器复用，逐帧零分配
+
+    - 开发工具：`./shooter --cutscene-qa [outdir] [frames]`（关键节拍/区间/列表截图，打印 warp/半径/碎片数，便于审片）；`./shooter --cutscene-audio /tmp/cutscene.wav`（把实际混音离线渲染成 75.33 秒 WAV 供审听/频谱复核，实测峰值 0.52、无削顶）
+
+    - 结局旁白重写 5 页：修正"教练机/通讯阵列/银铃"的叙述（"The trainer was gone." / 阵列"was still there. Intact." / "The silver bell under her seat stayed silent all the way back."）
+
+    - 图片资产：`art/readme/v1.2.31/ch2_ending_{birth,struggle,sacrifice,collapse,retrieve}.png` 全部从新过场重新截取
+
+    - 自检：`--selftest` RESULT PASS（含过场中段整机存档往返、设备生成、交接旁白、结局结算）；音频巡检新增 `mode=cutscene` 能量/峰值检查
+
+    - BUGFIX: 旧 `composeWarp()` 在逐行/逐列剪切时于透镜中心产生断缝与"双黑洞"重影 → 改用差速旋转透镜（中心位移为 0、向外先增后减），并交由 `Ch2EndFX::warpLens` 统一处理安全边
+
+    - BUGFIX: "失去的瞬间"黑场按绘制顺序盖住了 `BRYSSA!` 字幕 → 调整 overlay 顺序为 压暗 → 字幕/提示 → 白闪 → 淡出
+
+    - BUGFIX: 地板反光用逐行矩形绘制、对比过高时呈"橙色鸡蛋/硬边光斑" → 改为逐行 1px 柔和椭圆光斑并整体压暗
+
+    - 备注：本轮为开发中版本、未单独发布（Ch2 内容随 1.3.1 发布）；存档格式不变（仍 `SAVE_FORMAT_VERSION 6` / `SAVE_GAME_VERSION 10230`）；未生成新台词语音（过场按字幕演出，`voice/` 保持旧资源；后续可用 `tools/voice_pipeline.py` 扩展生成）
+
+----------------------------------------------------------------
+
+  Ver 1.2.31 (补充 2) | 2026-12-09 | 结尾过场第二轮打磨（镜头光斑 / 灾难细节 / VO 可行性验证）
+    - 过场新增变形宽银幕横向镜头光斑（井种诞生 / 跨视界 / 内爆三处，随事件淡入淡出）；牺牲段新增向视界汇聚的吸积细线；教练机被吞入时的白热描边加粗提亮
+
+    - 余震段新增天花板破损灯具持续掉落的火花（0–1400 帧）；背景新增右上角悬垂的断裂廊桥段剪影（含断口线缆），强化灾难纵深；穹顶窗棂加密并提高剪影/冷边对比、玻璃反光带略增强
+
+    - 验证配音（VO）可行性后决定维持"无线电字幕"演出：edge-tts 实测 28 条台词自然语速英文约 97 秒、中文约 100 秒，超过 75.3 秒过场长度，加速 30% 也无法留出呼吸间隙；结论与后续方案写入 `docs/CH2_ENDING_CUTSCENE.md` 与剧本草案 R6
+
+    - 性能与回归：双重画布渲染每帧约 13 ms（含截图回读/BMP 写出，Metal 后端）；clean build 零错误、`--selftest` RESULT PASS、过场音频混音峰值 0.52 无削顶、全序列 452 帧亮度扫描无异常空帧
+
+----------------------------------------------------------------
+
+  Ver 1.2.31 (补充 3) | 2026-12-09 | 结尾过场第三轮：ENTER 手动推进 / 无缝循环 BGM + 音效分离 / Boss 爆炸衔接与实验室连续性
+    - 交互重制：台词改为**每句按 ENTER 才进入下一句**。故事时间 `timer` 在每句打字完成 +8 帧后冻结并显示闪烁 `▼ ENTER`，玩家按键才继续；新增实时动画时钟 `animFrame`（火焰/烟/余烬/尘埃/手持镜头/闪烁在等待中继续），台词打字时按 ENTER 可立即显示整句；等待期间 BGM 继续循环、音效不触发（动画事件未发生）
+
+    - BGM 重写为**可无缝循环**的 32 秒乐段：60 BPM、8 小节 C# 小调（G#m→C#m 终止式回到循环点）、9 个音乐层按 6 个场景（余震/井种/拉扯/牺牲/坍缩/回收）平滑交叉淡化；纯代码加法合成 + 慢起音 pad + 双失谐 + 合唱 + Schroeder 混响，32s 接缝实测无爆音；BGM 时钟独立于过场时间轴（`--selftest` 验证等待台词时 BGM 继续）
+
+    - 音效与 BGM 彻底分离：删除原先把音乐/音效都绑在 4520 帧谱表上的双总线引擎；音效全部改为过场 `update()` 在动画事件帧调用 `AudioEngine::snd*`（新增 `sndCutsceneBlast/sndGlassBlowout/sndMetalGroan/sndDebrisRain/sndGravityRiser/sndHullCrack/sndImplosion/sndMagLock/sndSignalLock/sndFireCrackle/sndThrusterBurst`），时间轴暂停时自然安静，事件发生时精确发声
+
+    - 音频设备升级为**立体声输出**（其余系统居中双单声道；过场 BGM 有真实左右失谐/混响声场），`audio.h` 内部单声道混音 + 过场 L/R 总线合并 + 双层软限幅；离线 WAV 改为立体声（循环 BGM + 关键事件音效）；自检阈值与 block 尺寸同步为立体声
+
+    - Boss 爆炸 → 过场衔接：击败演出在 `deathTimer>=140`（核心塌缩白闪）时立即切进过场，不再等死亡演出末尾的压暗；过场第一帧 `flashAlpha=255` 延续白闪，开场镜头改为与 Boss 战同机位 **1.00x / (400,300)**，剪辑点被闪光吃掉
+
+    - 场景连续性：过场背景改为**直接复用 Boss 战的 `Ch2LabScene`**（viewport 画进世界画布中央 800×600，与 Boss 战同一房间/灯/地平线/中央基座），外围用同配色公式补齐；破坏层改为"当着玩家面发生"：开场冲击环 + Aggregatrix 六边形残片 + 高温碎屑 → 破口撕开/裂纹生长/掉落玻璃 → 应急红灯上线（34–94 帧）→ 残火点火（55 帧起）→ 调色由实验室冷蓝过渡到应急橙红；井种出现在 Boss 核心同一坐标，解释"实验室为什么变成这样"
+
+    - 存档格式 v6→**v7**：`Ch2EndingCutscene::visit()` 末尾新增 `animFrame / waitingForEnter / ackedCue / prevEnter`；读档仍停在原来那句台词
+
+    - 工具与文档：`--cutscene-qa`、`--selftest` 自动模拟 ENTER（可无人值守跑完整段），并新增"不按 ENTER 时时间轴冻结、按 ENTER 继续"回归用例；`tests/cutscene_audio_preview.cpp` 重写为 96 秒循环渲染 + 接缝/声场/电平分析（PASS）；重写 `docs/CH2_ENDING_CUTSCENE.md`，`CLAUDE.md` 脆弱点同步
+
+    - 图片资产：`art/readme/v1.2.31/ch2_ending_{aftermath,birth,struggle,collapse,retrieve,transition}.png` 与 `ch2_ending_storyboard.png` 重新生成
+
+    - 自检：clean build 零错误；`--selftest` RESULT PASS；`--cutscene-qa` 全帧 PASS；离线混音峰值 0.543 无削顶；BGM 循环接缝样本跳变≈0
+
+    - BUGFIX: `ArtFX::fillPoly` 面向 800×600 屏幕坐标、会把 y>616 的顶点裁掉，在 1600×1200 世界画布上导致下半屏碎片/废墟/前景剪影消失 → 新增画布安全版 `ch2end::fillPolyA`（过场全部多边形改用）
+
+    - BUGFIX: 破口内的"玻璃裂纹"原先画在破口填黑之后，看起来像裂缝悬在洞里 → 改为先画裂纹再用破口填黑覆盖内部
+
+    - BUGFIX: 前景电缆/观测台/护栏按画布坐标绘制（canvas y 1000+）永远在镜头外 → 改为 `CY()` 世界坐标映射到可见底部区域
+
+----------------------------------------------------------------
+
+  Ver 1.2.31 (补充 4) | 2026-12-15 | 第二章结尾过场纯画面重制 + 第三章开场承接解释
+    - 过场改为**纯画面叙事、自动播放**：删除全部 28 条台词与字幕（`Cue`/`cueTable`/`drawSubtitle`）、画面文字（顶部段落条/时间码 `T+mm:ss:ff`/`▼ ENTER`/全推力提示）与 ENTER 手动推进；`update()` 忽略输入，时间轴只由 `timer` 推进；`drawOverlay()` 仅保留电影黑边/黑暗幕/白闪/淡出；总长 4680 帧 = 78.0 秒（原 4520 帧 / 75.3 秒）；`--test` Option 6 改为 `begin(332,294,420,336)`
+
+    - 新时间轴 12 叙事节拍：`T_RELIEF 150 / T_SILENCE 450 / T_ANOMALY 690 / T_HOLE 1160 / T_ESCAPE 1620 / T_TETHER 1870 / T_SNAP 2150 / T_LOSS 2460 / T_SINK 2980 / T_COLLAPSE 3300 / T_IMPLODE 3540 / T_RETRIEVE 3840 / T_ATTACH 4020 / T_FADE 4440 / T_DONE 4680`；朝向翻转 `T_TURN_OUT 1410 / T_TURN_BACK 2180 / T_TURN_LEAVE 4100`；构图锚点 `HOLE_X/Y=720/295`（= Boss 核心）、`ARR_X/Y=600/272`（回收基座）
+
+    - 分段重写：余波（继承 Boss 白闪）→ **假胜利**（阵列亮绿 + 绿色扫描环 + 暖白晨光/整体提亮；两机闪灯、教练机摇翼两下、长机回应摇翼；银铃第一次轻响 + 座舱银光；镜头 345–425 推到 1.36–1.42）→ **寂静**（BGM 静，只剩 3 个极轻音效）→ **异常渐起**（绿灯闪烁/阵列冒火花/尘埃碎片浮起/灯光失稳/地板与穹顶裂纹/针尖黑洞 = 黑色暗核 + 白金光环 + 透镜弯折）→ **黑洞成形**（事件视界/背面与前景吸积盘/光子环/多普勒亮弧；穹顶破口 1120 起、残火 1210–1410、红灯/光柱/烟；两机掉头）→ **外逃**（1700 教练机熄火咳嗽两下 + 黑烟；1870 放拖缆短暂拉回；2030 起绷紧；2150 缆断、教练机被拖回；2280 回正、2296–2392 面对长机摇翼两下；2332–2388 告别闪灯；2382 最后一次喷焰把长机推开，非爆炸）→ **失去**（慢镜头螺旋坠落、机体拉长、末段缩小沉入黑盘；2980 跨视界白闪 165 + 银铃 + 心跳；黑幕 `T_SINK+8..+176` alpha 178，其上重绘洞环与长机座舱银光）→ **坍缩**（3300 起收缩，3540 内爆白闪 + 三重冲击环/射线/径向模糊；阵列原地完好）→ **归航**（长机折返、阵列沿弧线飞向机腹、4020 磁锁接合/绿灯；4100 掉头带阵列离场）→ **淡出** → `C2_ENDED` 黑底 + MISSION COMPLETE
+
+    - 黑洞**分层遮挡**与**去橙**：`drawHolePass(r, nearPass)` 拆 far（外晕/背面盘/透镜弧/吸积流，在教练机之前）与 near（事件视界/前景盘/光子环/吞没闪光/冲击环，在教练机之后）；`drawWorldActors` 顺序固定为 `shards → anomalyAmbient → victoryFx → holeFar → array → retrievalFx → tether → trainer → holeNear → ship → foreground`，教练机真正被黑盘遮挡；黑洞段整屏调色改冷蓝紫（不再整屏染橙），针尖先立黑核再画白金光环，暖色只留给黑盘白环/火点/边缘光
+
+    - 结局交接与 Ch3 开场：删除 `startCh2Epilogue()`，`C2_ENDING` 播完直接 `enterCh2Flow(C2_ENDED)` → `updateCh2Ended` 直接进 MISSION COMPLETE（无旁白阻塞）；`C2_ENDED` 保持黑底只叠 MISSION COMPLETE 面板；`ch2EpilogueStarted` 保留原名作"过场已交接"标记；原 Ch2 5 页解释（井种闭合/阵列完好/独自归航/银铃沉默/任务完成）整体并入 `startChapterNarration()` 的 `case 2` → **第三章开场 12 页**（标题 + 7 页 Ch2 回顾/结果 + 4 页 Ch3 起点；P07 最终为 `The well closed.\nWhen it was gone, the array\nwas still there. Intact.`），与 `docs/CH3_OPENING_NARRATION_DRAFT.md` 逐字对齐
+
+    - 音频 8 场景：`ch2_cutscene_audio.h` 由 6 场景扩为 **8 场景**（0 假胜利 / 1 寂静 / 2 异常 / 3 黑洞成形 / 4 外逃 / 5 失去 / 6 坍缩 / 7 归航），保持 32 秒无缝循环 / 60 BPM / C# 小调 / 9 层配器 / 立体声 + Schroeder 混响；场景交叉淡化时间常数收紧到 0.30s；`getMusicScene()` 对应 0..7（0–150、450–690、2980–3180、4440–4680 复用 1）；音效事件表 92 精确帧 / 106 调用 + 9 条周期规则（含 242/2980 两次银铃、2980/3020/3090 三声心跳、1700/1706 熄火、2382 喷焰推开）；`audio.h::renderCutsceneToWav` 与 `main.cpp --cutscene-audio` 改为 `T_DONE = 4680` 帧 / 78.0s；`audio.h` 自检 `mode=cutscene` 改为逐 8 场景预热巡检
+
+    - QA 与自检更新：`--cutscene-qa` 默认 62 个新节拍（覆盖 0..4660）、不再模拟 ENTER、截图前清零震动；`--selftest` 过场断言改为自动播放（无输入推进）/中段存档往返/`bellRung`/`collapseEventDone`/`deviceRevealed`/`deviceAttached`/直接交接 `C2_ENDED` 无 Ch2 旁白/直接进 MISSION COMPLETE/Ch3 开场含 `Aggregatrix` + `black hole` + `Bryssa wakes`
+
+    - 存档兼容：`SAVE_FORMAT_VERSION = 7`、`SAVE_GAME_VERSION = 10231` 不变；`visit()` 字段顺序与 v1.2.31.1 完全一致（`animFrame/waitingForEnter/ackedCue/prevEnter` 保留为 v7 兼容槽位，waiting 恒 false、ackedCue 恒 -1）；旧 v7 过场中段存档可读但节拍按新时间轴错位（不建议读取）；`save_system.h` v7 注释同步为"结尾过场兼容槽位（自动播放后保留）/动画帧等状态"
+
+    - 文档与工具同步：重写 `docs/CH2_ENDING_CUTSCENE.md`（新时间轴/分镜/黑洞遮挡/8 场景音频/存档/QA/README 用图）；`docs/CH2_CUTSCENE_SCRIPT_DRAFT.md` 顶部标 **SUPERSEDED**（保留作叙事参考）；`docs/CH3_OPENING_NARRATION_DRAFT.md` 改为已采纳版（12 页逐字一致 + 语音现状 + 连续性风险）；`docs/CH3_CH4_ROUGH_PLAN.md` 加衔接说明；`CLAUDE.md` 命令/当前焦点/已知脆弱点/文件表/语音现状同步；`tools/voice_pipeline.py` 移除 `startCh2Epilogue` 死块并补 Ch3 12 页（及 Ch4/Ch5 开场、3 条僚机对话）中文映射，提取 112 条 / ZH 覆盖 100%（未运行 generate，未改 WAV/manifest）；`art/readme/v1.2.31/` 过场图重新生成为 11 张节拍图 + storyboard（旧 `enter_wait`/`transition` 删除）；README 未同步
+
+    - 验证：当前源码 clean build（clang++ 临时输出 `/tmp/shooter_docs_check`）零错误；`--selftest` **RESULT: PASS**（exit 0，68 项 `: PASS` + 音频 `limiter=PASS`，0 FAIL）；`--cutscene-qa` 默认 62 帧 **PASS**；`--cutscene-audio` 78.00s / 4680 帧、peak **0.546**、RMS **0.0491**、`|v|>=0.9` 样本 0、削顶 0、静默 421 帧；`tests/cutscene_audio_preview.cpp` **PASS**（纯 BGM peak 0.292、全局相关 0.928、音乐段 RMS 0.0386–0.0759、寂静段 0.00013–0.00047、最大采样跳变 0.0201、8 场景 32s 循环接缝通过）；`audio.h` 自检 8 场景 rms = 0.0314 / 0.0001 / 0.0467 / 0.0619 / 0.0379 / 0.0274 / 0.0435 / 0.0325
+
+    - BUGFIX: 过场结束由 `C2_ENDED` 重绘明亮实验室，造成"黑场 → 亮实验室"一帧闪切 → `C2_ENDED` 保持黑底，只叠 MISSION COMPLETE 面板
+
+    - BUGFIX: 旧过场教练机叠在黑洞上淡出、不像被吞 → 黑洞拆 far/near 两遍绘制，near 在教练机之后，并配合末段缩小沉入黑盘与跨视界遮挡
+
+    - BUGFIX: 旧过场黑洞段整屏染橙、针尖像"橙色光球" → 黑洞段调色改冷蓝紫，针尖先立黑核再画白金光环，暖色只留火光/边缘光
+
+    - 备注：开发中版本、未单独发布（Ch2 内容随 1.3.1 发布；Ch3 开场 12 页旁白逐字保留至 1.3.0/1.3.1，见 1.3.0 条目）；`Ch3/Ch4` 模块、Boss 战、Ch1、`ch2_ending_fx.h`（API 未变）、`ch2_boss.h` 未改；未重生成 `voice/` WAV；`README.md` 未更新；Ch3 结尾 vs Ch4 开场的既有矛盾未动（已记入文档风险）
+
+----------------------------------------------------------------
+
+  Ver 1.3.0 (开发里程碑，未单独发布；随 1.3.1 发布) | 2026-12-15 | 第三章《镜宫》重制：ALttP 东方神殿 1:1 + 棱镜炮 + 镜之布莱萨（Ch3）
+    - 历史沿革（1.2.31 的 Ch3 粗略版，已被本次重制整体取代）：第三章粗略版 Ch3GlassPalace（1952 行，含一轮视觉强化）：垂直俯视 3×3 镜宫迷宫；Bryssa 徒步 + 脉冲手枪；3 枚能量碎片（每枚 +1 HP + 全屏冲击波）；机关水晶/重力井/中央三锁门；Carceratrix Boss（环形弹/瞄准三连/旋转激光，Shift 护罩吸收 → 松开反击）；宫殿瓦解结尾；全部状态可存档。1.3.0 起替换为下方 21 间房东方神殿 1:1 重制；旧 1952 行 `ch3/ch3_glass_palace.h` API、三锁门、Carceratrix 均为历史（旧合同见 `docs/CH3_CH4_ROUGH_PLAN.md` 顶部说明）
+
+    - 章节整体重制：旧 3×3 镜宫迷宫 + Carceratrix 替换为《塞尔达传说：众神的三角力量》第一迷宫 **Eastern Palace（东方神殿）1:1 复刻**——21 间房（1F 1A–1P 共 15 间，原作无 1I；2F 2A–2F 共 6 间，2F 为 Boss 房，由 `ch3_cinema.h` 电影化呈现）；27 对门/共享锁位；原版房间结构、敌人、机关（罐下开关/桥面暗砖/地砖陷阱/暗房/火盆/传送地砖/伏击封门/清场开门）、宝箱与钥匙一一对应；英文房名（THE THRESHOLD / GLASS BRIDGE / ROLLING GALLERY / HALL OF REFLECTION / PRISM STAIR / FIRST ECHO / CHART ROOM / HALL OF ECHOES / SILENT ROOM / COMPASS CHAMBER / DARK GALLERY / URN GALLERY / VAULT OF THE BIG KEY / CANDLELIT DARK / TREASURY OF LIGHT / UPPER LANDING / SENTINEL FLOOR / UPPER GALLERY / CRIMSON WATCH / LAST MIRROR / LOOKING-GLASS）为镜宫化命名
+
+    - 钥匙 / 宝箱映射：2 把小钥匙（1M 东墙最上方罐 / 1O 持钥匙金镜卫）→ 2 扇小钥匙门（1C↔1L、1O↔2A）；大钥匙（1N 清场后踩中央地砖落箱）→ 1N↔1H 大钥匙门 + 1D 大宝箱；1C 100 卢比→能量触发碎片 0、1G 地图→碎片 1、1K 罗盘→碎片 2、1P 18 蓝卢比→碎片 3（**1.3.1 起 1G/1K 恢复为「地图+碎片 1」「罗盘+碎片 2」双奖励，见 1.3.1**）；1D 大宝箱→**棱镜炮 Prism Cannon**（原 Bow）；1M/1O 小钥匙保持原版；碎片为可选收集（+2 HP、清弹、眩晕、全屏脉冲、自动存档），不卡主线
+
+    - 新关键道具 **棱镜炮 Prism Cannon**：按住 Shift 以 2D Z-target 方式锁定最近有效目标（敌/镜分身/Boss；Bubble 不可锁；带朝向加权）；蓄力 **2.0 秒（120 帧）** 后开炮；普通敌人（含赤镜卫）一击必杀，落点 48px 内溅射 2 伤（可波及罐子/火盆/清弹）；**开炮击杀且 Shift 仍按住 → 22 帧后自动续锁下一目标**（HUD 显示 CHAIN LOCK、`chainCount` 计数）；目标存活（Boss 未死）则必须松开 Shift 再按；松开取消蓄力；赤镜卫基础弹免疫、仅棱镜炮可击破；Boss 每发 24 伤（5 发击破）；射程 560、开炮冷却 30 帧；锁定环/2.0s 进度条/光束/命中/链锁提示全套 HUD 与特效
+
+    - 基础攻击保留旧版手感：Space 脉冲弹（12 帧冷却、±0.055 rad 交替抖动、1 伤、无锁定/无追踪、枪口 8px 可贴脸）；可打罐/火盆/普通敌人；Bubble 穿透、赤镜卫显示 IMMUNE；不参与锁定与连锁
+
+    - 新最终 Boss **镜之布莱萨 Mirror Bryssa**（Bryssa 的镜中倒影，致敬 OoT 水之神殿 Dark Link）：2F 大镜前 4 句登场台词 + 100 帧从镜中走出演出（镜面泛光→步出）；120 HP、5 发棱镜炮（24/发）；三阶段（≤80、≤40）循环镜弹扇（3/5 发）/镜片环（10/12/14 发）/镜光扫射（预警 52/46/40 帧 → 76/84/92 帧扫射）；潜镜瞬移（480/360/300 帧，64 帧不可锁，按玩家镜像位闪现）；镜分身 ECHO（1/2 阶段 2/3 只、1 HP、可锁可击碎，Boss 潜镜时优先锁定）；受击僵直 24 帧、阶段转场 84 帧无敌；接触/激光 1 伤；死亡重开本战
+
+    - 击破演出 + 19 秒过场：PH_DYING 120 帧（镜面裂纹扩散/暗影消散/白闪）→ PH_ENDING 1140 帧 = 19.0s（倒影消散 → 镜面清明 → 白线展开 → Martha 的手伸出 → Bryssa 伸手 → 镜面合拢/碎裂 → 白场 → 余晖 → 黑场；6 条字幕：Mirror Bryssa `You're still here.` / Bryssa `I'm still here.` / Mirror Bryssa `Then go... before the mirror remembers you.` / Martha `Bryssa! Can you see me?` / Bryssa `Martha.` / Martha `Take my hand!`）；`isFinished()` → 收束旁白 → MISSION COMPLETE
+
+    - 收束旁白改 5 页并与第四章对齐：`The glass palace came apart / in a storm of mirrors.` / `At the center of the white line, / a hand reached through.` / `Martha's voice: "I've got you. Hold on."` / `Bryssa reached for the hand. / The mirror closed around her.` / `The signal had led Martha to her. / It was not enough.`——Ch3 为镜内视角（手/声相接、镜面合拢），Ch4 开场的「The comms array came home. / Bryssa did not.」仍成立（外部救援在 Ch4），解决既有 Ch3/Ch4 连续性矛盾；**Ch3 开场 12 页旁白未改**（`game.h::startChapterNarration` case 2 逐字一致，规范化 sha256 `d5e23242…d5d69`）
+
+    - 美术与过场：新增 `ch3/ch3_art.h`（5678 行：20 间探索房 + 开场 Mirror Palace 场景、1A 断崖残台、1D 大镜台/6 罐/南侧镜骷髅、1N 三态（未清场眼纹→清场金锁→落箱）、1P 基座碎片、1O 火盆明暗+金镜卫、2B/2C 中性镜纹地砖（不预高亮正确/陷阱砖）、镜面/吊灯/马赛克/甲胄像/瓮/箱/碎片/机关等）、`ch3/ch3_paint.h`（1893 行共用调色板/画笔）、`ch3/ch3_cinema.h`（4637 行：2F 大镜与镜之布莱萨/镜分身/镜光扫射/转阶段标题卡 ECHO·SHADOW、120 帧击破、19s 过场、FINISHED 余晖）；黑玻璃/银/青紫/玫瑰金镜宫风格、冷暖反射与 CRT 合成
+
+    - 音频：新增 `ch3/ch3_audio.h`（1203 行，`Ch3Music` 立体声无缝循环，5 场景：0 探索 / 1 Boss / 2 Boss 狂暴 / 3 过场 / 4 余晖）与 `audio.h` Ch3 总线（`setCh3Bgm/setCh3Scene`，与 Ch2/Ch1 BGM 互斥、菜单/暂停静音）；新增 **26 个 Ch3 音效**：sndPrismLock / sndPrismTick / sndPrismFire / sndPrismChain / sndPrismImpact / sndLockBreak / sndKey / sndBigKey / sndChest / sndCannonGet / sndItemFanfare / sndDoorUnlock / sndDoorDenied / sndPot / sndShard / sndShardPulse / sndMirrorShatter / sndMirrorRipple / sndDarkBryssaTalk / sndBossLaserCharge / sndBossLaser / sndBossTeleport / sndHeart / sndPlate / sndTorch / sndAmbush
+
+    - 房间翻译与已知偏差（详见 `docs/CH3_EASTERN_PALACE_REFERENCE.md` §9）：1A 两侧门为断崖残台（不可通行）；1H↔1K 单向镜缝（1K→1H，1H 侧提示 ONE-WAY MIRROR）；1L 入口门保持可通行（不落闸）；1H 推块省略（阶梯/立柱替代）；1O 两出口改 W/E 门（E→1P、W→2A 小钥匙）；2A 从 E 门到达 + 阶梯；1C 滚球改横向两轨 + 巨球（保留躲避/巨球进安全区意图）；1D 上下层以 y=205/405 门抽象，6 罐 + 2 开关（西开 7+8、东开 9+10；1H E 405 / 1E W 405 保持开放以便下层回 1D，1D 侧仍需开关）；1N 大钥匙箱落在被 Bubbles 看守的中央砖（清场后踩砖才落）；2B 3 只镜卫 + 4 地砖（南=正确），2C 正确砖在西北（原作资料有歧义，采旧版攻略）；2B/2C 候选地砖统一中性外观、不预高亮，踩中才揭示；房间提示与封门提示改为「One of them opens the way. / One glyph is true.」「THE TRUE TILE/GLYPH OPENS THE WAY」；1M 暗房 + 东墙顶罐；2E 6 罐；1J 4 罐；Bubble 清场消散（1L 同）；原版 1D 8 罐→6 罐
+
+    - 存档 / 集成：`SAVE_FORMAT_VERSION 7 → 8`（Ch3GlassPalace 全新存档布局；v7 及更早不兼容）、`SAVE_GAME_VERSION 10231 → 10300`、主菜单 `Ver 1.3.0 dev`（1.3.1 发布时提升为 `SAVE_GAME_VERSION 10301`、主菜单 `Ver 1.3.1`，存档格式仍 v9）；`game.h` 接入 `Ch3GlassPalace`、`getMusicScene()` 5 场景、5 页 `startCh3Epilogue()`、`--test` Ch3 子菜单 `FROM START / 2F - MIRROR BRYSSA / 1D - PRISM CANNON`；`--selftest` Ch3 段更新（开场 12 页含 Aggregatrix/black hole/Bryssa wakes、INTRO、1A 探索、整机存档往返、Boss 击破→过场帧 620 截图→收束旁白→MISSION COMPLETE→Ch4）
+
+    - 测试与文档：`tests/ch3_smoke.cpp` 全量无头门禁 T0–T11（数据合同/开场/房间机关与锁钥/宝箱碎片/1D 大宝箱/死亡重生/棱镜炮/镜之布莱萨/镜分身连锁/存档往返/全流程 1A→FINISHED）；新增 `docs/CH3_EASTERN_PALACE_REFERENCE.md`（逐房原版对照 + 33 项偏差（D1–D33）+ 来源 URL）与 `docs/CH3_EASTERN_PALACE_REMAKE.md`（设计/操作/棱镜炮规则/Boss 阶段/过场/独立审计）；QA 截图 `art/readme/v1.3.1_ch3/`（1.3.0 里程碑时为 11 张精选 + 91 张实机帧/5 张 contact sheet；**1.3.1 美术+地图升级后扩充为 10 张精选 + 196 张实机帧/7 张 contact sheet，见 1.3.1**；目录现为最终 1.3.1 版本）
+
+    - 验证：clean build 零错误；`./shooter --selftest` **RESULT PASS**（71 项 PASS，含 Ch3 整机流程与 5 场景音频）；`tests/ch3_smoke.cpp` **PASS**（1.3.0 里程碑 2830 passed / 0 failed；1.3.1 最终 3201 passed / 0 failed，见下）；`tests/ch3_qa.cpp` 截图巡检 **91 张，退出码 0**（1.3.0 里程碑；1.3.1 最终 196 张/180 断言，见下）；独立审计（几何/图 1182 项、行为 175+19 项）全绿；`--cutscene-qa` / `--cutscene-audio`（Ch2）回归通过；`--mknodes` 34 节点（Ch1/Ch2）保持不变
+
+    - BUGFIX: 站在任何未开启/上锁门的触发区时 `tryDoors()` 对拒绝/冷却分支返回 true，`updateExplore()` 提前 return → 敌人/子弹/锁定/机关/拾取全部冻结（1J 封门时可把 Stalfos 卡在出生倒计时，射击与 Shift 全失效）→ 仅真正 `enterRoom` 后返回 true，拒绝/冷却/提示分支返回 false（2F `startBoss` 保留）
+
+    - BUGFIX: 镜之布莱萨阶段转场（84 帧）/受击僵直（24 帧）期间不调用 `updateLock()`，玩家在窗口内松开再按住 Shift 时 `suppressLock` 未解除、按住被吞 → `update()` 每帧 `!shiftNow` 时清除 `suppressLock` / `lockChainPending`；同时让 22 帧链锁冷却内的松开严格取消连锁
+
+    - BUGFIX: 1N 清场前可预踩中央地砖，清场后不踩也会直接落箱 → 1N 地砖仅在 `cleared` 后生效（未清场时跳过），落箱仍需清场后实际踩砖
+
+    - BUGFIX: 序列破坏路线中 1H 下侧 / 1E 下侧回不去 1D 下层（Telepathy 路线）→ 1H E 405（pair 8）与 1E W 405（pair 10）保持本侧开放，1D 侧仍由西/东开关控制（开关同时开 7+8 / 9+10）
+
+    - BUGFIX: QA 钩子 `qaInvincible` 从不递减（实为永久无敌）、`qaTeleportRoom` 清空敌人却保留 1J/1D 的 `ambushStarted`（二次传送无敌人）→ 前者每帧递减，后者在未清场时复位伏击状态
+
+    - BUGFIX: `Ch3PotDef.hidesSwitch` 值实际为"罐索引/标记"而契约注释写"对应 PlateDef 索引" → 注释改为标记语义，`PlateDef.potIndex` 作为唯一关联
+
+    - BUGFIX: 1N 两只 Bubble 出生点落在中央台座实体内（纯视觉穿台）→ 移到台座外 (350/450, 250/356)
+
+    - BUGFIX: `Ch1Alien::defeated` / `behaviorData` 在 `spawnAlien`/`spawnAlienFromBoss` 未初始化（栈垃圾字节被 `ioBool` 原样写入存档、读回归一为 0x01，`--selftest` ch1-boss 存档字节往返偶发 `bytes=BAD`）→ 生成时显式 `a.defeated = false` 并清零 `behaviorData`（既有 Ch1 隐患，顺手修复；selftest 由 FAIL 转 PASS）
+
+    - BUGFIX: 站在上锁/封闭门触发区时，门边飘字每 42 帧重复生成而 FloatingText 寿命 90 帧 → 出现两层叠字；且靠侧门的提示飘字居中于玩家 x 会被屏幕边缘裁切 → 统一门边飘字冷却为 80 帧；新增 `sealedDoorFloat()` 短标签（`A HIDDEN SWITCH` / `TRUE TILE` / `TRUE GLYPH` / `OPENS FROM 1D` / `CLEAR THE ROOM` / `DEFEAT THE STALFOS` / `SEALED`）与 `spawnDoorFloat()` 按文本宽度向屏内夹紧；长提示仍常驻底部提示条
+
+    - 备注：1.3.0 为开发里程碑、未单独发布（与 1.2.31 的 Ch2 内容、Ch4 粗略版一并在 1.3.1 发布）；`voice/` 未重生成（Ch3 开场 12 页仍无 WAV，运行期静默回退合成电报音；Ch3 模块内对白/过场字幕不在 `voice_pipeline.py` 提取范围）；README 下载版本在 1.3.1 发布时更新为 v1.3.1
+
+----------------------------------------------------------------
+
+  Ver 1.3.1 | 2026-12-15 | 发布：第三章 3渲2 美术升级 + 宫殿地图/罗盘（D35，存档 v9）
+    - 发布记录：GitHub Release **v1.3.1**（`https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.3.1`）；发布包 `Huntress: Echoes from the Well ver1.3.1.app` / `.zip`（macOS 11+ arm64；zip SHA-256 与大小见文末发布后补记）；本版包含 1.3.0 的第三章东方神殿重制、1.2.31 的 Ch2 僚机/纯画面结尾过场与 Ch4 粗略版；主菜单 `Ver 1.3.1`；存档格式 **v9**（`SAVE_FORMAT_VERSION=9`、`SAVE_GAME_VERSION=10301`，v8 及更早不兼容）
+
+    - 美术升级（用户反馈：画面缺体积/纵深、不知道什么能互动、看起来挡路其实能走）：全部 21 间探索房 + 2F 竞技场/过场按「3渲2」立体模型语法重制——实体块严格在碰撞矩形内挤出（顶面+正面+倒角+主/轮廓光+投影+接触阴影），可通行物改读作齐平浮雕/镜面池/残影/真正的头顶悬挂；零碰撞改动（`ch3_rooms.h` 仅吊灯 props、1G/1K 宝箱类型与提示、13:51 视觉-only 位移：1L 镜池 150/650,430、1H 壁柱 150/650,112、1B 桥柱 348/452,236/394）
+
+    - 实体读法：1A 底角 240×150 镜墙/顶墙/残骸路障（295,448 加 3D 残骸与路障块）；1D 列柱+阶梯台；1E 6 座棱晶基座（不再悬浮）；2D 两具 H≈24 哨兵长凳；1F/1G/1K/1L/1M/1N/1O/1P/2B/2C/2E 角落实体统一为哑光角锥（无宝石/无烛台/无框板）；1C 镜卫像/2A 四像落在 3D 基座；1H 长桌/侧块；1J 四角块+骸骨；2B 中央哑光墩、2C 中央阶梯祭台（取消椭圆眼/圆环）
+
+    - 非实体读法：1A/1L 立镜 → 齐平镜池（反射/涟漪/可走人字纹）；北墙镜 → 墙面凹入镜窗；1D/1J/1N/2D/2E 传送镜 → 3D 门拱+纱幕；1G/1K/1M/1P 展柜 → 吊链玻璃圣物匣；1H 传送垫 → 齐平镜池+`[STEP] ECHO TILE`；1B 桥柱+铁链+深渊齿沿；1H 壁柱贴墙；所有离地雕像/骑士 → 半透明残影（光环+回声圈，无基座/无投影）；1J 骸骨在实体上 vs 地面平摊；1C/1G/2A/2C 孤立阶梯 → 低矮齐平浮雕平台；1A 断崖 → 绯红断口+护栏（取消金饰）
+
+    - 语义色与提示层（D34）：琥珀金=可互动/就绪/可拾取；青银=结构/可走/安全；绯红=危险/陷阱/免疫；紫=镜/回声/单向；玫瑰金=建筑饰边；世界内键帽徽章 `[E]`/`[SPACE]`/`[STEP]`+短标签（仅最近可互动物；避让玩家/敌人；标题卡/对话期间隐藏）；隐藏开关罐（1A/1D/1F/2A）金色符文底环、1M 钥匙罐锁孔微光、1O 持钥匙金镜卫金色浮钥+`KEY BEARER`+光柱；2B/2C 仍严格中立（D33：四/三块候选砖同构同呼吸、无预高亮、`[STEP] TEST PLATE` 仅距离触发；2B 守卫砖 `TEST PLATE - GUARDED` 对全部被守卫候选一致）
+
+    - 可读性：1O 0 灯下 4 火盆统一余烬+琥珀符环、Popo 浅色面具/金镜卫/哑光角锥/门墙可辨（对比度 +8%、亮像素占比 +21%，均值不变）；2B 环境眩光降低、2D 长凳与赤镜卫更突出；1L 三镜池反光+地砖三态；1N 宝箱/地砖/祭台去堆叠；1F 吊灯移出开关罐；2B/2C 轴心光柱移除；1M 吊灯减半；2D 长凳暖烛改冷铁尖饰
+
+    - 2F/过场（art-cinema r2）：3D 黑玻璃竞技场+前景视差台口、骑士像移至侧墙壁龛、镜像分身/潜镜/扇/环预告；WARNING=琥珀虚线轨道+暗槽+行进箭头+落点准星倒计时+`WARNING` 秒数；ACTIVE=白紫棱柱光束+地面焦痕+反射+冲击；敌方弹改玫红/绯红/紫、玩家弹冷白青；3D 玻璃 Boss 血条/阶段牌；1140 帧过场 6 条字幕与时间轴不变
+
+    - 提示文案（lead 定稿）：宝箱 `[E] OPEN CHEST - ENERGY SHARD` / `PALACE MAP + SHARD` / `COMPASS + SHARD` / `[E] OPEN THE BIG CHEST - PRISM CANNON` / `BIG KEY REQUIRED - PRISM CANNON`（无 E 键帽，玫瑰锁）/ `[E] CLAIM THE BIG KEY` / `DEFEAT THE SKULLS - N LEFT`；1O `[SPACE] SHOOT THE BRAZIER` / `[SPACE] LIGHT THE BRAZIERS - N / 4` / `THE GILDED EYEGORE HOLDS A KEY`；1N `CLEAR THE ROOM TO UNLOCK THE TILE` / `STEP ON THE TILE TO DROP THE CHEST`；2B/2C 封门提示开锁后关闭；`collectShard` 飘字 `+2 HP - PURGE BOLTS - STUN`；2E 倒地/清场提示 `DEFEAT EVERY ENEMY TO OPEN THE WAY`；1A `A LEDGE OVER THE ABYSS - NO WAY ACROSS`；`Game::drawFloatingTexts` 屏内夹紧（修 1C 右缘裁切）
+
+    - 性能（QA bench，默认编译参数=release.sh，800×600 软件渲染，warmup 40+160 帧；最终 `perf_after.txt` 14:35）：11 项探索/Boss 场景 avg 6.28–10.76 ms 全部 <12 ms（1A 10.76、1O 10.07、2F Boss 9.77、1D 9.01）；**2F 过场手部/伸手拍 13.93 ms（SLOW，非操作画面）** 记为遗留（整段 1140 帧平均 11.45 ms）；地图覆盖层 **11.07 ms avg / 11.35 p95（冻结操作画面，PASS；2B 基础 6.49 + 覆盖层 ≈4.6；裁剪前 15.40）**；罗盘 HUD ≈7.1 ms；`perf_compare.txt`（14:36）仅过场一项 SLOW
+
+    - 警告：`make` 0 warnings；`-Wall -Wextra` 10（Ch3 art 0、cinema 0；Ch3 逻辑 3 项既有；Ch2 5；game.h 2；基线旧树 11）
+
+    - **宫殿地图（1G）与罗盘（1K）恢复（D35，用户新需求）**：原作道具回归且可用——1G 宝箱 `CHEST_MAP` = **宫殿地图 + 碎片 1**、1K 宝箱 `CHEST_COMPASS` = **罗盘 + 碎片 2**（双奖励；碎片 0–3 体系、1C/1P、1D 炮、1N 大钥匙不变）；`ch3/ch3_map.h`（header-only：`compute`/`drawMap`/`drawHud`）；**TAB/M** 开关 21 房地图覆盖层（1F 1A–1P 无 1I + 2F 2A–2F；已访/未知/清场✓/当前 YOU/目标环；27 对门锁状态：开/小钥匙/大钥匙/封印/单向/伏击/Boss；`TO 2F FROM 1O` 传送板；图例/页脚）；`E` 关闭；仅探索、开图冻结玩法；无图提示 `NO MAP - CHART ROOM HOLDS IT`；1G/1K 开箱飘字 `PALACE MAP`/`COMPASS` + 2 句对白 + `sndItemFanfare` + 自动存档
+
+    - 罗盘指引：目标优先级 `1G 地图 → 1K 罗盘 → 仅当 smallKeys < 未开小钥匙门(5,22) 时的钥匙源(1M/1O 最近) → 1N 大钥匙 → 1D 棱镜炮 → 1C 碎片 → 1P 碎片 → 2F Boss`（无"剩余钥匙"可选目标步；1M/1O 标记保留至拾取）；顶栏 `[TAB] MAP`（62..148,60..82）与目标芯片（644..738,60..82，`1G`/`1M`/`2F`/`HERE`/`CLEAR`）；门外世界指引（金色人字纹+房间码）；房内目标悬浮环+标签；进房提示（任何仍有目标标记的房间，底部 y≈532–556，`COMPASS: ...`）；`enterRoom` 重置 `lastPingRoom`、真实门触发，`qaTeleportRoom` 保持截图安静；2F Boss/过场不显示地图/罗盘且 TAB 无效
+
+    - 2B/2C 中立性：`compute()` 不读 plates/`correct`/`trap`（静态 grep 仅注释提及）；目标集合不含 2B/2C；无罗盘不画路径/标记；独立 `map_audit.cpp` **48/48**（优先级矩阵、标记、BFS 路径、房内目标、1N 地砖→宝箱、DYING→无目标、2B/2C 全模式无标记/非目标、2B 后期仅门级指引）；QA 实机断言覆盖 1G→1K→1N→1D→2F、真实 1O→1P 门提示、冻结、2F 禁用、存档往返
+
+    - 存档 / 集成：`SAVE_FORMAT_VERSION 8 → 9`（`hasMap/hasCompass/mapOpen` 入 `Ch3GlassPalace::visit()`；v8 及更早不兼容）、`SAVE_GAME_VERSION 10232 → 10301`、主菜单 `Ver 1.3.1`；`Ch3GlassPalace::fillMapModel` + `draw()` 合成覆盖层/HUD + 进房 ping；`qaGiveMap/qaGiveCompass/qaSetMapOpen/qaSetMapFlags/qaSetCompassPing/qaResetPingRoom` + `qaMapTargetRoom/Kind/PathMask/MarkMask/GuideMode/Side/Label/X/Y`；`qaSkipToBoss` 同时给地图/罗盘
+
+    - 测试与文档：`tests/ch3_smoke.cpp` **PASS 3201/0**（T0–T12：新增双奖励 1G/1K、对白/飘字、仅地图 TAB、无图提示/冷却、TAB/E/M、开图冻结、2F/对话门控、hasMap/hasCompass/mapOpen 存档往返、ping 倒计时、目标顺序、1O 亮度）；`tests/ch3_qa.cpp` **196 张（rooms 40 / boss 9 / cutscene 18 / lock 9 / ui 15 / affordance 93 / map 12）、180/180 断言、exit 0**；`--selftest` 71 PASS；`--mknodes` 34 ok；`ch4_smoke` PASS；`--mknodes`/Ch1/Ch2 不变；QA 产物 `art/readme/v1.3.1_ch3/`（196 `shots/`、7 张 contact sheets、`before_upgrade/` 180 旧美术基线、`before_after_rooms` 28 对、`before_after_affordance` 23 对、`perf_before/after/compare`、10 张精选 README 图 + `contact_all_rooms`、`README.txt`、`shot_manifest.txt`、`make_contact_sheets.py`）
+
+    - 文档：新增 `docs/CH3_ART_UPGRADE.md`（3渲2 已实现语法/逐房矩阵/V-A1–V-A20/提示表/2B-2C 中立/1O 亮度/性能/门禁/遗留）、`docs/CH3_MAP_COMPASS.md`（双奖励/状态机/21 房覆盖层/罗盘优先级/中立性/存档 v9/审计 48-48）、`docs/CH3_ART_DIRECTION_AUDIT.md`（art-audit 前态审计+规范+§P/§Q/§R 复核）；更新 Reference（D34/D35、1G/1K 双奖励、提示、存档 v9、1G/1K 小节、6 项表）、REMake（§7.3 地图/罗盘、§11.5/11.6、D35、性能/遗留）、README（What's New、TAB/M、地图/罗盘截图、196 帧/180 断言、v9、警告口径、结构）、CLAUDE.md（焦点/脆弱点/文件表/文档表/v9）
+
+    - 发布前终验（1.3.1 冻结树）：`make -B` 0 warnings；`./shooter --selftest` **PASS（71/71）**；`tests/ch3_smoke.cpp` **3201 passed / 0 failed**；`tests/ch4_smoke.cpp` PASS；`--mknodes` 34 ok / 0 bad；`tests/ch3_qa.cpp --all --tag=after` **196 shots / 180/180 checks / exit 0**；打包后的 `.app`（`Release Version/Huntress: Echoes from the Well ver1.3.1.app`）内 `--selftest` **PASS**；zip 可解压/签名校验通过；GitHub Release `v1.3.1` 附件与 tag 回读校验通过
+
+    - 遗留（非阻塞）：2F 过场手部拍 13.93 ms（13.5–14.2 波动；非操作画面；整段平均 11.45 ms）；地图覆盖层 11.07 ms（冻结画面，PASS，p95 11.35）；2F 角落壁龛约 16px 可踏边；1N 清场瞬间大飘字与徽章短暂同屏（QA 等 100 帧取净帧）；`1O` 像素字体易读作 `10`；`TO 2F FROM 1O` 传送板易读作房间；2F 面板 "FROM 1O" 重复；图例 `CLEARED` 贴近边框；隐藏开关/钥匙罐待机微光为刻意清晰化（D34）；`voice/` 未重生成（Ch3 对白/地图对白/过场字幕仍无配音）；QA 逐帧为模块级无头捕获，音频为离线 RMS/限幅校验
+
+    - BUGFIX: `ch3_map.h` 的 1G/1K 目标标记最初只认 `CHEST_SHARD + shardIndex 1/2`，而 14:11 后 1G/1K 宝箱类型为 `CHEST_MAP`(4)/`CHEST_COMPASS`(5) → `MK_MAP`/`MK_COMPASS` 永不置位、优先级 1–2 失效（罗盘指去钥匙源）→ 改为按 `CHEST_MAP`/`CHEST_COMPASS` 判定并按 `!hasMap`/`!hasCompass` 所有权门控（QA 旗标摆拍与真实开箱均一致）
+
+    - BUGFIX: `MK_SHARD` 地图图标误用美术大型 `drawShardIcon` → 1P 房间与 `FLOOR SHARD` 图例处出现巨型暖色光斑遮挡地图 → 改为小号碎片图形
+
+    - BUGFIX: 无图提示原文本 `NO MAP - THE CHART ROOM HOLDS IT` 31 字符超出 `FloatingText::text[32]`（最多 30）被截断 → 缩短为 `NO MAP - CHART ROOM HOLDS IT`（29 字符）
+
+    - BUGFIX: 1D 无大钥匙时世界徽章 `[E] BIG KEY REQUIRED` 与底部 `[E] OPEN - BIG KEY REQUIRED` 语义矛盾（暗示可按 E 开门）→ 底部改 `BIG KEY REQUIRED - PRISM CANNON`，徽章去 E 键帽、改玫瑰锁+大钥匙图标与玫瑰光环
+
+    - BUGFIX: 2B/2C 中轴吊灯光柱只穿过北侧候选砖（中立性泄漏）→ 移除 2B/2C 吊灯/光柱并改为对称四向地槽；2C 中央大椭圆眼/2B 椭圆眼盒与候选砖争视觉焦点 → 分别改阶梯哑光祭台/哑光墩
+
+    - BUGFIX: 1F 吊灯（400,330）与 6 支暖烛正好盖住中心隐藏开关罐（400,345）→ 移除该吊灯并全房修剪吊灯（1D/1G/1H/1J/1K/1L/1M/1N/1O/1P/2A/2D/2B/2C/2E），1D 吊灯抬到 y≈176、1M/1L/1O 减半
+
+    - BUGFIX: 1C/1G/2A/2C 孤立阶梯（非实体）却画成全 3D 阶梯（看起来像出口/挡路）→ 孤立阶梯改低矮齐平浮雕平台，仅门/台对齐阶梯保留 3D
+
+    - BUGFIX: 1A/1L 立镜道具看似挡路（实为可走）→ 改齐平镜池；离地雕像/骑士看似实体 → 改半透明残影；展柜看似落地可拾取 → 改吊链圣物匣
+
+    - BUGFIX: 小实体（1P/1K/1L/1M/1N/1O/1G/1J/1H/2B/2C/2E 角落实体）画出框板/玫瑰饰带/烛台/青色屏，像宝箱/烛台/圣物匣 → 统一哑光角锥（无框板/饰带/烛台/发光），全场景实体烛台移除
+
+    - BUGFIX: 2E 四角 32×32 实体带金烛（深红房内像烛台/宝箱）→ 改哑光深色墩；1A 残骸带金/星屑闪光像可拾取 → 改焦黑 3D 残骸+路障、去闪光；1L 镜池过暗像坑 → 提亮反光+倒影+可走人字纹
+
+    - BUGFIX: S 门提示徽章落在玩家身上（2E 400,470 / 1K 400,460），且通用 `SEALED - PUZZLE LOCK` 抢房间专属提示 → SEALED/ONE-WAY 不再出徽章（仅小/大钥匙锁保留），徽章避让玩家/敌人（1L 地砖徽章移至砖上方、1K 大钥匙门徽章 y486）
+
+    - BUGFIX: 1N 宝箱与地砖同为金色锁孔环、吊灯/镜卫/祭台/大飘字重叠 → 宝箱改大号 3D+大钥匙徽记+`[E] CLAIM THE BIG KEY`、地砖改平嵌锁孔+`[STEP] DROP THE CHEST`（y≈310）、祭台改哑光大钥匙浮雕、去吊灯；QA 等 100 帧取净帧
+
+    - BUGFIX: 棱镜炮开炮瞬间全屏白闪 55 会盖住光束/命中/场景 → 压到 18（克制边缘闪）；2B/2C 正确砖已开锁后仍显示兜底提示 → 按 pair 24/25 开锁位关闭；1D 伏击提示无进度 → `DEFEAT THE SKULLS - N LEFT`
+
+    - BUGFIX: 2F 角落骑士基座位于可达地面（约 44×19px 可踩入）→ 移至侧墙壁龛（约 16px 边缘可踏，接受）；QA `tour_boss` 未发棱镜炮导致 Boss 截图显示 `NOT YET FOUND`/`PRISM CANNON REQUIRED` 且无锁定准星 → 补 `qaGiveCannon()`、开箱/过场/入场字幕按真机重拍
+
+    - BUGFIX: 地图覆盖层打开时 2B 基础帧 6.5 ms + 全量重绘 15.4 ms 超 12 ms → 覆盖层改不透明填充/去背景大光晕/去标题与路径光/关页脚阴影，降至 11.07 ms（PASS，2B 基础 6.49 + 覆盖层 ≈4.6）；过场在纯白/纯黑满屏段跳过后处理与前景、裁 inlay 密度，帧 500 由 16.3 → 13.93 ms（仍 >12，非操作画面，记为遗留）
+
+    - 发布后补记（大小 / SHA-256 / tag commit / 校验）：{{RELEASE_INFO}}

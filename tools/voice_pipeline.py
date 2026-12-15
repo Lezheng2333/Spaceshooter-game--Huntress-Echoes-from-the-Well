@@ -95,7 +95,44 @@ ZH = {
     "Martha has already flown to the center's gate.\nA massive vacuum door blocks her way.":
         "玛莎已经飞到了研究中心的门前。\n巨大的真空门将她挡在外面。",
 
-    # ---- Chapter 3-5 占位旁白 ----
+    # ---- Chapter 3 开场旁白（v1.2.31.2：Ch2 纯画面结局回顾 7 页 + Ch3 起点 4 页，共 12 页）----
+    # 原 Ch2 结局旁白（startCh2Epilogue 5 页）已删除，内容并入 Ch3 开场；
+    # 这些页面由 extract_lines() 从 startChapterNarration() 的 case 2 提取并归入 chapter 3。
+    "CHAPTER 3 -- THE GLASS PALACE": "第三章——玻璃宫",
+    "Aggregatrix fell.\nThe lab went quiet.\nThe comms array stood untouched.\nIts lights were green.\nTwo ships blinked their lights.":
+        "聚合母体倒下了。\n实验室安静下来。\n通讯阵列完好无损。\n指示灯是绿的。\n两架飞机闪了闪灯。",
+    "The mission looked done.\nFor a moment, nothing moved.\nThen the green lights flickered.\nDust lifted off the floor.\nThe light began to bend.":
+        "任务看上去已经完成。\n有那么一会儿，什么动静都没有。\n然后绿色指示灯开始闪烁。\n灰尘从地面浮起。\n光线开始弯折。",
+    "The dead core folded in on itself.\nA black hole opened at its center.\nSmall. Then it began to pull.":
+        "死去的核心向内折叠。\n一个黑洞在它中心张开。\n很小。然后它开始拉扯。",
+    "Two ships turned for the exit.\nMartha gave the engines full thrust.\nBryssa's engine coughed and died.":
+        "两架飞机掉头冲向出口。\n玛莎把引擎推到全推力。\n布丽莎的引擎咳了两声，熄火了。",
+    "Martha threw her a tow line.\nIt caught. It held.\nThen it snapped.\nMartha reached back for her.\nThe trainer blinked its lights.\nThen the black hole swallowed her.":
+        "玛莎朝她抛出一根拖缆。\n钩住了。绷住了。\n然后缆绳断了。\n玛莎回身伸手去够她。\n教练机闪了闪灯。\n然后黑洞把她吞了进去。",
+    "The well closed.\nWhen it was gone, the array\nwas still there. Intact.":
+        "井闭合了。\n当它消失之后，阵列\n还在那里。完好无损。",
+    "Martha brought it home.\nShe came back alone.\nThe silver bell under her seat\nstayed silent all the way back.\nMoonwell mission: complete.\nAt a cost.":
+        "玛莎把它带回了家。\n她一个人回来的。\n座位下面那枚银色小铃，\n一路上一声没响。\n月井任务：完成。\n代价已付。",
+    "Unknown time. Unknown place.": "未知的时间。未知的地点。",
+    "Bryssa wakes in the wreck\nof her trainer.\nBlack glass. A palace with no doors.":
+        "布丽莎在教练机残骸中醒来。\n黑玻璃。一座没有门的宫殿。",
+    "Her energy is being drained,\none shard at a time.": "她的能量正在被抽走，\n一次一枚碎片。",
+    "Find the shards. Find the way out.": "找到碎片。找到出口。",
+
+    # ---- Chapter 4 开场旁白（v1.2.31 起）----
+    "CHAPTER 4 -- THE NEST": "第四章——万殖之巢",
+    "The comms array came home.\nBryssa did not.": "通讯阵列带回来了。\n布丽莎没有回来。",
+    "Three days later, it caught a signal:\nshockwaves, carrying a trainer's frequency.":
+        "三天后，它收到了一段信号：\n冲击波，带着教练机的频段。",
+    "A hollow planet. A fortress.\nThe Nest.": "一颗空心的星球。一座要塞。\n万殖之巢。",
+    "Three fighters. One way in.\nFind her. Bring her home.": "三架战机。一条进路。\n找到她。带她回家。",
+
+    # ---- Chapter 5 占位旁白（v1.2.31 起）----
+    "CHAPTER 5 -- TO BE CONTINUED": "第五章——未完待续",
+    "The swarm is still out there.": "虫群仍在外面。",
+    "Huntress will fly again.": "Huntress 将再次起飞。",
+
+    # ---- 旧 Ch3/Ch4/Ch5 占位旁白（历史条目，保留；当前 game.h 已不再使用）----
     "CH.3  ENEMY FORTRESS": "第三章  敌人要塞",
     "We have located the enemy stronghold.": "我们已定位敌人的据点。",
     "Break through their defense line!": "突破他们的防线!",
@@ -106,7 +143,7 @@ ZH = {
     "This is the final battle.": "这是最后的战役。",
     "Give it everything you've got!": "倾尽全力!",
 
-    # ---- Ch2 结局旁白 ----
+    # ---- 旧 Ch2 结局旁白（历史条目，保留；新过场已无台词/旁白）----
     "Aggregatrix falls.\nThe lab falls silent.": "聚合母体倒下了。\n实验室归于寂静。",
     "The shards — they're coming back around! Incoming!": "碎片掉头回来了! 小心!",
     "It's splitting apart! Four signatures!": "它分裂了! 四个信号!",
@@ -192,6 +229,9 @@ ZH = {
     "Massive energy signature! It's blocking the exit!": "巨大能量信号!它挡住了出口!",
     "Then we go through it.": "那就从它身上碾过去。",
     "It's enraged! Watch the patterns!": "它狂暴了!小心弹幕!",
+    "I'm taking the trainer. I'll fly your wing.": "我开教练机。我给你护航。",
+    "Stay wide. Paint the target, don't try to kill it.": "拉开距离。标记目标,别想着打掉它。",
+    "Wisp says the old gun still works. That's enough.": "Wisp说那门老炮还能用。这就够了。",
 }
 
 
@@ -217,6 +257,9 @@ def extract_lines() -> list:
     entries = []
 
     # ---- narration pages (startChapterNarration: chapter switch) ----
+    # case N → chapter N+1。v1.2.31.2 起 Ch2 结局没有独立旁白：
+    # 原 startCh2Epilogue() 已删除，其 5 页解释并入 case 2（第三章开场 12 页），
+    # 因此这些页面统一归入 chapter 3（voice/<lang>/ch3/nar_XX.wav）。
     fn = src[src.index('void startChapterNarration'):src.index('void updateNarration')]
     case = -1
     for m in re.finditer(r'case (\d+):|narration\.queue\("((?:[^"\\]|\\.)*)"\)', fn):
@@ -225,13 +268,6 @@ def extract_lines() -> list:
         elif m.group(2) is not None:
             entries.append({"kind": "narration", "chapter": case + 1,
                             "speaker": "NARRATOR", "en": c_unescape(m.group(2))})
-
-    # ---- Ch2 epilogue narration ----
-    if 'void startCh2Epilogue' in src:
-        fn2 = src[src.index('void startCh2Epilogue'):src.index('void updateBossDefeat')]
-        for m in re.finditer(r'narration\.queue\("((?:[^"\\]|\\.)*)"\)', fn2):
-            entries.append({"kind": "narration", "chapter": 2,
-                            "speaker": "NARRATOR", "en": c_unescape(m.group(1))})
 
     # ---- dialogue lines (chapter attribution by file position) ----
     # Ch1 dialogue block lives in updateGameplay (before updateCh2Gate);

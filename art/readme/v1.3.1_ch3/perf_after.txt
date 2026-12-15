@@ -1,0 +1,19 @@
+Ch3 art perf benchmark — 800x600, SDL_RENDERER_SOFTWARE (headless), warmup=40 iters=160
+tag=after  (avg/p95/max draw ms; avg update ms; avg frame = update+draw)
+scenario          avg_draw  p95_draw  max_draw   avg_upd avg_frame
+1A_intro         10.76 11.25 15.88 0.000 10.76
+1D_skulls        9.01 9.11 9.20 0.000 9.01
+1O_lit           10.07 10.18 10.32 0.001 10.07
+1P_shard         6.28 6.34 6.40 0.000 6.28
+2B_plates        6.49 6.57 6.83 0.000 6.49
+2C_orbs          7.27 7.34 7.43 0.001 7.27
+2E_swarm         7.87 7.92 13.98 0.001 7.87
+1J_ambush        7.52 7.61 7.66 0.001 7.52
+2F_boss_p3       9.77 10.83 10.99 0.001 9.77
+2F_cutscene_500  13.93 14.06 14.17 0.001 13.93
+1N_guard         7.64 7.71 7.77 0.001 7.64
+1E_monoliths     8.48 8.63 8.91 0.001 8.48
+map_overlay_2B   11.07 11.35 12.85 0.000 11.07
+compass_hud_2A   7.08 7.17 16.02 0.001 7.08
+1G_chart         6.70 6.93 7.47 0.000 6.70
+1K_compass       6.55 6.67 6.75 0.001 6.55

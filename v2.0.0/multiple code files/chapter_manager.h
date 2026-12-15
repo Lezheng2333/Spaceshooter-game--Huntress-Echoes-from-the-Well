@@ -52,9 +52,9 @@ public:
         chapters[1].isSideScrolling = true;
 
         // Chapters 3-5: Boss待设计，暂用Ch1配置
-        initChapter(2, "ENEMY FORTRESS", false, 90, 2.25, 6, 65.0, 4, 10, 250,
+        initChapter(2, "THE GLASS PALACE", false, 90, 2.25, 6, 65.0, 4, 10, 250,
                    bc1, 200, 40,60,40, 30,40,30, 130, 1.0f);
-        initChapter(3, "ASTEROID BELT", false, 80, 2.5, 5, 70.0, 4, 9, 250,
+        initChapter(3, "THE NEST", false, 80, 2.5, 5, 70.0, 4, 9, 250,
                    bc1, 200, 70,50,30, 50,40,30, 140, 1.0f);
         initChapter(4, "FINAL ASSAULT", false, 70, 2.75, 5, 75.0, 5, 8, 280,
                    bc1, 200, 60,30,30, 35,25,25, 150, 1.0f);

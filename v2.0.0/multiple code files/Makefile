@@ -15,6 +15,12 @@ $(TARGET): main.cpp types.h constants.h art_fx.h demo_stroke_font.h font.h rende
 		ch2/ch2_danmaku.h ch2/ch2_aliens.h ch2/ch2_sphere_boss.h \
 		ch2/ch2_skill_orb.h ch2/ch2_pulse.h \
 		ch2/ch2_gate.h ch2/ch2_airlock.h ch2/ch2_lab.h ch2/ch2_boss.h \
+		ch2/ch2_wingman.h ch2/ch2_ending.h \
+		ch2/ch2_ending_fx.h ch2/ch2_cutscene_audio.h \
+		ch3/ch3_types.h ch3/ch3_rooms.h ch3/ch3_paint.h ch3/ch3_art.h \
+		ch3/ch3_map.h ch3/ch3_cinema.h ch3/ch3_audio.h \
+		ch3/ch3_glass_palace.h ch3/ch3_glass_palace_explore.inc ch3/ch3_glass_palace_boss.inc \
+		ch4/ch4_nest.h \
 		chapter_manager.h ui.h save_system.h save_menu.h game.h
 	$(CXX) $(CXXFLAGS) main.cpp -o $(TARGET) $(LDFLAGS)
 

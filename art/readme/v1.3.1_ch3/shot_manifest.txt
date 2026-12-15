@@ -1,0 +1,196 @@
+room_1A_intro	1A THE THRESHOLD — intro wreck scene + first wake-up dialogue
+room_1A_play	1A gameplay — 3 pots, wreck, N door locked (lock 1)
+room_1A_switch	1A — center pot broken, hidden switch pressed, N door open
+room_1B_bridge	1B THE GLASS BRIDGE — 3 Popos on the span, dark bridge slab
+room_1C_orbs	1C THE ROLLING GALLERY — iron orbs, giant orb, shard chest, E small-key door
+room_1D_before	1D THE HALL OF REFLECTION — 6 pots, big chest, sleeping Eyegores, W/E doors sealed
+room_1D_switches	1D — both side pots broken & switches pressed (locks 7/8/9/10 open, all side doors lit)
+room_1D_skulls	1D — Big Key near the big chest triggers the mirror skull ambush
+room_1D_cannon_get	1D Big Chest — Prism Cannon pickup + Bryssa dialogue
+room_1D_after_cannon	1D — big chest empty, Prism Cannon in HUD
+room_1E_stair	1E THE PRISM STAIR — floating glass blocks, Popos/Stalfos, hub doors
+room_1F_echo	1F THE FIRST ECHO — altar, 5 pots (center hides switch), Bubble
+room_1G_chart	1G THE CHART ROOM — star-chart displays, upper chest (shard 1)
+room_1H_echo_tile	1H THE HALL OF ECHOES — 4 Stalfos, echo tile lower-right (N door sealed)
+room_1H_telepathy	1H — stepping the echo tile plays Martha's echo (telepathy dialogue)
+room_1J_ambush	1J THE SILENT ROOM — ambush: doors sealed, 4 Stalfos spawned, basic bullets flying
+room_1K_chest	1K THE COMPASS CHAMBER — astrolabe/pillars, shard 2 chest, one-way mirror E
+room_1L_dark	1L THE DARK GALLERY — dark glass, east floor tile (opens 1M), Popos/Bubbles
+room_1M_urns	1M THE URN GALLERY — 8 glass urns, 3 Stalfos, key jar on east top
+room_1M_key	1M — key jar broken, small key drops (A KEY!)
+room_1N_guard	1N THE VAULT OF THE BIG KEY — 4 Bubbles guard the empty tile, 5 enemies approach
+room_1N_fight	1N — mid-fight: basic pulse bullets vs Popos/Stalfos/Eyegore
+room_1N_clear	1N — cleared: Bubbles scatter, prompt to step on the center tile
+room_1N_chest_drop	1N — stepping the tile drops the Big Key chest
+room_1N_bigkey_get	1N — Big Key claimed + dialogue
+room_1O_dark	1O THE CANDLELIT DARK — 0/4 braziers lit (dark overlay)
+room_1O_half	1O — 2/4 braziers lit (darkness begins to recede)
+room_1O_lit	1O — all 4 braziers lit, darkened room fully readable, small key waiting at center
+room_1O_key	1O — small key picked up from the key-bearing Eyegore
+room_1P_shard	1P THE TREASURY OF LIGHT — pedestal + floor shard (shard 3) + 2 Bubbles
+room_1P_shard_get	1P — 4th Energy Trigger Shard: RESONANCE 4/4 + HUD shards full
+room_2A_landing	2A THE UPPER LANDING — 4 statues, 4 pots (SW pot hides switch), 2 Bubbles
+room_2A_switch	2A — SW pot broken, switch pressed, W door (2B) open
+room_2B_plates	2B THE SENTINEL FLOOR — neutral plates, 3 Eyegores stand on S/W/E tiles
+room_2B_solved	2B — south plate pressed, W door (2C) open
+room_2C_orbs	2C THE UPPER GALLERY — fast rolling orbs, neutral glyph plates
+room_2C_solved	2C — NW glyph pressed, W door (2D) open
+room_2D_crimson	2D THE CRIMSON WATCH — 2 Stalfos + red Eyegore (basic-immune)
+room_2D_immune	2D — basic bullets bounce off the crimson Eyegore (IMMUNE)
+room_2E_swarm	2E THE LAST MIRROR — 6 Popos + 2 red Eyegores, N door to 2F
+boss_2F_intro	2F THE LOOKING-GLASS — Mirror Bryssa steps out of the great mirror (intro line 1 subtitle + 4 lines queued)
+boss_phaseI	Mirror Bryssa — Phase I combat (120 HP, great mirror arena, Prism Cannon HUD)
+boss_phaseI_lock	Mirror Bryssa — Prism lock-on reticle charging (60/120 frames)
+boss_phaseII	Mirror Bryssa — Phase II (HP <= 80): 2 mirror clones (ECHO)
+boss_phaseIII	Mirror Bryssa — Phase III (HP <= 40): enraged, 3 mirror clones
+boss_laser_warn	Mirror Bryssa — mirror-laser telegraph (warning line)
+boss_laser	Mirror Bryssa — mirror-laser sweeping the arena
+boss_stagger	Mirror Bryssa — stagger after a non-lethal Prism hit (-24, HP 96)
+boss_defeat	Mirror Bryssa defeated — PH_DYING mirror shatter (120 frames)
+cut_0060_beat0_dissolve	Cutscene beat 0 — Mirror Bryssa dissolves, eye open, cracks spread
+cut_0140_beat1_dissolve	Cutscene beat 1 — shadow Bryssa dissolving into the glass
+cut_0200_beat1_eye	Cutscene beat 1 — last expression, eye closing
+cut_0260_beat1_cracks	Cutscene beat 1 — mirror cracks deepen, silhouette fading
+cut_0320_beat2_clear	Cutscene beat 2 — the mirror begins to clear (mirrorClear)
+cut_0420_beat2_line	Cutscene beat 2 — white line opens across the mirror, hand starting
+cut_0500_beat3_hand	Cutscene beat 3 — Martha's hand reaches through the white line
+cut_0560_beat3_hand	Cutscene beat 3 — hand reaching, line fully open
+cut_0620_line5	Cutscene beat 3 — line 5: "Take my hand!"
+cut_0700_beat4_reach	Cutscene beat 4 — Bryssa reaches back toward the hand
+cut_0760_beat4_reach	Cutscene beat 4 — both hands almost touching
+cut_0820_beat5_shatter	Cutscene beat 5 — the mirror closes / starts to shatter
+cut_0860_beat5_white	Cutscene beat 5 — shatter + rising white flash
+cut_0900_beat5_whiteout	Cutscene beat 5 — full whiteout
+cut_0980_beat6_white	Cutscene beat 6 — whiteout, shards suspended
+cut_1040_beat6_fade	Cutscene beat 6 — whiteout begins to fade to afterglow
+cut_1100_beat6_afterglow	Cutscene beat 6 — afterglow under fade-to-black
+cut_1135_fade_black	Cutscene end — fade to black (frame 1135, FINISHED at 1140)
+lock_000_acquire	Prism lock-on acquired (0/120 frames) — reticle + target HP/name
+lock_030	Prism lock-on — 30/120 frames
+lock_060	Prism lock-on — 60/120 frames (half charge)
+lock_090	Prism lock-on — 90/120 frames
+lock_119	Prism lock-on — 119/120 frames (about to fire)
+lock_fire_beam	Prism Cannon fires — beam + impact flash (first frame)
+lock_beam_impact	Prism Cannon beam midpoint + target destruction
+lock_chain_acquire	Chain auto-lock — next target acquired while Shift stays held
+lock_chain_beam	Chain shot — second Prism beam fired automatically
+ui_prompt_bigkey_required	Prompt: BIG KEY REQUIRED - PRISM CANNON (1D big chest, no Big Key)
+ui_prompt_defeat_skulls	Prompt: DEFEAT THE SKULLS - N LEFT (1D big chest during skull ambush; dynamic count)
+ui_prompt_open_bigchest	Prompt: [E] OPEN THE BIG CHEST - PRISM CANNON (1D, skulls cleared)
+ui_prompt_claim_bigkey	Prompt: [E] CLAIM THE BIG KEY (1N chest dropped)
+ui_prompt_smallkey_required	Prompt: LOCKED - SMALL KEY REQUIRED (1C E door -> 1L)
+ui_prompt_smallkey_ready	Prompt: TOUCH TO UNLOCK - SMALL KEY (1L W door -> 1C)
+ui_prompt_bigkey_ready	Prompt: TOUCH TO UNLOCK - BIG KEY (1N N door -> 1H)
+ui_prompt_braziers	Prompt: [SPACE] LIGHT THE BRAZIERS - 0 / 4 (1O, 0/4 lit; dynamic count)
+ui_prompt_echo_tile	Prompt: STEP ON THE ECHO TILE (1H)
+ui_prompt_1J_sealed	Prompt: THE DOORS ARE SEALED - DEFEAT THE STALFOS + short float (1J ambush)
+ui_prompt_1A_ledge	Prompt: A LEDGE OVER THE ABYSS - NO WAY ACROSS (1A side gap)
+ui_2B_sealed_hint	Prompt: THE TRUE TILE OPENS THE WAY (2B W door, neutral plates)
+ui_trap_2B	2B wrong tile — A TRAP! + dart volley (neutral plates)
+ui_trap_2C	2C wrong glyph — A TRAP! + dart volley (neutral plates)
+ui_hud_full	HUD — 4/6 hearts, 4/4 shards, 2 small keys, Big Key, Prism Cannon (QA-staged inventory)
+aff_1A_pots_idle	1A pots idle — player at south entrance; 3 pots, center switch urn carries the gold base-rune tell
+aff_1A_pots_near	1A pots near — player beside center pot (urn prompt, switch still hidden)
+aff_1A_switch_revealed	1A hidden switch revealed — center pot broken, switch unpressed, player near
+aff_1A_switch_pressed	1A hidden switch pressed — plate down + N door open
+aff_1A_door_N_locked	1A N door locked — prompt A SWITCH LIES BENEATH THE MIDDLE URN
+aff_1A_ledge_near	1A ledge gap near — abyss prompt (non-interactable obstacle)
+aff_1B_bridge_idle	1B bridge slab idle — darker slab on the glass span, Popos approaching
+aff_1B_bridge_near	1B bridge slab near — player 32px from slab (proximity cue, not stepped)
+aff_1B_bridge_pressed	1B bridge slab pressed — slab answers, N door open
+aff_1B_posts_near	1B bridge posts near — lower bridge posts at (348/452,394) rendered beside the span
+aff_1C_chest_idle	1C shard chest idle — closed chest, orbs rolling, E small-key door sealed
+aff_1C_chest_near	1C shard chest near — prompt [E] OPEN CHEST - ENERGY SHARD
+aff_1C_chest_opened	1C shard chest opened — shard pickup floats clamped inside the screen (was clipped at E wall)
+aff_1C_door_smallkey_locked	1C E door locked (small key) — prompt LOCKED - SMALL KEY REQUIRED
+aff_1C_door_open	1C E door open — unlocked arch, no prompt (open state)
+aff_1D_chest_idle	1D big chest idle — closed big chest on the dais, 6 pots, side doors sealed
+aff_1D_chest_near_nokey	1D big chest near (no Big Key) — prompt BIG KEY REQUIRED - PRISM CANNON, no ambush
+aff_1D_chest_skulls_near	1D big chest near (Big Key) — skull ambush active, prompt DEFEAT THE SKULLS
+aff_1D_pots_idle	1D pots idle — 6 pots in two clusters; switch urns carry gold base-rune tells, non-switch urns do not
+aff_1D_pots_near	1D pots near — player beside W hidden-switch pot (urn prompt, switch still hidden)
+aff_1D_switch_revealed	1D hidden switch revealed — W pot broken, switch unpressed, player near
+aff_1D_switch_pressed	1D W switch pressed — plate down, both W doors open
+aff_1D_door_W_open	1D W lower door open — unlocked arch after switch press
+aff_1D_door_W_locked	1D W upper door locked (sealed) — prompt A SWITCH LIES BEHIND THE URNS
+aff_1E_crystals_idle	1E prism crystals idle — six floating crystal blocks (blocking vs walkable floor)
+aff_1E_crystals_near	1E prism crystals near — player 19px below lower crystal block (obstacle, no prompt)
+aff_1F_pots_idle	1F pots idle — 5 pots around the echo altar; center switch urn has the gold base-rune tell
+aff_1F_pots_near	1F pots near — player beside the center switch urn (urn prompt; gold base-rune tell)
+aff_1F_switch_revealed	1F hidden switch revealed — center pot broken, switch unpressed
+aff_1F_switch_pressed	1F hidden switch pressed — plate down, S door open
+aff_1G_chest_idle	1G chart room idle — shard chest on the upper dais, suspended chart displays
+aff_1G_chest_near	1G Map chest near — prompt [E] OPEN CHEST - PALACE MAP + SHARD
+aff_1G_displays_near	1G suspended chart display near — overhead reliquary (walkable underneath)
+aff_1H_pad_idle	1H echo pad idle — telepathy tile lower-right, 4 Stalfos, N door sealed
+aff_1H_pad_near	1H echo pad near — prompt STEP ON THE ECHO TILE (40px, not triggered)
+aff_1H_pad_stepped	1H echo pad stepped — pad pulse + Martha's echo dialogue
+aff_1H_door_oneway_near	1H W one-way mirror near — prompt ONE-WAY MIRROR - NO WAY BACK
+aff_1H_pillars_near	1H wall pillars near — NW pillar at (150,112) + banners, player beside wall
+aff_1J_ambush_idle	1J ambush idle — doors sealed, Stalfos emerging, player at entry
+aff_1J_door_sealed_near	1J E door sealed (ambush) — prompt THE DOORS ARE SEALED - DEFEAT THE STALFOS
+aff_1J_door_sealed_denied	1J E door sealed denied — short float DEFEAT THE STALFOS + prompt
+aff_1K_chest_idle	1K shard chest idle — astrolabe + pillars, chest on upper dais, one-way mirror E
+aff_1K_chest_near	1K Compass chest near — prompt [E] OPEN CHEST - COMPASS + SHARD
+aff_1L_tile_idle	1L floor tile idle — tile by E door (opens 1M), mirror pools, Popos/Bubbles
+aff_1L_tile_near	1L floor tile near — player 28px from tile (proximity cue, not stepped)
+aff_1L_tile_pressed	1L floor tile pressed — tile lit, E door (1M) open
+aff_1L_mirrorpool_near	1L mirror pool — player standing in left floor mirror pool at (150,430) (walkable, flat)
+aff_1L_door_smallkey_ready	1L W small-key door — prompt TOUCH TO UNLOCK - SMALL KEY (key held)
+aff_1M_keyjar_idle	1M urn gallery idle — 8 urns, key jar on east top (idle tell)
+aff_1M_keyjar_near	1M key jar near — player 38px from key urn (prompt SHOOT THE URN - A KEY LIES WITHIN)
+aff_1M_keyjar_broken	1M key jar broken — urn shatters, small key drops with A KEY! float
+aff_1N_guarded_idle	1N idle (guarded) — Bubbles over the locked tile, prompt CLEAR THE ROOM TO UNLOCK THE TILE
+aff_1N_cleared_tile_near	1N cleared tile near — Bubbles gone, banner faded, prompt STEP ON THE TILE TO DROP THE CHEST
+aff_1N_chest_dropping	1N chest drop — step tile, Big Key chest falls with shake + float
+aff_1N_chest_dropped_idle	1N chest dropped idle — chest resting on dais, player away (no prompt yet)
+aff_1N_chest_near	1N Big Key chest near — prompt [E] CLAIM THE BIG KEY
+aff_1N_bigkey_dialogue	1N Big Key claim — dialogue over the opened chest
+aff_1N_chest_opened	1N Big Key chest opened — empty golden chest, Big Key in HUD
+aff_1O_brazier_idle	1O braziers idle — 0/4 lit (dark overlay), prompt [SPACE] LIGHT THE BRAZIERS - 0 / 4
+aff_1O_brazier_near	1O brazier near — player beside unlit brazier (prompt [SPACE] SHOOT THE BRAZIER, dark)
+aff_1O_brazier_1lit	1O brazier lit 1/4 — first brazier burning, prompt counts 1 / 4, darkness starts to lift
+aff_1O_brazier_half	1O braziers half — 2/4 lit, prompt counts 2 / 4, room visibly brighter
+aff_1O_brazier_lit	1O braziers lit — 4/4 lit, full room readable, key lying at center (key bearer defeated; controls prompt)
+aff_1O_key_near	1O small key near — dropped key on the floor, player 30px away (proximity cue)
+aff_1O_key_picked	1O small key picked — SMALL KEY float + HUD key count
+aff_1O_keybearer_idle	1O key bearer idle — gold key sigil on the Eyegore at center-top, dark room
+aff_1O_keybearer_near	1O key bearer near — Eyegore wakes with key sigil, player close (proximity)
+aff_1P_shard_idle	1P floor shard idle — shard floating low over pedestal, 2 Bubbles
+aff_1P_shard_near	1P floor shard near — player 50px away (prompt ENERGY TRIGGER SHARD: +2 HP, PURGE, STUN)
+aff_1P_shard_pickup	1P floor shard pickup — collection flash + ENERGY TRIGGER SHARD float
+aff_2A_pots_idle	2A pots idle — 4 pots around SW switch corner; SW switch urn carries the gold base-rune tell
+aff_2A_pots_near	2A SW pot near — player beside hidden-switch pot (urn prompt, switch hidden)
+aff_2A_switch_revealed	2A hidden switch revealed — SW pot broken, switch unpressed
+aff_2A_switch_pressed	2A switch pressed — plate down, W door (2B) open
+aff_2B_plates_idle	2B plates idle — neutral tiles (no pre-highlight), 3 Eyegores on S/W/E
+aff_2B_plate_guard_near	2B correct plate near (guarded) — neutral plate + Eyegore guard, player 30px away
+aff_2B_plate_pressed	2B correct plate pressed — S tile lit, W door (2C) open
+aff_2B_trap	2B trap tile — north plate fires A TRAP! + darts, neutral plates elsewhere
+aff_2C_plates_idle	2C plates idle — neutral glyph tiles, fast orbs, no pre-highlight
+aff_2C_plate_near	2C NW glyph near — neutral tile, player 32px away (proximity cue, not pressed)
+aff_2C_plate_pressed_live	2C NW glyph pressed with enemies still around — W door open, fallback prompt already cleared (lock25 gated)
+aff_2C_plate_pressed	2C NW glyph pressed + room cleared — tile lit, W door (2D) open, controls prompt
+aff_2C_trap	2C trap glyph — top-center glyph fires A TRAP! + darts, neutral plates elsewhere
+aff_2D_benches_idle	2D raised benches idle — two stone benches (blocking), 2 Stalfos + red Eyegore; room hint CRIMSON EYEGORES ONLY FEAR THE PRISM CANNON
+aff_2D_benches_near	2D raised bench near — player beside bench edge (blocking prop, no prompt)
+aff_2D_crimson_near	2D crimson Eyegore near — red sentinel awake, player below (proximity)
+aff_2D_crimson_immune	2D crimson Eyegore — basic bullets deflect (IMMUNE), HP unchanged
+aff_2E_knights_idle	2E spectral knights idle — 4 knight statues at corners, Popos + red Eyegores, 6 pots
+aff_2E_pots_near	2E pots near — player beside a pot in the south row (prompt SHOOT THE URN)
+aff_2E_knights_near	2E spectral knight near — knight statue at NW corner (blocking prop, no prompt)
+aff_lock_on_enemy	Lock-on affordance — reticle on MIRROR EYEGORE, 60/120 charge, HUD lock status
+aff_beam_fire	Prism beam fire — beam + impact flash + RECOVERING HUD
+aff_beam_impact	Prism beam impact — target destruction + beam midpoint
+map_1G_map_chest	1G Map chest opened — PALACE MAP + ENERGY TRIGGER SHARD floats, shard 1 + Map, Bryssa dialogue (line 1)
+map_1K_compass_chest	1K Compass chest opened — COMPASS + ENERGY TRIGGER SHARD floats, shard 2 + Compass, Bryssa dialogue (line 1)
+map_1K_compass_chest_nomap	1K Compass chest opened without Map — COMPASS float + compass dialogue (line 1)
+map_no_map_toast	TAB without Map — NO MAP - CHART ROOM HOLDS IT toast, no overlay
+map_compass_ping_toast	Compass ping on real door entry 1O→1P — toast COMPASS: A FLOOR SHARD IS HERE + HUD chips/wayfinder
+map_overlay_map_only	Map overlay — Map only (early): visited 1A/1B/1C/1G, no Compass; unknown rooms dim, 1G current YOU, lock states, no marks/path; COMPASS WILL MARK WHAT REMAINS
+map_overlay_map_compass_mid	Map overlay — Map + Compass mid (current 1C): 1G/1K opened, 1D W switch open (7/8), 1 small key; target 1M (nearest key source), route 1C→1L→1M, marks on remaining objectives
+map_compass_hud_2A	Compass HUD + wayfinder at the 2A door — [TAB] MAP / compass chips, target 2F, gold chevrons + 2F pill on the W door
+map_overlay_map_compass_late	Map overlay — Map + Compass late / pre-boss (current 2E): all 20 rooms visited, all locks open, 2 keys/Big Key/Cannon/4-of-4 shards; target 2F (THE LOOKING-GLASS), route 2E→2F, only MK_BOSS remains
+map_2F_no_overlay	2F boss phase — TAB/M map overlay disabled; boss arena + boss HUD only (map/compass chips hidden)
+map_overlay_frozen	Map overlay open in 2B — gameplay frozen: player cannot move/fire, enemies and bullets hold still under the overlay
+map_compass_door_1A	Compass wayfinder at a door (1A N door, Compass only — no Map yet) — target 1G, gold chevrons + 1G pill on the door toward the chart room; compass chip only

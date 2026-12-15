@@ -101,12 +101,14 @@ static bool renderBgm(AudioEngine& eng, const std::string& mode, double seconds,
     int total = (int)std::ceil(seconds * SAMPLE_RATE);
     out.clear();
     out.reserve(total);
-    std::vector<float> block(1024, 0.0f);
+    // v1.2.31.1: AudioEngine 输出已改为立体声（L/R 交错），这里按帧渲染后下混成单声道试听。
+    std::vector<float> block(2048, 0.0f);
+    const int kFrames = 1024;
     while ((int)out.size() < total) {
-        int n = std::min((int)block.size(), total - (int)out.size());
-        std::fill(block.begin(), block.begin() + n, 0.0f);
-        eng.audioCB((Uint8*)block.data(), n * (int)sizeof(float));
-        out.insert(out.end(), block.begin(), block.begin() + n);
+        int n = std::min(kFrames, total - (int)out.size());
+        std::fill(block.begin(), block.begin() + n * 2, 0.0f);
+        eng.audioCB((Uint8*)block.data(), n * 2 * (int)sizeof(float));
+        for (int i = 0; i < n; ++i) out.push_back(block[i * 2] * 0.5f + block[i * 2 + 1] * 0.5f);
     }
     return true;
 }
@@ -123,12 +125,13 @@ static bool renderSfx(AudioEngine& eng, void (AudioEngine::*fn)(), double second
     int total = (int)std::ceil(seconds * SAMPLE_RATE);
     out.clear();
     out.reserve(total);
-    std::vector<float> block(1024, 0.0f);
+    std::vector<float> block(2048, 0.0f);
+    const int kFrames = 1024;
     while ((int)out.size() < total) {
-        int n = std::min((int)block.size(), total - (int)out.size());
-        std::fill(block.begin(), block.begin() + n, 0.0f);
-        eng.audioCB((Uint8*)block.data(), n * (int)sizeof(float));
-        out.insert(out.end(), block.begin(), block.begin() + n);
+        int n = std::min(kFrames, total - (int)out.size());
+        std::fill(block.begin(), block.begin() + n * 2, 0.0f);
+        eng.audioCB((Uint8*)block.data(), n * 2 * (int)sizeof(float));
+        for (int i = 0; i < n; ++i) out.push_back(block[i * 2] * 0.5f + block[i * 2 + 1] * 0.5f);
     }
     return true;
 }

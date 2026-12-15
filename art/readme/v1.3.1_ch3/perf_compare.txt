@@ -1,0 +1,20 @@
+Ch3 art perf compare — BEFORE vs AFTER (ms/frame, 800x600 software renderer, warmup=40 iters=160)
+delta = after - before (negative = faster); budget: avg_draw < 12.0 ms
+scenario            b_avg    b_p95    a_avg    a_p95    d_avg    d_p95  a_frame      ok
+------------------------------------------------------------------------------------------------
+1A_intro             7.57     7.82    10.76    11.25    +3.19    +3.43    10.76    PASS
+1D_skulls            6.51     6.72     9.01     9.11    +2.50    +2.39     9.01    PASS
+1E_monoliths            -        -     8.48     8.63        -        -     8.48 after-only PASS
+1G_chart                -        -     6.70     6.93        -        -     6.70 after-only PASS
+1J_ambush            5.35     5.52     7.52     7.61    +2.17    +2.09     7.52    PASS
+1K_compass              -        -     6.55     6.67        -        -     6.55 after-only PASS
+1N_guard                -        -     7.64     7.71        -        -     7.64 after-only PASS
+1O_lit               7.89     8.11    10.07    10.18    +2.18    +2.07    10.07    PASS
+1P_shard             4.38     4.43     6.28     6.34    +1.90    +1.91     6.28    PASS
+2B_plates            4.51     4.59     6.49     6.57    +1.98    +1.98     6.49    PASS
+2C_orbs              4.81     4.92     7.27     7.34    +2.46    +2.42     7.27    PASS
+2E_swarm             4.99     5.12     7.87     7.92    +2.88    +2.80     7.87    PASS
+2F_boss_p3           6.87     7.81     9.77    10.83    +2.90    +3.02     9.77    PASS
+2F_cutscene_500     11.11    11.24    13.93    14.06    +2.82    +2.82    13.93    SLOW
+compass_hud_2A          -        -     7.08     7.17        -        -     7.08 after-only PASS
+map_overlay_2B          -        -    11.07    11.35        -        -    11.07 after-only PASS

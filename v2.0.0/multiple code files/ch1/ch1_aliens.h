@@ -45,6 +45,8 @@ public:
 
     void spawnAlien(int score) {
         Ch1Alien a;
+        a.defeated = false;
+        for (int i = 0; i < 4; ++i) a.behaviorData[i] = 0;
         a.targetT = 0.15 + (rand() % 700) / 1000.0;
         a.enterFrame = 0;
         a.enterDuration = 20 + rand() % 25;
@@ -82,6 +84,8 @@ public:
 
     void spawnAlienFromBoss(double bossX, double bossY, int score) {
         Ch1Alien a;
+        a.defeated = false;
+        for (int i = 0; i < 4; ++i) a.behaviorData[i] = 0;
         a.startT = (bossX - perspLeft(bossY)) / perspWidth(bossY);
         if (a.startT < 0.1) a.startT = 0.1;
         if (a.startT > 0.9) a.startT = 0.9;

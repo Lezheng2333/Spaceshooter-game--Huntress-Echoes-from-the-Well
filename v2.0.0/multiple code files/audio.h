@@ -4,17 +4,40 @@
 
 #include "player.h"
 #include "types.h"
+#include "ch2/ch2_cutscene_audio.h"
+#include "ch3/ch3_audio.h"
 
 
 // ============== AudioEngine 类 ==============
 class AudioEngine {
-    enum MusicMode { MUSIC_SILENT, MUSIC_CH1, MUSIC_CH2, MUSIC_BOSS, MUSIC_TITLE, MUSIC_UPGRADE };
+    // 注意：MUSIC_CH1..MUSIC_BOSS 的枚举值被 runSynthesisSelfTest 的 mode 巡检依赖，
+    // 新风格一律追加在末尾（MUSIC_CH3）。
+    enum MusicMode { MUSIC_SILENT, MUSIC_CH1, MUSIC_CH2, MUSIC_BOSS, MUSIC_TITLE, MUSIC_UPGRADE, MUSIC_CUTSCENE, MUSIC_CH3 };
 
     SDL_AudioDeviceID audioDev;
     std::atomic<int> bgmVolume, sfxVolume, eqLow, eqMid, eqHigh;
     std::atomic<bool> bossMusicOn, ch2Bgm, bgmOff, startBgm, upgradeMusicOn;
     std::atomic<int> musicIntensity;
+    // 第二章结尾过场：8 场景循环配乐（独立采样时钟）+ 环境床；一次性音效由过场帧触发
+    Ch2CutsceneAudio cutAudio;
+    std::atomic<bool> cutsceneMusicOn;
+    std::atomic<int> cutsceneScene;
+    // 第三章镜宫：5 场景无缝循环配乐（独立采样时钟，复用 cutL/cutR 立体声总线）
+    Ch3Music ch3Audio;
+    std::atomic<bool> ch3Bgm;
+    std::atomic<int> ch3Scene;
+    std::vector<float> monoMix;     // 内部单声道混音总线（其余系统都是 mono）
+    std::vector<float> cutL, cutR;  // 过场 BGM 的立体声总线
     std::vector<ActiveSound> activeSnd;
+    // 延迟音效队列（fanfare / 序列音）：playEvents 在主线程入队，audioCB 到点转入 activeSnd。
+    struct PendingSfx {
+        int delaySamples;
+        float freq, sweepEnd;
+        int durMs;
+        float vol;
+        int type, band;
+    };
+    std::vector<PendingSfx> pendingSnd;
 
     // Demo-style step sequencer voices.  Music is generated inside the audio
     // callback, so these are not game state and are intentionally not saved.
@@ -31,6 +54,8 @@ class AudioEngine {
     int teletypeIndex;
     int sphereTickIndex;
     int shardIndex;
+    int ch3PrismTickIndex;   // 2 秒棱镜充能的上升 tick 阶梯
+    int ch3DarkTalkIndex;    // 暗布丽莎语音 blip 的音高轮换
 
     // Voice channel (narration / dialogue WAV clips, normalized mono 44.1k)
     struct VoiceClip {
@@ -446,20 +471,40 @@ class AudioEngine {
     }
 
     void audioCB(Uint8* stream, int len) {
-        float* buf = (float*)stream;
-        int n = len / (int)sizeof(float);
-        memset(buf, 0, len);
+        // 输出为立体声；内部仍以单声道总线混合其余所有系统，最后再与过场 BGM 的 L/R 合并。
+        int frames = len / (2 * (int)sizeof(float));
+        if (frames <= 0) return;
+        if (frames > (int)monoMix.size()) frames = (int)monoMix.size();
+        float* buf = monoMix.data();
+        std::memset(buf, 0, (size_t)frames * sizeof(float));
+        for (int i = 0; i < frames; ++i) { cutL[i] = 0.0f; cutR[i] = 0.0f; }
 
-        int desiredMode = upgradeMusicOn.load() ? MUSIC_UPGRADE
+        // ---- 延迟音效（fanfare / 序列音）：到点后转入 activeSnd ----
+        // 回调内只做交换/出队，不分配也不加锁（延迟队列上限 64）。
+        for (size_t pi = 0; pi < pendingSnd.size(); ) {
+            pendingSnd[pi].delaySamples -= frames;
+            if (pendingSnd[pi].delaySamples <= 0) {
+                const PendingSfx& p = pendingSnd[pi];
+                pushSfxNoLock(p.freq, p.sweepEnd, p.durMs, p.vol, p.type, p.band);
+                pendingSnd[pi] = pendingSnd.back();
+                pendingSnd.pop_back();
+            } else {
+                ++pi;
+            }
+        }
+
+        int desiredMode = cutsceneMusicOn.load() ? MUSIC_CUTSCENE
+                        : (upgradeMusicOn.load() ? MUSIC_UPGRADE
                         : (bossMusicOn.load() ? MUSIC_BOSS
                         : (ch2Bgm.load() ? MUSIC_CH2
-                        : (startBgm.load() ? MUSIC_TITLE : MUSIC_CH1)));
+                        : (ch3Bgm.load() ? MUSIC_CH3
+                        : (startBgm.load() ? MUSIC_TITLE : MUSIC_CH1)))));
         int intensity = musicIntensity.load();
         int bgmVol = bgmVolume.load();
         float voiceDuck = voiceClips.empty() ? 1.0f : 0.38f;
         float bgmScale = bgmVol * bgmVol / 60.0f * voiceDuck;
         const float fadeStep = 1.0f / 8820.0f; // 200 ms fade, avoids pause/phase hard cuts
-        for (int i = 0; i < n; ++i) {
+        for (int i = 0; i < frames; ++i) {
             if (desiredMode != currentMusicMode) {
                 musicGain -= fadeStep;
                 if (musicGain <= 0.0f) {
@@ -473,8 +518,26 @@ class AudioEngine {
                 musicGain += fadeStep;
                 if (musicGain > 1.0f) musicGain = 1.0f;
             }
-            if (currentMusicMode != MUSIC_SILENT && musicGain > 0.0f)
+            if (currentMusicMode != MUSIC_SILENT && currentMusicMode != MUSIC_CUTSCENE &&
+                currentMusicMode != MUSIC_CH3 &&
+                musicGain > 0.0f)
                 buf[i] = renderMusicSample(currentMusicMode, intensity) * bgmScale * musicGain;
+        }
+
+        // ---- 第二章结尾过场：可循环 BGM（独立时钟；ESC 暂停时冻结，自动播放时持续循环）----
+        if (currentMusicMode == MUSIC_CUTSCENE && !bgmOff.load() && musicGain > 0.0f) {
+            cutAudio.setScene(cutsceneScene.load());
+            cutAudio.renderStereo(cutL.data(), cutR.data(), frames);
+            float g = bgmScale * musicGain;
+            for (int i = 0; i < frames; ++i) { cutL[i] *= g; cutR[i] *= g; }
+        }
+
+        // ---- 第三章镜宫：5 场景无缝循环 BGM（独立时钟；立体声总线复用 cutL/cutR）----
+        if (currentMusicMode == MUSIC_CH3 && !bgmOff.load() && musicGain > 0.0f) {
+            ch3Audio.setScene(ch3Scene.load());
+            ch3Audio.renderStereo(cutL.data(), cutR.data(), frames);
+            float g = bgmScale * musicGain;
+            for (int i = 0; i < frames; ++i) { cutL[i] *= g; cutR[i] *= g; }
         }
 
         float eqGain[3];
@@ -485,10 +548,9 @@ class AudioEngine {
 
         for (auto& s : activeSnd) {
             if (s.samplesLeft <= 0) continue;
-            int process = n < s.samplesLeft ? n : s.samplesLeft;
+            int process = frames < s.samplesLeft ? frames : s.samplesLeft;
             for (int i = 0; i < process; ++i) {
                 float t = 1.0f - (float)s.samplesLeft / s.totalSamples;
-                // 快速 attack + 指数式尾音，比旧的线性 env 更像真实冲击/拨弦。
                 float env = (t < 0.012f) ? (t / 0.012f) : std::pow(1.0f - t, 1.45f);
                 if (env < 0.0f) env = 0.0f;
 
@@ -534,27 +596,40 @@ class AudioEngine {
                 s.samplesLeft--;
             }
         }
-        // Voice clips (narration / dialogue): mono 44.1k float
+        // Voice clips (narration / dialogue): mono 44.1k float，居中
         for (auto& v : voiceClips) {
             if (!v.active) continue;
-            for (int i = 0; i < n && v.pos < (Uint32)v.samples.size(); ++i, ++v.pos) {
+            for (int i = 0; i < frames && v.pos < (Uint32)v.samples.size(); ++i, ++v.pos) {
                 buf[i] += v.samples[v.pos] * voiceGain;
             }
         }
         voiceClips.erase(std::remove_if(voiceClips.begin(), voiceClips.end(),
             [](const VoiceClip& v){ return v.pos >= v.samples.size(); }), voiceClips.end());
-        // Smooth master limiter: retains impact detail where the old hard clip flattened peaks.
-        for (int i = 0; i < n; ++i)
+        // Smooth master limiter
+        for (int i = 0; i < frames; ++i)
             buf[i] = 0.96f * tanhf(buf[i] / 0.96f);
         activeSnd.erase(std::remove_if(activeSnd.begin(), activeSnd.end(),
             [](const ActiveSound& s){ return s.samplesLeft <= 0; }), activeSnd.end());
+
+        // ---- 立体声输出：中置单声道 + 过场 BGM 的 L/R ----
+        float* out = (float*)stream;
+        for (int i = 0; i < frames; ++i) {
+            float l = buf[i] + cutL[i];
+            float r = buf[i] + cutR[i];
+            out[i * 2]     = 0.96f * tanhf(l / 0.96f);
+            out[i * 2 + 1] = 0.96f * tanhf(r / 0.96f);
+        }
     }
+
 
 public:
     AudioEngine() : audioDev(0), bgmVolume(7), sfxVolume(7),
                     eqLow(0), eqMid(0), eqHigh(0), bossMusicOn(false),
                     ch2Bgm(false), bgmOff(false), startBgm(false), upgradeMusicOn(false), musicIntensity(0),
+                    cutsceneMusicOn(false), cutsceneScene(0),
+                    ch3Bgm(false), ch3Scene(0),
                     lastSeqStep(-1), teletypeIndex(0), sphereTickIndex(0), shardIndex(0),
+                    ch3PrismTickIndex(0), ch3DarkTalkIndex(0),
                     voiceGain(0.9f), currentMusicMode(MUSIC_CH1), musicGain(0.0f),
                     bgmPhase(0), bgmPulsePhase(0), bgmHarmonyPhase(0), bgmDrumPhase(0),
                     bgmPadPhase0(0), bgmPadPhase1(0), bgmPadPhase2(0),
@@ -563,11 +638,15 @@ public:
                     noiseState(0x9E3779B9u), ch2BassIdx(-1), ch2BassLen(0),
                     ch2BassFreq(0), ch2BassPhase(0) {
         activeSnd.reserve(48);
+        pendingSnd.reserve(64);
+        monoMix.resize(4096);
+        cutL.resize(4096);
+        cutR.resize(4096);
         SDL_AudioSpec want;
         SDL_memset(&want, 0, sizeof(want));
         want.freq = 44100;
         want.format = AUDIO_F32;
-        want.channels = 1;
+        want.channels = 2;          // v1.2.31.1：立体声输出（过场 BGM 有真实声场，其余音频居中）
         want.samples = 1024;
         want.callback = sdlAudioCB;
         want.userdata = this;
@@ -692,6 +771,391 @@ private:
     }
 
 public:
+    // ---- 开发用：把第二章结尾过场的实际混音（音乐+环境+音效）离线渲染成 WAV ----
+    // 时间轴与 ch2/ch2_ending.h 同步：T_DONE = 4680 帧（78.0 秒，60 FPS）；
+    // 场景表与 Ch2EndingCutscene::getMusicScene() 一致（8 场景），
+    // 事件音效表与 update() 的事件块逐条一致（含末尾的周期环境音）。
+    // 用于审听 / 频谱复核；不影响任何游戏状态，结束后恢复原音频设置。
+    bool renderCutsceneToWav(const char* path, int frames) {
+        if (!audioDev) return false;
+        // 与 ch2/ch2_ending.h 的 T_* 常量同步（audio.h 先于 ch2_ending.h 被包含，
+        // 不能直接引用 Ch2EndingCutscene；改时间轴时两处一起改）。
+        const int T_RELIEF = 150, T_SILENCE = 450, T_ANOMALY = 690, T_HOLE = 1160,
+                  T_ESCAPE = 1620, T_TETHER = 1870, T_SNAP = 2150, T_LOSS = 2460,
+                  T_SINK = 2980, T_COLLAPSE = 3300, T_IMPLODE = 3540,
+                  T_RETRIEVE = 3840, T_ATTACH = 4020, T_TURN_LEAVE = 4100, T_FADE = 4440;
+        SDL_PauseAudioDevice(audioDev, 1);
+        SDL_LockAudioDevice(audioDev);
+        bool ob = bossMusicOn.load(), oc = ch2Bgm.load(), oof = bgmOff.load();
+        bool os = startBgm.load(), ou = upgradeMusicOn.load();
+        bool o3 = ch3Bgm.load();
+        int o3s = ch3Scene.load();
+        int oi = musicIntensity.load(), osc = cutsceneScene.load();
+        std::vector<ActiveSound> sndBackup = activeSnd;
+        std::vector<PendingSfx> pendingBackup = pendingSnd;
+        activeSnd.clear();
+        pendingSnd.clear();
+        bossMusicOn = false; ch2Bgm = false; startBgm = false; upgradeMusicOn = false; ch3Bgm = false;
+        bgmOff = false; musicIntensity = 0;
+        resetMusicState(MUSIC_CH1); musicGain = 0.0f;
+        setCutsceneMusic(true);
+        cutsceneScene = Ch2CutsceneAudio::SC_SILENCE;
+        std::vector<float> stereo;
+        stereo.reserve((size_t)frames * 735 * 2);
+        std::vector<float> block(735 * 2);
+        float peak = 0.0f;
+        double sumSq = 0.0;
+        long long hotSamples = 0;      // |v| >= 0.9 的样本数（贴近限幅器 → 近似削顶）
+        int silentFrames = 0;
+
+        // ---- 事件音效：逐条镜像 AudioEngine::snd* 的参数（直接入队，不再加锁）----
+        // 若改了上面的 snd* 定义或 ch2_ending.h 的事件表，这里同步更新。
+        uint32_t crackleSeed = 0x1F123BB5u;
+        auto sfxCutsceneBlast = [&]() {          // sndCutsceneBlast
+            pushSfxNoLock(58.0f, 18.0f, 1600, 0.26f, 0, 0);
+            pushSfxNoLock(240.0f, 40.0f, 1200, 0.12f, 2, 0);
+            pushSfxNoLock(900.0f, 120.0f, 700, 0.070f, 6, 1);
+            pushSfxNoLock(3200.0f, 500.0f, 420, 0.028f, 6, 2);
+            pushSfxNoLock(70.0f, 30.0f, 900, 0.140f, 3, 0);
+        };
+        auto sfxMetalGroan = [&]() {             // sndMetalGroan
+            pushSfxNoLock(46.0f, 38.0f, 900, 0.070f, 3, 0);
+            pushSfxNoLock(180.0f, 120.0f, 650, 0.028f, 6, 0);
+            pushSfxNoLock(560.0f, 340.0f, 420, 0.010f, 0, 1);
+        };
+        auto sfxGlassBlowout = [&]() {           // sndGlassBlowout
+            pushSfxNoLock(4200.0f, 900.0f, 520, 0.060f, 6, 2);
+            pushSfxNoLock(1800.0f, 2400.0f, 360, 0.030f, 4, 2);
+            for (int i = 0; i < 4; ++i)
+                pushSfxNoLock(2400.0f + i * 430.0f, 1600.0f + i * 220.0f, 90, 0.014f, 0, 2);
+        };
+        auto sfxDebrisRain = [&]() {             // sndDebrisRain
+            pushSfxNoLock(120.0f, 60.0f, 260, 0.070f, 6, 0);
+            pushSfxNoLock(320.0f, 140.0f, 160, 0.024f, 3, 1);
+            pushSfxNoLock(900.0f, 300.0f, 90, 0.012f, 6, 2);
+        };
+        auto sfxDebrisLand = [&]() {             // sndDebrisLand
+            pushSfxNoLock(146.83f, 110.0f, 32, 0.055f, 4, 1);
+            pushSfxNoLock(1100.0f, 420.0f, 10, 0.012f, 6, 2);
+        };
+        auto sfxDebrisRumble = [&]() {           // sndDebrisRumble
+            pushSfxNoLock(55.0f, 35.0f, 150, 0.100f, 0, 0);
+            pushSfxNoLock(120.0f, 70.0f, 130, 0.035f, 6, 1);
+        };
+        auto sfxAlarmPulse = [&]() {             // sndAlarmPulse
+            pushSfxNoLock(880.0f, 440.0f, 120, 0.013f, 1, 1);
+            pushSfxNoLock(440.0f, 220.0f, 90, 0.008f, 0, 1);
+        };
+        auto sfxSystemTalk = [&]() {             // sndSystemTalk
+            pushSfxNoLock(1000.0f, 0.0f, 10, 0.05f, 0, 2);
+        };
+        auto sfxSignalLock = [&]() {             // sndSignalLock
+            pushSfxNoLock(760.0f, 1140.0f, 160, 0.030f, 4, 2);
+            pushSfxNoLock(1140.0f, 1520.0f, 240, 0.020f, 0, 2);
+        };
+        auto sfxCommsBeam = [&]() {              // sndCommsBeam
+            pushSfxNoLock(520.0f, 780.0f, 260, 0.034f, 4, 2);
+            pushSfxNoLock(1040.0f, 1560.0f, 200, 0.014f, 0, 2);
+            pushSfxNoLock(130.0f, 98.0f, 300, 0.026f, 0, 0);
+        };
+        auto sfxGravityBirth = [&]() {           // sndGravityBirth
+            pushSfxNoLock(38.0f, 24.0f, 1800, 0.22f, 3, 0);
+            pushSfxNoLock(96.0f, 50.0f, 1500, 0.080f, 0, 0);
+            pushSfxNoLock(2600.0f, 1400.0f, 900, 0.018f, 6, 2);
+        };
+        auto sfxGravityPulse = [&]() {           // sndGravityPulse
+            pushSfxNoLock(46.0f, 30.0f, 430, 0.100f, 0, 0);
+            pushSfxNoLock(210.0f, 118.0f, 300, 0.022f, 3, 1);
+            pushSfxNoLock(880.0f, 420.0f, 180, 0.010f, 6, 2);
+        };
+        auto sfxGravityStrain = [&]() {          // sndGravityStrain
+            pushSfxNoLock(72.0f, 126.0f, 260, 0.048f, 3, 0);
+            pushSfxNoLock(320.0f, 190.0f, 180, 0.018f, 6, 2);
+        };
+        auto sfxGravityRiser = [&]() {           // sndGravityRiser
+            pushSfxNoLock(44.0f, 180.0f, 2200, 0.120f, 3, 0);
+            pushSfxNoLock(220.0f, 880.0f, 2000, 0.040f, 0, 1);
+            pushSfxNoLock(1400.0f, 2600.0f, 1600, 0.012f, 6, 2);
+        };
+        auto sfxHullCrack = [&]() {              // sndHullCrack
+            pushSfxNoLock(80.0f, 40.0f, 220, 0.090f, 6, 0);
+            pushSfxNoLock(1900.0f, 600.0f, 110, 0.022f, 6, 2);
+            pushSfxNoLock(240.0f, 90.0f, 180, 0.030f, 3, 1);
+        };
+        auto sfxThrusterBurst = [&]() {          // sndThrusterBurst
+            pushSfxNoLock(90.0f, 140.0f, 180, 0.040f, 6, 0);
+            pushSfxNoLock(300.0f, 180.0f, 120, 0.016f, 3, 1);
+        };
+        auto sfxWingmanLock = [&]() {            // sndWingmanLock
+            pushSfxNoLock(720.0f, 1720.0f, 220, 0.034f, 4, 2);
+            pushSfxNoLock(1440.0f, 2200.0f, 120, 0.012f, 0, 2);
+        };
+        auto sfxFireCrackle = [&]() {            // sndFireCrackle
+            // 游戏内用 noiseState 抖动音高；离线用确定性 LCG 近似（听感等价即可）
+            crackleSeed = crackleSeed * 1664525u + 1013904223u;
+            pushSfxNoLock(700.0f + (float)(crackleSeed % 900u), 300.0f, 40, 0.016f, 6, 2);
+            pushSfxNoLock(120.0f, 80.0f, 70, 0.010f, 6, 1);
+        };
+        auto sfxExplosionSmall = [&]() {         // sndExplosionSmall
+            pushSfxNoLock(2400.0f, 380.0f, 30, 0.10f, 6, 2);
+            pushSfxNoLock(780.0f, 180.0f, 24, 0.11f, 2, 2);
+            pushSfxNoLock(160.0f, 70.0f, 38, 0.075f, 0, 1);
+        };
+        auto sfxBell = [&]() {                   // sndBell
+            pushSfxNoLock(2637.0f, 2637.0f, 1500, 0.018f, 0, 2);
+            pushSfxNoLock(3951.0f, 3951.0f, 900, 0.007f, 0, 2);
+            pushSfxNoLock(1318.5f, 1318.5f, 700, 0.011f, 0, 2);
+        };
+        auto sfxHeartbeat = [&]() {              // sndHeartbeat
+            pushSfxNoLock(58.0f, 42.0f, 180, 0.170f, 1, 0);
+            pushSfxNoLock(52.0f, 37.0f, 230, 0.110f, 1, 0);
+        };
+        auto sfxBlackHoleCollapse = [&]() {      // sndBlackHoleCollapse
+            pushSfxNoLock(1800.0f, 40.0f, 900, 0.240f, 3, 0);
+            pushSfxNoLock(300.0f, 58.0f, 700, 0.100f, 5, 0);
+            pushSfxNoLock(5200.0f, 800.0f, 500, 0.020f, 6, 2);
+            pushSfxNoLock(44.0f, 22.0f, 620, 0.150f, 2, 0);
+        };
+        auto sfxImplosion = [&]() {              // sndImplosion
+            pushSfxNoLock(120.0f, 20.0f, 1900, 0.280f, 3, 0);
+            pushSfxNoLock(46.0f, 16.0f, 1500, 0.200f, 0, 0);
+            pushSfxNoLock(2600.0f, 300.0f, 900, 0.030f, 6, 2);
+            pushSfxNoLock(180.0f, 60.0f, 1100, 0.080f, 2, 0);
+        };
+        auto sfxMagLock = [&]() {                // sndMagLock
+            pushSfxNoLock(150.0f, 90.0f, 220, 0.060f, 5, 0);
+            pushSfxNoLock(880.0f, 660.0f, 280, 0.020f, 4, 2);
+            pushSfxNoLock(60.0f, 60.0f, 420, 0.030f, 0, 0);
+        };
+        auto sfxTransitionSwell = [&]() {        // sndTransitionSwell
+            pushSfxNoLock(190.0f, 760.0f, 500, 0.040f, 3, 1);
+            pushSfxNoLock(85.0f, 48.0f, 600, 0.055f, 0, 0);
+            pushSfxNoLock(380.0f, 1100.0f, 380, 0.018f, 6, 2);
+        };
+
+        for (int f = 0; f < frames; ++f) {
+            // 与 Ch2EndingCutscene::getMusicScene() 完全一致的 8 场景表
+            int scene;
+            if (f < T_RELIEF) scene = 1;                    // 爆炸余波：静，音效主导
+            else if (f < T_SILENCE) scene = 0;              // 假胜利
+            else if (f < T_ANOMALY) scene = 1;              // 寂静
+            else if (f < T_HOLE) scene = 2;                 // 异常渐起
+            else if (f < T_ESCAPE) scene = 3;               // 黑洞成形
+            else if (f < T_LOSS) scene = 4;                 // 外逃 / 拖缆 / 缆断
+            else if (f < T_SINK) scene = 5;                 // 失去 / 慢镜头
+            else if (f < T_SINK + 200) scene = 1;           // 跨视界后的黑暗：只剩心跳/银铃
+            else if (f < T_COLLAPSE) scene = 5;             // 独自漂移
+            else if (f < T_RETRIEVE) scene = 6;             // 坍缩 / 内爆
+            else if (f < T_FADE) scene = 7;                 // 归航 / 回收阵列
+            else scene = 1;                                 // 淡出
+            cutsceneScene = scene;
+
+            // ---- 一次性事件音效：逐条镜像 ch2_ending.h::update() 的事件块 ----
+            // 开场：与 Boss 死亡演出最后一帧的白闪/冲击环衔接
+            if (f == 2) { sfxCutsceneBlast(); sfxDebrisRumble(); }
+            if (f == 16) sfxMetalGroan();
+            if (f == 26) sfxGlassBlowout();
+            if (f == 70) { sfxDebrisRain(); sfxMetalGroan(); }
+            if (f == 96) sfxDebrisLand();
+            if (f == 118) sfxDebrisLand();
+
+            // 假胜利：阵列上线 / 绿色确认 / 扫掠 / 银铃第一次轻响
+            if (f == T_RELIEF - 42) sfxSystemTalk();
+            if (f == T_RELIEF - 6) sfxSignalLock();
+            if (f == T_RELIEF + 48) sfxCommsBeam();
+            if (f == T_RELIEF + 92) sfxBell();
+            if (f == T_RELIEF + 150) sfxSystemTalk();
+
+            // 寂静：只留极轻的落物/系统声（避免误以为音频卡死）
+            if (f == T_SILENCE + 38) sfxDebrisLand();
+            if (f == T_SILENCE + 105) sfxSystemTalk();
+            if (f == T_SILENCE + 168) sfxCommsBeam();
+
+            // 异常渐起：绿灯闪烁 → 金属呻吟 → 引力脉冲 → 警报 → 起升
+            if (f == T_ANOMALY) sfxSystemTalk();
+            if (f == T_ANOMALY + 42) sfxMetalGroan();
+            if (f == T_ANOMALY + 86) sfxGravityPulse();
+            if (f == T_ANOMALY + 130) sfxAlarmPulse();
+            if (f == T_ANOMALY + 170) sfxDebrisLand();
+            if (f == T_ANOMALY + 208) sfxGravityRiser();
+            if (f == T_ANOMALY + 280) sfxSystemTalk();
+            if (f == T_ANOMALY + 326) sfxGravityPulse();
+            if (f == T_ANOMALY + 364) sfxMetalGroan();
+            if (f == T_ANOMALY + 404) sfxHullCrack();
+            if (f == T_ANOMALY + 440) sfxGravityPulse();
+
+            // 黑洞成形：穹顶破口 / 残火 / 警报 / 引力脉冲
+            if (f == T_HOLE) sfxGravityBirth();
+            if (f == T_HOLE + 28) sfxGlassBlowout();
+            if (f == T_HOLE + 62) { sfxMetalGroan(); sfxDebrisRain(); }
+            if (f == T_HOLE + 100) { sfxHullCrack(); sfxAlarmPulse(); }
+            if (f == T_HOLE + 150) sfxGravityPulse();
+            if (f == T_HOLE + 190) sfxDebrisRain();
+            if (f == T_HOLE + 230) sfxHullCrack();
+            if (f == T_HOLE + 270) sfxAlarmPulse();
+            if (f == T_HOLE + 310) sfxGravityPulse();
+            if (f == T_HOLE + 350) sfxMetalGroan();
+            if (f == T_HOLE + 390) sfxDebrisRain();
+            if (f == T_HOLE + 420) sfxGravityPulse();
+            if (f == T_ESCAPE - 34) sfxThrusterBurst();
+
+            // 外逃：全推力 / 引擎故障 / 能量缆发射→绷紧→断裂 / 折返
+            if (f == T_ESCAPE) sfxThrusterBurst();
+            if (f == T_ESCAPE + 52) sfxAlarmPulse();
+            if (f == T_ESCAPE + 82) sfxGravityStrain();
+            if (f == T_ESCAPE + 112) sfxHullCrack();
+            if (f == T_ESCAPE + 142) sfxGravityPulse();
+            if (f == T_ESCAPE + 172) sfxThrusterBurst();
+            if (f == 1700) sfxHullCrack();                  // 教练机引擎彻底熄火
+            if (f == 1706) sfxThrusterBurst();              // 熄火前最后两下咳嗽
+            if (f == T_TETHER - 28) sfxGravityStrain();
+            if (f == T_TETHER - 10) sfxWingmanLock();
+            if (f == T_TETHER) sfxCommsBeam();
+            if (f == T_TETHER + 10) sfxSignalLock();
+            if (f == T_TETHER + 52) sfxGravityStrain();
+            if (f == T_TETHER + 102) sfxThrusterBurst();
+            if (f == T_TETHER + 152) sfxGravityStrain();
+            if (f == T_TETHER + 176) { sfxHullCrack(); sfxFireCrackle(); }
+            if (f == T_TETHER + 206) sfxGravityStrain();
+            if (f == T_TETHER + 246) sfxHullCrack();
+            if (f == T_SNAP) { sfxHullCrack(); sfxExplosionSmall(); sfxMetalGroan(); }
+            if (f == T_SNAP + 12) sfxGravityStrain();
+            if (f == T_SNAP + 44) sfxThrusterBurst();
+            if (f == 2250) sfxThrusterBurst();
+            if (f == 2292) sfxGravityStrain();
+            if (f == 2342) sfxSignalLock();                 // 教练机翼灯最后闪两下
+            if (f == 2382) { sfxThrusterBurst(); sfxHullCrack(); }  // 最后一次喷焰（不是爆炸）
+            if (f == 2424) sfxGravityStrain();
+
+            // 失去：慢镜头 → 跨视界（银铃 / 心跳）→ 黑暗
+            if (f == T_LOSS) sfxGravityPulse();
+            if (f == T_LOSS + 120) sfxGravityStrain();
+            if (f == T_LOSS + 240) { sfxGravityPulse(); sfxMetalGroan(); }
+            if (f == T_LOSS + 380) sfxGravityStrain();
+            if (f == T_LOSS + 460) sfxHullCrack();
+            if (f == T_SINK) { sfxGravityPulse(); sfxBell(); sfxHeartbeat(); }
+            if (f == T_SINK + 40) sfxHeartbeat();
+            if (f == T_SINK + 110) sfxHeartbeat();
+
+            // 坍缩：黑洞收缩 → 内爆（白闪 + 冲击环）→ 碎片雨
+            if (f == T_COLLAPSE) { sfxGravityPulse(); sfxDebrisRumble(); }
+            if (f == T_COLLAPSE + 100) sfxGravityStrain();
+            if (f == T_COLLAPSE + 160) sfxGravityStrain();
+            if (f == T_IMPLODE - 110) sfxGravityRiser();
+            if (f == T_IMPLODE) { sfxBlackHoleCollapse(); sfxImplosion(); }
+            if (f == T_IMPLODE + 8) sfxDebrisRain();
+            if (f == T_IMPLODE + 40) sfxDebrisRain();
+            if (f == T_IMPLODE + 90) sfxMetalGroan();
+            if (f == T_IMPLODE + 150) sfxDebrisLand();
+            if (f == T_IMPLODE + 210) sfxDebrisLand();
+
+            // 归航：回收阵列 → 磁锁接合 → 独自离开
+            if (f == T_RETRIEVE) sfxSystemTalk();
+            if (f == T_RETRIEVE + 60) sfxCommsBeam();
+            if (f == T_RETRIEVE + 112) sfxMagLock();
+            if (f == T_ATTACH) { sfxCommsBeam(); sfxMagLock(); }
+            if (f == T_ATTACH + 50) sfxSignalLock();
+            if (f == T_ATTACH + 100) sfxSystemTalk();
+            if (f == T_ATTACH + 160) sfxSystemTalk();
+            if (f == T_TURN_LEAVE + 18) sfxThrusterBurst();
+            if (f == T_TURN_LEAVE + 120) sfxThrusterBurst();
+            if (f == T_FADE) sfxTransitionSwell();
+
+            // ---- 连续环境音（镜像 update() 末尾的周期触发条件）----
+            if (f > T_HOLE + 80 && f < T_IMPLODE && (f % 53) == 0) sfxFireCrackle();
+            if (f > T_IMPLODE + 150 && f < T_FADE && (f % 127) == 0) sfxFireCrackle();
+            if (f > 40 && f < T_RELIEF + 30 && (f % 43) == 0) sfxDebrisLand();
+            if (f > T_HOLE + 70 && f < T_ESCAPE && (f % 61) == 0) sfxDebrisLand();
+            if (f > T_HOLE && f < T_IMPLODE && (f % 180) == 0) sfxAlarmPulse();
+            if (f > T_HOLE && f < T_IMPLODE && (f % 150) == 0) sfxGravityPulse();
+            if (f >= T_ESCAPE && f < T_SNAP && (f % 70) == 0) sfxThrusterBurst();
+            if (f >= T_SNAP + 30 && f < 2420 && (f % 66) == 0) sfxThrusterBurst();
+            if (f >= T_ATTACH + 90 && f < T_FADE && (f % 110) == 0) sfxThrusterBurst();
+
+            for (int i = 0; i < 735 * 2; ++i) block[i] = 0.0f;
+            audioCB((Uint8*)block.data(), 735 * 2 * (int)sizeof(float));
+            float framePeak = 0.0f;
+            for (int i = 0; i < 735 * 2; ++i) {
+                float v = block[i];
+                if (!std::isfinite(v)) v = 0.0f;
+                float av = fabsf(v);
+                if (av > framePeak) framePeak = av;
+                if (av > peak) peak = av;
+                if (av >= 0.9f) hotSamples++;
+                sumSq += (double)v * (double)v;
+                stereo.push_back(v);
+            }
+            if (framePeak < 0.002f) silentFrames++;
+        }
+        setCutsceneMusic(false);
+        resetMusicState(MUSIC_CH1); musicGain = 0.0f;
+        activeSnd = sndBackup;
+        pendingSnd = pendingBackup;
+        bossMusicOn = ob; ch2Bgm = oc; bgmOff = oof; startBgm = os; upgradeMusicOn = ou;
+        ch3Bgm = o3; ch3Scene = o3s;
+        musicIntensity = oi; cutsceneScene = osc;
+        SDL_UnlockAudioDevice(audioDev);
+        SDL_PauseAudioDevice(audioDev, 0);
+
+        FILE* fp = fopen(path, "wb");
+        if (!fp) return false;
+        int dataBytes = (int)stereo.size() * 2;
+        auto w32 = [&](Uint32 v) { fwrite(&v, 4, 1, fp); };
+        auto w16 = [&](Uint16 v) { fwrite(&v, 2, 1, fp); };
+        fwrite("RIFF", 1, 4, fp);
+        w32((Uint32)(36 + dataBytes));
+        fwrite("WAVEfmt ", 1, 8, fp);
+        w32(16); w16(1); w16(2); w32(44100); w32(44100 * 4); w16(4); w16(16);
+        fwrite("data", 1, 4, fp);
+        w32((Uint32)dataBytes);
+        for (size_t i = 0; i < stereo.size(); ++i) {
+            float v = stereo[i];
+            if (v > 1.0f) v = 1.0f;
+            if (v < -1.0f) v = -1.0f;
+            Sint16 iv = (Sint16)(v * 32767.0f);
+            fwrite(&iv, 2, 1, fp);
+        }
+        fclose(fp);
+        double rms = stereo.empty() ? 0.0 : std::sqrt(sumSq / (double)stereo.size());
+        printf("[cutscene-bgm] %s frames=%d sec=%.2f peak=%.3f rms=%.4f silentFrames=%d hotSamples(|v|>=0.9)=%lld (8-scene stereo BGM + event SFX)\n",
+               path, frames, frames / 60.0, peak, rms, silentFrames, hotSamples);
+        return true;
+    }
+
+    // 第二章结尾过场 BGM：开关随流程段 C2_ENDING；可循环播放，不依赖过场时间轴。
+    void setCutsceneMusic(bool on) {
+        bool was = cutsceneMusicOn.load();
+        if (on && !was) cutAudio.reset();
+        cutsceneMusicOn = on;
+    }
+    // 场景 0 假胜利 / 1 寂静 / 2 异常 / 3 黑洞成形 / 4 外逃 / 5 失去 / 6 坍缩 / 7 归航
+    //（内部约 1 秒平滑交叉淡化；索引与 Ch2EndingCutscene::getMusicScene() 一致）
+    void setCutsceneScene(int scene) { cutsceneScene = scene; }
+
+    // ---- 第三章镜宫 BGM ----
+    // 场景：0 EXPLORE / 1 BOSS / 2 BOSS_APEX / 3 CUTSCENE / 4 AFTERGLOW（Ch3Music::Scene）。
+    // 开关上升沿重置 Ch3Music 时钟并从静音淡入；场景切换由 Ch3Music 内部 0.30 s 交叉淡化。
+    // 优先级：cutscene > upgrade > boss > ch2 > ch3 > start > ch1（见 audioCB）。
+    void setCh3Bgm(bool on) {
+        bool was = ch3Bgm.load();
+        if (on && !was) {
+            // 上升沿在设备锁内重置 Ch3Music，避免与仍在淡出的旧回调并发访问声部池
+            //（SDL 音频锁可重入；也兼容 runSynthesisSelfTest / renderCutsceneToWav 已持锁的路径）。
+            if (audioDev) SDL_LockAudioDevice(audioDev);
+            ch3Audio.reset();
+            ch3Audio.setScene(ch3Scene.load());   // 即使先 setCh3Scene 再 setCh3Bgm(true) 也生效
+            if (audioDev) SDL_UnlockAudioDevice(audioDev);
+        }
+        ch3Bgm = on;
+    }
+    // 场景 0 EXPLORE / 1 BOSS / 2 BOSS_APEX / 3 CUTSCENE / 4 AFTERGLOW；越界夹紧。
+    // 只写原子量：audioCB 每块渲染前把它同步给 Ch3Music（与 Ch2 cutsceneScene 同模式，避免数据竞争）。
+    void setCh3Scene(int scene) {
+        if (scene < 0) scene = 0;
+        if (scene >= Ch3Music::SCENE_COUNT) scene = Ch3Music::SCENE_COUNT - 1;
+        ch3Scene = scene;
+    }
+
     void setBossMusic(bool on) { bossMusicOn = on; }
     void setCh2Bgm(bool on) { ch2Bgm = on; }
     void setBgmOff(bool off) { bgmOff = off; }
@@ -703,9 +1167,8 @@ public:
     void setStartBgm(bool on) { startBgm = on; }
     void setUpgradeMusic(bool on) { upgradeMusicOn = on; }
 
-    void playSound(float freq, float sweepEnd, int durMs, float vol, int type, int band) {
-        if (!audioDev) return;
-        SDL_LockAudioDevice(audioDev);
+    // 只入队、不加锁：供已持有音频设备锁的离线渲染路径调用。
+    void pushSfxNoLock(float freq, float sweepEnd, int durMs, float vol, int type, int band) {
         ActiveSound s;
         s.freq = freq; s.sweepEnd = sweepEnd;
         s.totalSamples = durMs * 44100 / 1000;
@@ -716,11 +1179,44 @@ public:
         if (activeSnd.size() < 48) {
             activeSnd.push_back(s);
         } else {
-            // Preserve loud gameplay cues when a collision burst fills the SFX bus.
             size_t quietest = 0;
             for (size_t i = 1; i < activeSnd.size(); ++i)
                 if (activeSnd[i].volume < activeSnd[quietest].volume) quietest = i;
             if (s.volume > activeSnd[quietest].volume) activeSnd[quietest] = s;
+        }
+    }
+    void playSound(float freq, float sweepEnd, int durMs, float vol, int type, int band) {
+        if (!audioDev) return;
+        SDL_LockAudioDevice(audioDev);
+        pushSfxNoLock(freq, sweepEnd, durMs, vol, type, band);
+        SDL_UnlockAudioDevice(audioDev);
+    }
+
+    // 序列音效事件：delayMs = 0 立即入队；> 0 进入延迟队列（供 fanfare / 上行双 ping 等
+    // 需要时间先后关系的音效使用）。所有事件在一次加锁内提交，回调内不阻塞。
+    struct SfxEvent {
+        int delayMs;
+        float freq, sweepEnd;
+        int durMs;
+        float vol;
+        int type, band;
+    };
+    void queuePendingNoLock(const SfxEvent& e) {
+        if (pendingSnd.size() >= 64) return;
+        PendingSfx p;
+        p.delaySamples = e.delayMs * 44100 / 1000;
+        p.freq = e.freq; p.sweepEnd = e.sweepEnd; p.durMs = e.durMs;
+        p.vol = e.vol; p.type = e.type; p.band = e.band;
+        pendingSnd.push_back(p);
+    }
+    void playEvents(const SfxEvent* ev, int n) {
+        if (!audioDev) return;
+        SDL_LockAudioDevice(audioDev);
+        for (int i = 0; i < n; ++i) {
+            if (ev[i].delayMs <= 0)
+                pushSfxNoLock(ev[i].freq, ev[i].sweepEnd, ev[i].durMs, ev[i].vol, ev[i].type, ev[i].band);
+            else
+                queuePendingNoLock(ev[i]);
         }
         SDL_UnlockAudioDevice(audioDev);
     }
@@ -990,6 +1486,503 @@ public:
         playSound(130.81f, 65.41f, 420, 0.035f, 0, 0);
     }
 
+    // ---- 第二章结尾 · 僚机 / 井种 / 失去（v1.2.31）----
+    // 僚机锁定：高频收束音 + 短促锁定确认
+    void sndWingmanLock() {
+        playSound(720.0f, 1720.0f, 220, 0.034f, 4, 2);
+        playSound(1440.0f, 2200.0f, 120, 0.012f, 0, 2);
+    }
+    // 僚机激光：中频脉冲 + 低频托底 + 细碎电流
+    void sndWingmanLaser() {
+        playSound(1380.0f, 320.0f, 380, 0.052f, 4, 2);
+        playSound(180.0f, 90.0f, 320, 0.045f, 3, 0);
+        playSound(2800.0f, 900.0f, 240, 0.020f, 6, 2);
+    }
+    // 井种诞生：极低频下潜 + 长尾噪声，像整间实验室在往下沉
+    void sndGravityBirth() {
+        playSound(38.0f, 24.0f, 1800, 0.22f, 3, 0);
+        playSound(96.0f, 50.0f, 1500, 0.080f, 0, 0);
+        playSound(2600.0f, 1400.0f, 900, 0.018f, 6, 2);
+    }
+    // 引力脉冲：每次吸力增强的闷响
+    void sndGravityPulse() {
+        playSound(46.0f, 30.0f, 430, 0.100f, 0, 0);
+        playSound(210.0f, 118.0f, 300, 0.022f, 3, 1);
+        playSound(880.0f, 420.0f, 180, 0.010f, 6, 2);
+    }
+    // 全推力拉扯：发动机过载的金属呻吟
+    void sndGravityStrain() {
+        playSound(72.0f, 126.0f, 260, 0.048f, 3, 0);
+        playSound(320.0f, 190.0f, 180, 0.018f, 6, 2);
+    }
+    // 心跳：两下低频，慢而稳
+    void sndHeartbeat() {
+        playSound(58.0f, 42.0f, 180, 0.170f, 1, 0);
+        playSound(52.0f, 37.0f, 230, 0.110f, 1, 0);
+    }
+    // 银铃：母亲留下的那枚铃铛（纯正弦高音 + 两次泛音）
+    void sndBell() {
+        playSound(2637.0f, 2637.0f, 1500, 0.018f, 0, 2);
+        playSound(3951.0f, 3951.0f, 900, 0.007f, 0, 2);
+        playSound(1318.5f, 1318.5f, 700, 0.011f, 0, 2);
+    }
+    // 黑洞坍缩：高频瞬间抽干 + 低频闷爆
+    void sndBlackHoleCollapse() {
+        playSound(1800.0f, 40.0f, 900, 0.240f, 3, 0);
+        playSound(300.0f, 58.0f, 700, 0.100f, 5, 0);
+        playSound(5200.0f, 800.0f, 500, 0.020f, 6, 2);
+        playSound(44.0f, 22.0f, 620, 0.150f, 2, 0);
+    }
+    // 回收通讯设备：磁锁接合 + 系统确认
+    void sndCommsBeam() {
+        playSound(520.0f, 780.0f, 260, 0.034f, 4, 2);
+        playSound(1040.0f, 1560.0f, 200, 0.014f, 0, 2);
+        playSound(130.0f, 98.0f, 300, 0.026f, 0, 0);
+    }
+    // 实验室应急红灯脉冲
+    void sndAlarmPulse() {
+        playSound(880.0f, 440.0f, 120, 0.013f, 1, 1);
+        playSound(440.0f, 220.0f, 90, 0.008f, 0, 1);
+    }
+
+    // ---- 第二章结尾过场：与画面事件同步的一次性音效（v1.2.31.1）----
+    // 大爆炸：低频下潜 + 噪声冲击 + 金属撕裂 + 碎片雨（与实验室爆开同时）
+    void sndCutsceneBlast() {
+        playSound(58.0f, 18.0f, 1600, 0.26f, 0, 0);
+        playSound(240.0f, 40.0f, 1200, 0.12f, 2, 0);
+        playSound(900.0f, 120.0f, 700, 0.070f, 6, 1);
+        playSound(3200.0f, 500.0f, 420, 0.028f, 6, 2);
+        playSound(70.0f, 30.0f, 900, 0.140f, 3, 0);
+    }
+    // 金属结构呻吟：受热/受力的长共鸣
+    void sndMetalGroan() {
+        playSound(46.0f, 38.0f, 900, 0.070f, 3, 0);
+        playSound(180.0f, 120.0f, 650, 0.028f, 6, 0);
+        playSound(560.0f, 340.0f, 420, 0.010f, 0, 1);
+    }
+    // 穹顶玻璃爆开：高频碎裂 + 大量细片下落
+    void sndGlassBlowout() {
+        playSound(4200.0f, 900.0f, 520, 0.060f, 6, 2);
+        playSound(1800.0f, 2400.0f, 360, 0.030f, 4, 2);
+        for (int i = 0; i < 4; ++i) {
+            playSound(2400.0f + i * 430.0f, 1600.0f + i * 220.0f, 90, 0.014f, 0, 2);
+        }
+    }
+    // 碎片雨：连续的落石/金属撞击
+    void sndDebrisRain() {
+        playSound(120.0f, 60.0f, 260, 0.070f, 6, 0);
+        playSound(320.0f, 140.0f, 160, 0.024f, 3, 1);
+        playSound(900.0f, 300.0f, 90, 0.012f, 6, 2);
+    }
+    // 引力上扬：进入井种/慢镜头前的 2 秒上升音
+    void sndGravityRiser() {
+        playSound(44.0f, 180.0f, 2200, 0.120f, 3, 0);
+        playSound(220.0f, 880.0f, 2000, 0.040f, 0, 1);
+        playSound(1400.0f, 2600.0f, 1600, 0.012f, 6, 2);
+    }
+    // 结构断裂：短促的金属爆裂声
+    void sndHullCrack() {
+        playSound(80.0f, 40.0f, 220, 0.090f, 6, 0);
+        playSound(1900.0f, 600.0f, 110, 0.022f, 6, 2);
+        playSound(240.0f, 90.0f, 180, 0.030f, 3, 1);
+    }
+    // 内爆：史诗级低频抽吸 + 噪声喷发 + 高频余辉
+    void sndImplosion() {
+        playSound(120.0f, 20.0f, 1900, 0.280f, 3, 0);
+        playSound(46.0f, 16.0f, 1500, 0.200f, 0, 0);
+        playSound(2600.0f, 300.0f, 900, 0.030f, 6, 2);
+        playSound(180.0f, 60.0f, 1100, 0.080f, 2, 0);
+    }
+    // 磁锁：金属吸附贴合 + 电磁嗡鸣
+    void sndMagLock() {
+        playSound(150.0f, 90.0f, 220, 0.060f, 5, 0);
+        playSound(880.0f, 660.0f, 280, 0.020f, 4, 2);
+        playSound(60.0f, 60.0f, 420, 0.030f, 0, 0);
+    }
+    // 通讯阵列上线：上行双音确认
+    void sndSignalLock() {
+        playSound(760.0f, 1140.0f, 160, 0.030f, 4, 2);
+        playSound(1140.0f, 1520.0f, 240, 0.020f, 0, 2);
+    }
+    // 火焰噼啪：短促的随机噪声点
+    void sndFireCrackle() {
+        playSound(700.0f + (noiseState % 900), 300.0f, 40, 0.016f, 6, 2);
+        playSound(120.0f, 80.0f, 70, 0.010f, 6, 1);
+    }
+    // 推进器过载：短促的喷流爆发
+    void sndThrusterBurst() {
+        playSound(90.0f, 140.0f, 180, 0.040f, 6, 0);
+        playSound(300.0f, 180.0f, 120, 0.016f, 3, 1);
+    }
+
+    // ==================== 第三章 · 镜宫（The Glass Palace）SFX ====================
+    // 统一音色身份：D 调玻璃/棱镜。锁定/充能/开火语汇用 D6–A6–D7 空五度与玻璃泛音；
+    // 钥匙/宝箱/棱镜炮用 D 大调小 fanfare（与过场/余晖的苦甜大调呼应）；镜像/暗布丽莎
+    // 用低、空、微失真的方波+锯齿。所有音效短促、峰值克制，可叠加在 5 场景 BGM 之上。
+
+    // 棱镜锁定：玻璃 ping（D6–A6–D7 空五度 + 高频泛音）；重置充能 tick 阶梯。
+    void sndPrismLock() {
+        ch3PrismTickIndex = 0;
+        static const SfxEvent E[] = {
+            {0,  1174.66f, 1318.51f, 150, 0.050f, 4, 2},  // D6 三角
+            {0,  1760.00f, 1760.00f, 200, 0.036f, 0, 2},  // A6 正弦
+            {0,  2349.32f, 2637.02f, 240, 0.020f, 0, 2},  // D7→E7 泛音
+            {0,   587.33f,  880.00f, 120, 0.026f, 4, 1},  // D5 体
+            {25, 3520.00f, 3520.00f,  90, 0.010f, 0, 2},  // 玻璃闪
+        };
+        playEvents(E, 5);
+    }
+
+    // 充能 tick：2 秒锁定期间周期调用（每 0.4 s 一次 = 4 次）；D 小调五声阶梯逐级上行
+    // （D5–F5–G5–A5–C6–D6–F6–A6；8 级后保持最高）、音量微增。
+    void sndPrismTick() {
+        static const float TONE[8] = {
+            587.33f, 698.46f, 783.99f, 880.00f, 1046.50f, 1174.66f, 1396.91f, 1760.00f
+        };
+        const int k = ch3PrismTickIndex < 7 ? ch3PrismTickIndex : 7;
+        if (ch3PrismTickIndex < 8) ch3PrismTickIndex++;
+        const float amp = 0.018f + 0.0026f * k;
+        playSound(TONE[k], TONE[k] * 1.02f, 26, amp, 4, 2);
+        playSound(TONE[k] * 2.0f, TONE[k] * 2.0f, 11, amp * 0.32f, 0, 2);
+        playSound(587.33f, 587.33f, 14, 0.008f, 0, 1);   // 低频锚点
+    }
+
+    // 棱镜炮：巨大的棱镜能量炮（低频炮膛 + 上行 zing + 光束 + 玻璃碎片 + 后置回响）。
+    void sndPrismFire() {
+        ch3PrismTickIndex = 0;
+        static const SfxEvent E[] = {
+            {0,    62.00f,   28.00f, 460, 0.230f, 0, 0},   // 低频炮膛
+            {0,   180.00f,   55.00f, 330, 0.090f, 5, 0},   // 中低推力
+            {0,   160.00f,   52.00f, 380, 0.085f, 2, 0},   // 底噪
+            {0,  1400.00f, 3400.00f, 260, 0.060f, 4, 2},   // 棱镜上行 zing
+            {0,  2600.00f,  520.00f, 420, 0.100f, 6, 2},   // 光束噪声
+            {0,   440.00f,  880.00f, 180, 0.048f, 4, 1},   // 能量体
+            {0,  5200.00f, 1800.00f, 220, 0.030f, 2, 2},   // 玻璃碎片
+            {0,  2349.32f, 3520.00f, 240, 0.028f, 0, 2},   // D7 泛音
+            {70, 1174.66f, 1760.00f, 320, 0.030f, 0, 2},   // 后置回响 ping
+        };
+        playEvents(E, 9);
+    }
+
+    // 自动锁转移（击杀后锁定下一个目标）：上行双 ping（D6→A6→D7）；重置 tick 阶梯。
+    void sndPrismChain() {
+        ch3PrismTickIndex = 0;
+        static const SfxEvent E[] = {
+            {0,   1174.66f, 1760.00f, 110, 0.046f, 4, 2},
+            {85,  1760.00f, 2349.32f, 140, 0.050f, 4, 2},
+            {170, 2349.32f, 3520.00f, 220, 0.030f, 0, 2},
+            {85,   880.00f, 1174.66f, 120, 0.028f, 0, 1},
+            {0,   4200.00f, 2600.00f,  40, 0.008f, 2, 2},
+        };
+        playEvents(E, 5);
+    }
+
+    // 充能炮命中爆发：冲击 + 玻璃碎裂环 + 高频余辉。
+    void sndPrismImpact() {
+        static const SfxEvent E[] = {
+            {0,    180.00f,   56.00f, 210, 0.150f, 0, 0},
+            {0,   2600.00f,  700.00f, 190, 0.085f, 6, 2},
+            {0,    900.00f, 2200.00f, 130, 0.055f, 4, 2},
+            {0,   4200.00f, 1800.00f, 130, 0.036f, 2, 2},
+            {55,  1760.00f, 1174.66f, 200, 0.036f, 0, 2},
+            {110, 2637.02f, 1760.00f, 230, 0.022f, 0, 2},
+        };
+        playEvents(E, 6);
+    }
+
+    // 锁定取消/丢失：柔和下行 blip。
+    void sndLockBreak() {
+        ch3PrismTickIndex = 0;
+        playSound(880.00f, 440.00f, 140, 0.040f, 4, 2);
+        playSound(587.33f, 293.66f, 170, 0.036f, 0, 1);
+        playSound(1760.00f, 880.00f, 100, 0.018f, 0, 2);
+    }
+
+    // 小钥匙：两音上行玻璃铃（D6→A6→D7）+ 金属钥匙轻响。
+    void sndKey() {
+        static const SfxEvent E[] = {
+            {0,   1174.66f, 1174.66f, 100, 0.044f, 4, 2},  // D6
+            {0,    440.00f,  440.00f,  80, 0.028f, 0, 1},  // A4 体
+            {70,  1760.00f, 1760.00f, 140, 0.048f, 4, 2},  // A6
+            {140, 2349.32f, 2349.32f, 190, 0.026f, 0, 2},  // D7
+            {0,   3600.00f, 2400.00f,  60, 0.012f, 6, 2},  // 钥匙金属
+        };
+        playEvents(E, 5);
+    }
+
+    // 大钥匙：更重更长的 D 大调上行 fanfare（A4–D5–F#5–A5–D6）+ 低音落地。
+    void sndBigKey() {
+        static const SfxEvent E[] = {
+            {0,    73.42f,  36.71f, 460, 0.130f, 0, 0},    // D2 落地
+            {0,   293.66f, 146.83f, 300, 0.060f, 4, 1},    // D4 体
+            {0,   440.00f, 440.00f, 230, 0.052f, 4, 2},    // A4
+            {110, 587.33f, 587.33f, 250, 0.056f, 4, 2},    // D5
+            {220, 739.99f, 739.99f, 270, 0.056f, 4, 2},    // F#5
+            {330, 880.00f, 880.00f, 290, 0.056f, 4, 2},    // A5
+            {440, 1174.66f, 1174.66f, 460, 0.062f, 4, 2},  // D6
+            {440, 1760.00f, 1760.00f, 520, 0.024f, 0, 2},  // A6
+            {520, 2349.32f, 2349.32f, 460, 0.016f, 0, 2},  // D7
+            {0,   2000.00f,  600.00f, 160, 0.018f, 6, 2},  // 锁扣/金属
+        };
+        playEvents(E, 10);
+    }
+
+    // 宝箱开启：盖启机械 + 气流 + 轻铃。
+    void sndChest() {
+        static const SfxEvent E[] = {
+            {0,    150.00f,   82.00f, 100, 0.070f, 4, 1},   // 盖启机械
+            {0,    900.00f,  280.00f, 170, 0.048f, 6, 1},   // 摩擦/气流
+            {50,  1174.66f, 1174.66f, 150, 0.034f, 0, 2},   // D6
+            {110, 1760.00f, 1760.00f, 220, 0.032f, 0, 2},   // A6
+            {170, 2349.32f, 2349.32f, 280, 0.018f, 0, 2},   // D7
+            {0,    500.00f,  760.00f, 110, 0.022f, 4, 1},   // 木响
+        };
+        playEvents(E, 6);
+    }
+
+    // 棱镜炮获得：约 1.0 s 的 D 大调 fanfare（D–F#–A–D–F#–D + 高频玻璃泛音）。
+    // 与 sndBigKey 区分：更快、更亮、结尾更高更长的玻璃余辉。
+    void sndCannonGet() {
+        static const SfxEvent E[] = {
+            {0,     73.42f,  36.71f, 380, 0.090f, 0, 0},   // D2 底
+            {0,    146.83f,  73.42f, 340, 0.050f, 4, 1},   // D3
+            {0,    293.66f, 293.66f, 240, 0.040f, 4, 2},   // D4
+            {0,    587.33f, 587.33f, 220, 0.058f, 4, 2},   // D5
+            {105,  739.99f, 739.99f, 230, 0.058f, 4, 2},   // F#5
+            {210,  880.00f, 880.00f, 240, 0.060f, 4, 2},   // A5
+            {315, 1174.66f, 1174.66f, 320, 0.062f, 4, 2},  // D6
+            {420, 1479.98f, 1479.98f, 360, 0.040f, 0, 2},  // F#6
+            {525, 2349.32f, 2349.32f, 480, 0.030f, 0, 2},  // D7
+            {525, 1760.00f, 1760.00f, 480, 0.022f, 0, 2},  // A6
+            {315,  293.66f,  587.33f, 260, 0.040f, 4, 1},  // D4 上行体
+            {420, 5200.00f, 2200.00f, 500, 0.018f, 6, 2},  // 玻璃余辉
+            {0,   2000.00f,  800.00f, 200, 0.020f, 6, 2},  // 取出机械感
+        };
+        playEvents(E, 13);
+    }
+
+    // 通用物品小 fanfare（可选；比 sndCannonGet 短：D–A–D 三音 + 铃）。
+    void sndItemFanfare() {
+        static const SfxEvent E[] = {
+            {0,   587.33f, 587.33f, 180, 0.050f, 4, 2},
+            {90,  880.00f, 880.00f, 180, 0.050f, 4, 2},
+            {180, 1174.66f, 1174.66f, 320, 0.052f, 4, 2},
+            {260, 1760.00f, 1760.00f, 340, 0.022f, 0, 2},
+            {180, 293.66f, 440.00f, 220, 0.030f, 0, 1},
+        };
+        playEvents(E, 5);
+    }
+
+    // 钥匙/大钥匙开门：机械解锁 + 上行玻璃确认。
+    void sndDoorUnlock() {
+        static const SfxEvent E[] = {
+            {0,    250.00f,   90.00f, 140, 0.080f, 6, 0},   // 门闩落地
+            {0,    120.00f,   60.00f, 190, 0.090f, 0, 0},   // 低闷
+            {0,    440.00f,  660.00f, 170, 0.034f, 4, 1},   // 齿轮上行
+            {90,   660.00f,  990.00f, 170, 0.028f, 4, 2},
+            {160, 1174.66f, 1760.00f, 240, 0.032f, 0, 2},   // 解锁确认
+            {160, 2349.32f, 2349.32f, 220, 0.014f, 0, 2},   // 玻璃亮音
+            {0,    600.00f, 1200.00f, 130, 0.016f, 6, 1},   // 气压/滑动
+        };
+        playEvents(E, 7);
+    }
+
+    // 门锁拒绝/封印：两下闷响 + 下行短音，不刺耳。
+    void sndDoorDenied() {
+        static const SfxEvent E[] = {
+            {0,   92.00f,   58.00f, 110, 0.120f, 0, 0},
+            {0,  140.00f,  100.00f,  90, 0.040f, 5, 1},
+            {95,  78.00f,   50.00f, 130, 0.105f, 0, 0},
+            {95, 110.00f,   80.00f,  80, 0.030f, 4, 1},
+            {95, 220.00f, 146.83f, 150, 0.032f, 4, 1},   // 下行提示
+        };
+        playEvents(E, 5);
+    }
+
+    // 玻璃瓮/陶罐破碎：清脆碎裂 + 碎片落地。
+    void sndPot() {
+        static const SfxEvent E[] = {
+            {0,   3200.00f, 1400.00f, 150, 0.070f, 6, 2},
+            {0,   1800.00f,  900.00f,  70, 0.042f, 4, 2},
+            {0,    200.00f,   90.00f,  70, 0.045f, 0, 1},
+            {40,  2400.00f, 3600.00f,  80, 0.024f, 2, 2},
+            {70,  1400.00f, 1100.00f,  90, 0.020f, 0, 2},
+            {120, 1900.00f, 1500.00f,  90, 0.016f, 0, 2},
+            {170, 2600.00f, 2000.00f,  80, 0.012f, 0, 2},
+            {200, 1000.00f,  700.00f,  60, 0.010f, 4, 2},
+        };
+        playEvents(E, 8);
+    }
+
+    // 能量触发碎片拾取：明亮上行玻璃 shimmer（比其它拾取更高、更空灵）。
+    void sndShard() {
+        static const SfxEvent E[] = {
+            {0,    587.33f,  587.33f, 150, 0.030f, 4, 1},
+            {0,   1174.66f, 1174.66f, 220, 0.046f, 0, 2},
+            {65,  1760.00f, 1760.00f, 220, 0.042f, 0, 2},
+            {130, 2349.32f, 2349.32f, 260, 0.036f, 0, 2},
+            {195, 2637.02f, 3520.00f, 340, 0.026f, 0, 2},
+            {0,   4200.00f, 3000.00f, 260, 0.012f, 6, 2},  // 玻璃微光
+            {130, 1174.66f, 1760.00f, 300, 0.020f, 4, 2},  // 柔和上行托底
+        };
+        playEvents(E, 7);
+    }
+
+    // 能量脉冲冲击波（碎片拾取全屏冲击 / 脉冲释放的大号变体）。
+    void sndShardPulse() {
+        static const SfxEvent E[] = {
+            {0,     73.42f,  34.00f, 520, 0.210f, 0, 0},
+            {0,    150.00f,  60.00f, 380, 0.075f, 5, 0},
+            {0,    400.00f, 1600.00f, 280, 0.048f, 4, 1},
+            {0,   1600.00f, 3200.00f, 300, 0.034f, 0, 2},
+            {0,   3800.00f, 1400.00f, 420, 0.046f, 6, 2},
+            {0,   1174.66f, 1760.00f, 240, 0.044f, 4, 2},
+            {90,  2349.32f, 3520.00f, 380, 0.026f, 0, 2},
+            {180, 1760.00f, 2637.02f, 320, 0.016f, 0, 2},
+        };
+        playEvents(E, 8);
+    }
+
+    // 大镜面碎裂（Boss 死亡/过场）：低频冲击 + 玻璃碎片级联 + 长余辉（约 1.2 s）。
+    void sndMirrorShatter() {
+        static const SfxEvent E[] = {
+            {0,     90.00f,   30.00f, 900, 0.200f, 0, 0},  // 下潜冲击
+            {0,    180.00f,   80.00f, 520, 0.070f, 5, 0},  // 结构断裂
+            {0,   2400.00f,  600.00f, 720, 0.100f, 6, 2},  // 玻璃爆裂
+            {0,   5200.00f, 1800.00f, 520, 0.060f, 2, 2},  // 高频碎片
+            {0,   2637.02f, 1318.51f, 620, 0.026f, 0, 2},  // 玻璃余辉
+            {70,  3200.00f, 2200.00f, 150, 0.032f, 0, 2},
+            {140, 4200.00f, 3000.00f, 140, 0.028f, 0, 2},
+            {210, 2800.00f, 2000.00f, 180, 0.026f, 4, 2},
+            {290, 5200.00f, 3800.00f, 200, 0.022f, 0, 2},
+            {380, 3600.00f, 2600.00f, 260, 0.020f, 0, 2},
+            {480, 4400.00f, 3200.00f, 240, 0.016f, 0, 2},
+            {120,  190.00f,  120.00f, 320, 0.045f, 4, 1},  // 大块落地
+            {260,  140.00f,   80.00f, 240, 0.036f, 4, 1},
+        };
+        playEvents(E, 13);
+    }
+
+    // 镜面涟漪 / 暗布丽莎浮现：空灵上行玻璃 swell + 低频暗涌（约 0.8 s）。
+    void sndMirrorRipple() {
+        static const SfxEvent E[] = {
+            {0,    55.00f,   70.00f, 650, 0.065f, 0, 0},   // 低频暗涌
+            {0,   300.00f,  700.00f, 520, 0.040f, 0, 1},
+            {0,   220.00f,  440.00f, 470, 0.034f, 4, 1},
+            {0,   880.00f,  660.00f, 430, 0.030f, 0, 2},
+            {0,  1760.00f, 1320.00f, 620, 0.018f, 0, 2},
+            {120,  600.00f, 2400.00f, 520, 0.024f, 6, 2},
+            {240, 2349.32f, 1760.00f, 620, 0.014f, 0, 2},
+        };
+        playEvents(E, 7);
+    }
+
+    // 暗布丽莎语音 blip：低、空、微失真（方波 + 锯齿 + 低八度正弦），与 sndBryssaTalk 明显区分。
+    void sndDarkBryssaTalk() {
+        static const float BASE[4] = {146.83f, 138.59f, 155.56f, 130.81f};  // D3 / C#3 / Eb3 / C3
+        const float b = BASE[ch3DarkTalkIndex++ & 3];
+        playSound(b * 1.31f, b * 0.92f, 26, 0.042f, 1, 1);   // 空腔方波
+        playSound(b,         b * 0.72f, 36, 0.050f, 5, 0);   // 失真锯齿主体
+        playSound(b * 2.0f,  b * 1.52f, 20, 0.020f, 4, 1);   // 喉音三角
+        playSound(b * 0.5f,  b * 0.42f, 30, 0.030f, 0, 0);   // 低八度体
+        playSound(520.00f,   300.00f,   16, 0.010f, 6, 2);   // 镜面噪声齿
+    }
+
+    // Boss 激光预警：约 0.8 s 上行充能 + 三下高频警示脉冲。
+    void sndBossLaserCharge() {
+        static const SfxEvent E[] = {
+            {0,     60.00f,  150.00f, 720, 0.085f, 0, 0},
+            {0,    180.00f, 1400.00f, 740, 0.060f, 5, 1},
+            {0,    240.00f, 1800.00f, 740, 0.044f, 4, 2},
+            {0,    400.00f, 3200.00f, 800, 0.020f, 6, 2},
+            {0,   1320.00f, 1320.00f,  80, 0.028f, 0, 2},
+            {200, 1320.00f, 1320.00f,  80, 0.032f, 0, 2},
+            {400, 1760.00f, 1760.00f, 100, 0.036f, 0, 2},
+        };
+        playEvents(E, 7);
+    }
+
+    // Boss 镜面激光扫射：持续能量束（低频托底 + 锯齿/玻璃中频 + 高频扫动）。
+    void sndBossLaser() {
+        static const SfxEvent E[] = {
+            {0,   140.00f,   68.00f, 700, 0.140f, 5, 0},
+            {0,   180.00f,   90.00f, 640, 0.090f, 0, 0},
+            {0,   900.00f,  300.00f, 540, 0.062f, 5, 1},
+            {0,  2800.00f,  800.00f, 500, 0.045f, 6, 2},
+            {0,  1760.00f,  880.00f, 420, 0.030f, 4, 2},
+            {0,  3500.00f, 1200.00f, 520, 0.022f, 0, 2},
+        };
+        playEvents(E, 6);
+    }
+
+    // Boss 传送/阶段切换：快速上扫玻璃 whoosh + 移相泛音。
+    void sndBossTeleport() {
+        static const SfxEvent E[] = {
+            {0,     70.00f,   40.00f, 260, 0.070f, 0, 0},
+            {0,    600.00f, 5000.00f, 260, 0.048f, 2, 2},
+            {0,    300.00f, 2400.00f, 270, 0.044f, 4, 2},
+            {0,    150.00f,  600.00f, 290, 0.058f, 0, 1},
+            {0,   3000.00f, 6000.00f, 200, 0.020f, 0, 2},
+            {110, 2637.02f, 3520.00f, 300, 0.020f, 0, 2},
+        };
+        playEvents(E, 6);
+    }
+
+    // 红心拾取：温暖三音上行（F#5–A5–D6）+ 轻低音体。
+    void sndHeart() {
+        static const SfxEvent E[] = {
+            {0,   739.99f,  739.99f, 120, 0.044f, 4, 2},
+            {85,  880.00f,  880.00f, 120, 0.046f, 4, 2},
+            {170, 1174.66f, 1174.66f, 200, 0.050f, 4, 2},
+            {250, 1760.00f, 1760.00f, 220, 0.022f, 0, 2},
+            {0,   293.66f,  293.66f, 110, 0.028f, 0, 1},
+        };
+        playEvents(E, 5);
+    }
+
+    // 地板机关压下：机械钝响 + 短促确认。
+    void sndPlate() {
+        static const SfxEvent E[] = {
+            {0,   180.00f,   90.00f,  95, 0.090f, 0, 0},
+            {0,   900.00f,  400.00f,  45, 0.030f, 4, 1},
+            {0,   250.00f,  120.00f,  75, 0.032f, 6, 1},
+            {70,  660.00f,  880.00f, 100, 0.020f, 0, 2},
+            {110, 880.00f, 1100.00f, 110, 0.016f, 0, 2},
+        };
+        playEvents(E, 5);
+    }
+
+    // 火盆点燃：气流爆燃 + 低频热浪 + 火舌噼啪（约 0.45 s）。
+    void sndTorch() {
+        static const SfxEvent E[] = {
+            {0,    300.00f, 2400.00f, 340, 0.070f, 2, 2},
+            {0,     90.00f,  160.00f, 280, 0.062f, 0, 0},
+            {0,    300.00f,  700.00f, 190, 0.026f, 4, 1},
+            {80,   600.00f,  200.00f,  45, 0.026f, 6, 1},
+            {140, 1400.00f,  400.00f, 220, 0.032f, 6, 2},
+            {210,  700.00f,  300.00f,  55, 0.020f, 6, 2},
+        };
+        playEvents(E, 6);
+    }
+
+    // 1J 伏击：双门砸落 + 地面震动 + Stalfos 从镜面升起（骨响上行）。
+    void sndAmbush() {
+        static const SfxEvent E[] = {
+            {0,     70.00f,   35.00f, 280, 0.160f, 0, 0},  // 第一下门砸落
+            {0,    200.00f,   60.00f, 230, 0.070f, 6, 0},
+            {0,    110.00f,   70.00f, 160, 0.050f, 1, 0},
+            {120,   64.00f,   32.00f, 300, 0.150f, 0, 0},  // 第二下
+            {120,  160.00f,   50.00f, 250, 0.065f, 6, 0},
+            {210,   40.00f,   90.00f, 320, 0.070f, 0, 1},  // 地面低鸣/升起
+            {270,  300.00f,  900.00f, 270, 0.036f, 4, 2},
+            {330, 1400.00f, 2200.00f, 180, 0.018f, 0, 2},  // 骨/玻璃喀哒
+            {410, 1100.00f, 1600.00f, 160, 0.014f, 0, 2},
+            {490,  700.00f, 1200.00f, 150, 0.012f, 0, 2},
+            {560, 1760.00f, 1174.66f, 200, 0.014f, 4, 2},
+        };
+        playEvents(E, 11);
+    }
+
     // 纯代码离线渲染巡检：覆盖三套乐谱切换与 48 声部压力混音。
     bool runSynthesisSelfTest() {
         if (!audioDev) {
@@ -1000,11 +1993,17 @@ public:
         SDL_LockAudioDevice(audioDev);
         bool oldBoss = bossMusicOn.load(), oldCh2 = ch2Bgm.load(), oldOff = bgmOff.load();
         bool oldStart = startBgm.load(), oldUpgrade = upgradeMusicOn.load();
+        bool oldCh3 = ch3Bgm.load();
+        int oldCh3Scene = ch3Scene.load();
         int oldIntensity = musicIntensity.load();
         int oldBgmVol = bgmVolume.load(), oldSfxVol = sfxVolume.load();
         int oldLow = eqLow.load(), oldMid = eqMid.load(), oldHigh = eqHigh.load();
         voiceClips.clear();
         activeSnd.clear();
+        std::vector<PendingSfx> pendingBackup = pendingSnd;
+        pendingSnd.clear();
+        ch3Bgm = false;
+        ch3Scene = 0;
         bgmOff = false;
         startBgm = false;   // 巡检必须精确测量三套战斗乐谱，而不是标题主题
         upgradeMusicOn = false;
@@ -1014,7 +2013,8 @@ public:
 
         bool ok = true;
         float modeRms[3] = {0.0f, 0.0f, 0.0f};
-        std::vector<float> block(1024);
+        // 立体声设备：block 2048 floats = 1024 帧（与改造前每次回调的采样数一致）
+        std::vector<float> block(2048);
         for (int mode = MUSIC_CH1; mode <= MUSIC_BOSS; ++mode) {
             bossMusicOn = (mode == MUSIC_BOSS);
             ch2Bgm = (mode == MUSIC_CH2);
@@ -1084,6 +2084,129 @@ public:
             upgradeMusicOn = false;
         }
 
+        // 第二章结尾过场：8 场景循环 BGM 总线巡检（新时间轴 T_DONE = 4680 帧 = 78.0 秒）。
+        // 场景表见 ch2/ch2_ending.h::getMusicScene()：0 假胜利 / 1 寂静 / 2 异常 /
+        // 3 黑洞成形 / 4 外逃 / 5 失去 / 6 坍缩 / 7 归航。注意 0–150 帧（开场余波）
+        // 与 450–690 帧是 scene 1 寂静——旧版固定测 scene 0 的开头会测到静默而误报；
+        // 这里逐场景预热后测量：除 scene 1 外都要有可听能量且不削顶，scene 1 必须
+        // 明显更安静（只剩 ~0.004 的极轻风声床，不能是死寂）。
+        {
+            bossMusicOn = false; ch2Bgm = false; startBgm = false; upgradeMusicOn = false;
+            const int oldCutScene = cutsceneScene.load();
+            setCutsceneMusic(true);
+            float minMusicRms = 1e9f, maxMusicPeak = 0.0f;
+            float silenceRms = 0.0f, silencePeak = 0.0f;
+            for (int sc = 0; sc < Ch2CutsceneAudio::SCENE_COUNT; ++sc) {
+                cutsceneScene = sc;
+                double energy = 0.0;
+                float peak = 0.0f;
+                int measured = 0;
+                // 预热 78 块 ≈ 1.81 秒（场景交叉淡化时间常数 0.30s，约 6τ 已稳定），
+                // 再测 42 块 ≈ 0.98 秒。
+                for (int b = 0; b < 120; ++b) {
+                    audioCB((Uint8*)block.data(), (int)(block.size() * sizeof(float)));
+                    if (b >= 78) for (float sample : block) {
+                        if (!std::isfinite(sample)) ok = false;
+                        float a = fabsf(sample);
+                        if (a > peak) peak = a;
+                        energy += sample * sample;
+                        measured++;
+                    }
+                }
+                float rms = measured ? sqrtf((float)(energy / measured)) : 0.0f;
+                const bool isSilence = (sc == Ch2CutsceneAudio::SC_SILENCE);
+                if (isSilence) {
+                    silenceRms = rms; silencePeak = peak;
+                } else {
+                    if (rms < 0.005f || peak > 0.961f) ok = false;
+                    if (rms < minMusicRms) minMusicRms = rms;
+                    if (peak > maxMusicPeak) maxMusicPeak = peak;
+                }
+                printf("[audio] mode=cutscene scene=%d rms=%.4f peak=%.4f%s\n",
+                       sc, rms, peak, isSilence ? " (silence)" : "");
+            }
+            // scene 1（寂静）：风声床存在但远低于所有音乐场景，且不削顶
+            if (silenceRms <= 0.0f || silenceRms > 0.002f ||
+                silenceRms >= minMusicRms * 0.25f || silencePeak > 0.02f) ok = false;
+            printf("[audio] mode=cutscene musicRmsMin=%.4f musicPeakMax=%.4f silenceRms=%.4f silencePeak=%.4f\n",
+                   minMusicRms, maxMusicPeak, silenceRms, silencePeak);
+            setCutsceneMusic(false);
+            cutsceneScene = oldCutScene;
+            resetMusicState(MUSIC_CH1);
+            musicGain = 0.0f;
+        }
+
+        // 第三章镜宫：5 场景循环 BGM 总线巡检（32 s 无缝循环；独立采样时钟 + 立体声总线）。
+        // 逐场景预热后测量：5 场都要有可听能量且不削顶；BOSS_APEX 必须明显比 BOSS 更响更亮；
+        // 除 BOSS/APEX（共享主题核心）外任意两场的 (RMS, 过零率) 至少一项明显不同。
+        {
+            bossMusicOn = false; ch2Bgm = false; startBgm = false; upgradeMusicOn = false;
+            const int oldSc = ch3Scene.load();
+            static const char* kNm[Ch3Music::SCENE_COUNT] = {"explore", "boss", "boss_apex", "cutscene", "afterglow"};
+            float ch3Rms[Ch3Music::SCENE_COUNT] = {0}, ch3Peak[Ch3Music::SCENE_COUNT] = {0};
+            float ch3Zcr[Ch3Music::SCENE_COUNT] = {0}, ch3Diff[Ch3Music::SCENE_COUNT] = {0};
+            for (int sc = 0; sc < Ch3Music::SCENE_COUNT; ++sc) {
+                // 每个场景独立 reset 后从 0 起播：测量窗口固定落在 1.8–2.8 s，结果稳定可复现
+                setCh3Bgm(false);
+                setCh3Scene(sc);
+                setCh3Bgm(true);
+                double energy = 0.0, diffEnergy = 0.0;
+                float peak = 0.0f, prevMono = 0.0f;
+                long long zc = 0;
+                int measured = 0;
+                bool havePrev = false;
+                // 预热 78 块 ≈ 1.81 s（0.30 s 场景交叉淡化 ≈ 6τ），再测 42 块 ≈ 0.98 s。
+                for (int b = 0; b < 120; ++b) {
+                    audioCB((Uint8*)block.data(), (int)(block.size() * sizeof(float)));
+                    if (b < 78) continue;
+                    for (int i = 0; i < 1024; ++i) {
+                        const float l = block[i * 2], r = block[i * 2 + 1];
+                        if (!std::isfinite(l) || !std::isfinite(r)) ok = false;
+                        const float a = std::max(fabsf(l), fabsf(r));
+                        if (a > peak) peak = a;
+                        energy += (double)l * l + (double)r * r;
+                        const float mono = 0.5f * (l + r);
+                        if (havePrev) {
+                            if ((mono >= 0.0f) != (prevMono >= 0.0f)) zc++;
+                            const float d = mono - prevMono;
+                            diffEnergy += (double)d * d;
+                        }
+                        prevMono = mono; havePrev = true;
+                        measured++;
+                    }
+                }
+                ch3Rms[sc] = measured ? (float)std::sqrt(energy / (2.0 * measured)) : 0.0f;
+                ch3Peak[sc] = peak;
+                ch3Zcr[sc] = measured ? (float)zc / (float)measured : 0.0f;
+                ch3Diff[sc] = measured ? (float)std::sqrt(diffEnergy / measured) : 0.0f;
+                if (ch3Rms[sc] < 0.005f || ch3Peak[sc] > 0.961f) ok = false;
+                printf("[audio] mode=ch3 scene=%d %-9s rms=%.4f peak=%.4f zcr=%.4f diffRms=%.4f\n",
+                       sc, kNm[sc], ch3Rms[sc], ch3Peak[sc], ch3Zcr[sc], ch3Diff[sc]);
+            }
+            if (!(ch3Rms[Ch3Music::SC_BOSS_APEX] > ch3Rms[Ch3Music::SC_BOSS] * 1.15f &&
+                  ch3Diff[Ch3Music::SC_BOSS_APEX] > ch3Diff[Ch3Music::SC_BOSS] * 1.10f)) {
+                printf("[audio] mode=ch3 apex intensity check FAIL (rms %.4f vs %.4f, diff %.4f vs %.4f)\n",
+                       ch3Rms[Ch3Music::SC_BOSS_APEX], ch3Rms[Ch3Music::SC_BOSS],
+                       ch3Diff[Ch3Music::SC_BOSS_APEX], ch3Diff[Ch3Music::SC_BOSS]);
+                ok = false;
+            }
+            for (int a = 0; a < Ch3Music::SCENE_COUNT; ++a)
+                for (int b = a + 1; b < Ch3Music::SCENE_COUNT; ++b) {
+                    if (a == Ch3Music::SC_BOSS && b == Ch3Music::SC_BOSS_APEX) continue;
+                    if (fabsf(ch3Rms[a] - ch3Rms[b]) < 0.002f && fabsf(ch3Zcr[a] - ch3Zcr[b]) < 0.002f) {
+                        printf("[audio] mode=ch3 scenes %d/%d too similar\n", a, b);
+                        ok = false;
+                    }
+                }
+            printf("[audio] mode=ch3 rms: explore=%.4f boss=%.4f apex=%.4f cutscene=%.4f afterglow=%.4f\n",
+                   ch3Rms[0], ch3Rms[1], ch3Rms[2], ch3Rms[3], ch3Rms[4]);
+            setCh3Bgm(false);
+            ch3Scene = oldSc;
+            ch3Audio.reset();
+            resetMusicState(MUSIC_CH1);
+            musicGain = 0.0f;
+        }
+
         for (int i = 0; i < 48; ++i) {
             ActiveSound s;
             s.freq = 70.0f + i * 31.0f; s.sweepEnd = s.freq * 0.55f;
@@ -1104,8 +2227,10 @@ public:
         printf("[audio] 48-voice stress peak=%.4f limiter=%s\n", stressPeak, ok ? "PASS" : "FAIL");
 
         activeSnd.clear();
+        pendingSnd = pendingBackup;
         bossMusicOn = oldBoss; ch2Bgm = oldCh2; bgmOff = oldOff; startBgm = oldStart;
         upgradeMusicOn = oldUpgrade;
+        ch3Bgm = oldCh3; ch3Scene = oldCh3Scene;
         musicIntensity = oldIntensity;
         bgmVolume = oldBgmVol; sfxVolume = oldSfxVol;
         eqLow = oldLow; eqMid = oldMid; eqHigh = oldHigh;

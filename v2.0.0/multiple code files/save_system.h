@@ -21,8 +21,8 @@
 #include <unistd.h>
 
 static const char SAVE_MAGIC[8] = {'S', 'F', 'S', 'S', 'A', 'V', 'E', '0'};
-static const uint32_t SAVE_FORMAT_VERSION = 4;    // v4: v1.2.30 发布格式（Ch2 血量 double / 半心 / Aggregatrix 状态）
-static const uint32_t SAVE_GAME_VERSION = 10230;  // 游戏版本：major*10000 + minor*100 + patch（Ver 1.2.30）
+static const uint32_t SAVE_FORMAT_VERSION = 9;    // v9: Ch3 地图/罗盘（hasMap/hasCompass/mapOpen；Ch3GlassPalace 存档布局，v8 及更早不兼容；v1.3.0/1.3.1）
+static const uint32_t SAVE_GAME_VERSION = 10301;  // 游戏版本：major*10000 + minor*100 + patch（Ver 1.3.1）
 
 // ============== CRC32 ==============
 static inline uint32_t saveCrc32(const unsigned char* d, size_t n) {
