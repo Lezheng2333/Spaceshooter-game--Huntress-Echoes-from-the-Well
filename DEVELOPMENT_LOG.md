@@ -2100,7 +2100,7 @@ Ver 1.0.1 | 2026-05-08
 ----------------------------------------------------------------
 
   Ver 1.3.1 | 2026-12-15 | 发布：第三章 3渲2 美术升级 + 宫殿地图/罗盘（D35，存档 v9）
-    - 发布记录：GitHub Release **v1.3.1**（`https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.3.1`）；发布包 `Huntress: Echoes from the Well ver1.3.1.app` / `.zip`（macOS 11+ arm64；zip SHA-256 与大小见文末发布后补记）；本版包含 1.3.0 的第三章东方神殿重制、1.2.31 的 Ch2 僚机/纯画面结尾过场与 Ch4 粗略版；主菜单 `Ver 1.3.1`；存档格式 **v9**（`SAVE_FORMAT_VERSION=9`、`SAVE_GAME_VERSION=10301`，v8 及更早不兼容）
+    - 发布记录：GitHub Release **v1.3.1**（`https://github.com/Lezheng2333/Spaceshooter-game--Huntress-Echoes-from-the-Well/releases/tag/v1.3.1`）；发布包 `Huntress: Echoes from the Well ver1.3.1.app` / `.zip`（macOS 11+ arm64；zip size/SHA-256 见文末发布后补记）；本版包含 1.3.0 的第三章东方神殿重制、1.2.31 的 Ch2 僚机/纯画面结尾过场与 Ch4 粗略版；主菜单 `Ver 1.3.1`；存档格式 **v9**（`SAVE_FORMAT_VERSION=9`、`SAVE_GAME_VERSION=10301`，v8 及更早不兼容）
 
     - 美术升级（用户反馈：画面缺体积/纵深、不知道什么能互动、看起来挡路其实能走）：全部 21 间探索房 + 2F 竞技场/过场按「3渲2」立体模型语法重制——实体块严格在碰撞矩形内挤出（顶面+正面+倒角+主/轮廓光+投影+接触阴影），可通行物改读作齐平浮雕/镜面池/残影/真正的头顶悬挂；零碰撞改动（`ch3_rooms.h` 仅吊灯 props、1G/1K 宝箱类型与提示、13:51 视觉-only 位移：1L 镜池 150/650,430、1H 壁柱 150/650,112、1B 桥柱 348/452,236/394）
 
@@ -2166,4 +2166,4 @@ Ver 1.0.1 | 2026-05-08
 
     - BUGFIX: 地图覆盖层打开时 2B 基础帧 6.5 ms + 全量重绘 15.4 ms 超 12 ms → 覆盖层改不透明填充/去背景大光晕/去标题与路径光/关页脚阴影，降至 11.07 ms（PASS，2B 基础 6.49 + 覆盖层 ≈4.6）；过场在纯白/纯黑满屏段跳过后处理与前景、裁 inlay 密度，帧 500 由 16.3 → 13.93 ms（仍 >12，非操作画面，记为遗留）
 
-    - 发布后补记（大小 / SHA-256 / tag commit / 校验）：{{RELEASE_INFO}}
+    - 发布后补记（2026-12-15）：发布包 `Huntress: Echoes from the Well ver1.3.1.zip` = **25,166,285 bytes**，SHA-256 `a632849ed7fdf8dab8e4d1ffbeb87b96f8160fc86aec0316dd5af3881dc47ac5`（本地 zip 与 GitHub Release 附件 digest 一致，回读下载校验通过）；tag `v1.3.1` → commit `886aaf7`（`Ver 1.3.1: Chapter III 3渲2 Art Upgrade + Palace Map & Compass`；GitHub 附件名 `Huntress.Echoes.from.the.Well.ver1.3.1.zip`）；`.app` 与解压 zip 内 `--selftest` 均 PASS、codesign 校验通过；GitHub Release 已发布并回读校验。

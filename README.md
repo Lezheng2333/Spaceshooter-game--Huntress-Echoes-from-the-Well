@@ -259,7 +259,7 @@ Download the `.zip`, unzip, and run `Huntress: Echoes from the Well ver1.3.1.app
 
 下载 `.zip` 后解压，直接运行 `Huntress: Echoes from the Well ver1.3.1.app`。
 
-- Release package: `Huntress: Echoes from the Well ver1.3.1.zip` (macOS 11+ arm64) — size and SHA-256 are recorded in [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) and the GitHub Release notes.
+- Release package: `Huntress.Echoes.from.the.Well.ver1.3.1.zip` — **25,166,285 bytes**, macOS 11+ arm64 · SHA-256 `a632849ed7fdf8dab8e4d1ffbeb87b96f8160fc86aec0316dd5af3881dc47ac5`. Recorded in [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) and the GitHub Release notes.
 
 <details>
 <summary>Previous releases</summary>
@@ -362,7 +362,7 @@ Features: command palette (⌘K), favorites/recent, frame timeline, real wavefor
 - Warnings: `make` (**default flags, same as release.sh**) = **0 warnings**; `-Wall -Wextra` = **10 warnings** total — **Ch3 art 0, Ch3 cinema 0**; 3 pre-existing Ch3 logic (`explore.inc:170/325`, `boss.inc:34`), 5 Ch2, 2 `game.h` (baseline old tree: 11).
 - Icon pipeline: `art/icon/huntress/_pipeline/` — Edge headless render → Big Sur squircle mask → `iconutil` `.icns`; 10 representations verified.
 - README art pipeline: `art/readme/` — real frames captured through the game's offscreen renderer; posters/hero drawn in HTML/SVG. Chapter III frames live in [`art/readme/v1.3.1_ch3/`](art/readme/v1.3.1_ch3/) (10 curated README shots + `contact_all_rooms.png` + 7 contact sheets + 196 full-size frames in `shots/` + `before_upgrade/` 180-shot old-art baseline + `before_after_*.png` + `perf_*.txt` + `README.txt` + `shot_manifest.txt`).
-- **Release package**: `Huntress: Echoes from the Well ver1.3.1.app` / `.zip` (macOS 11+ arm64); the packaged app passes `--selftest`; tag `v1.3.1` + zip asset uploaded to GitHub Releases and read back.
+- **Release package**: `Huntress: Echoes from the Well ver1.3.1.app` / `.zip` (macOS 11+ arm64; 25,166,285 bytes, SHA-256 `a632849e…c47ac5`); the packaged app passes `--selftest`; tag `v1.3.1` (commit `886aaf7`) + zip asset uploaded to GitHub Releases and read back.
 - **Save format v9** in v1.3.1 (v8 = Ch3 remake layout; v9 adds `hasMap/hasCompass/mapOpen`; Ch2 cutscene layout unchanged); **v8 and earlier saves are not compatible**. v1.2.30 used v4.
 
 ---
