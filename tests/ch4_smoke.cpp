@@ -14,6 +14,8 @@
 #include <cstring>
 #include <cstdlib>
 #include <cmath>
+#include <cstdint>
+#include <vector>
 
 #include "../v2.0.0/multiple code files/ch4/ch4_nest.h"
 #include "../v2.0.0/multiple code files/save_system.h"
@@ -26,6 +28,23 @@ static int failures = 0;
 } while (0)
 
 static const int SCAN_N = 512;
+
+// Render the module into an offscreen 800x600 target and return its mean luminance.
+static double renderMeanLum(SDL_Renderer* r, SDL_Texture* target, Ch4Nest& mod, const Font& font) {
+    SDL_SetRenderTarget(r, target);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+    SDL_RenderClear(r);
+    mod.draw(r, font);
+    std::vector<uint32_t> px((size_t)800 * 600, 0);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), 800 * 4);
+    SDL_SetRenderTarget(r, nullptr);
+    double sum = 0.0;
+    for (size_t i = 0; i < px.size(); ++i) {
+        uint32_t v = px[i];
+        sum += (double)(((v >> 16) & 0xFF) + ((v >> 8) & 0xFF) + (v & 0xFF)) / 3.0;
+    }
+    return sum / (double)px.size();
+}
 
 int main() {
     SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
@@ -170,6 +189,78 @@ int main() {
             mod.draw(r, font);
         }
         CHECK(true, "3000 consecutive draws in WELL phase do not crash");
+    }
+
+    // ---------------------------------------------------------------
+    // Test 5: impact flash (flashTimer=20 ring break / =40 well crack) is consumed by draw()
+    //         — previously assigned but never drawn (dead state).
+    // ---------------------------------------------------------------
+    {
+        SDL_Texture* shot = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888,
+                                              SDL_TEXTUREACCESS_TARGET, 800, 600);
+        CHECK(shot != nullptr, "offscreen flash probe target created");
+        if (shot) {
+            Ch4Nest m;
+            m.debugGodMode(true);
+            m.debugSkipTo(Ch4Nest::WELL);
+            Uint8 keys[SCAN_N];
+            bool sawRingBreakFlash = false, sawCrackFlash = false;
+            double lum0 = 0.0, lumRing = 0.0, lumCrack = 0.0;
+            bool ringDeltaOk = false;
+            int flashFrames = 0;
+            for (int i = 0; i < 6000; ++i) {
+                memset(keys, 0, sizeof(keys));
+                keys[SDL_SCANCODE_SPACE] = 1;
+                // Stay at x=400 and fire straight up: godMode ignores damage, so the
+                // seam / rings are destroyed deterministically (no dodging needed).
+                m.update(keys, audio, pm, dlg, ft);
+                dlg.update(false); pm.update(); pm.removeInactive(); ft.update();
+                int ftv = m.debugFlashTimer();
+                if (m.getPhase() != Ch4Nest::WELL) break;
+                if (ftv > 0) flashFrames++;
+                if (ftv == 20 && !sawRingBreakFlash) {
+                    // Ring break sets flashTimer=20 during update; this is the first frame it is drawn.
+                    sawRingBreakFlash = true;
+                    lumRing = renderMeanLum(r, shot, m, font);
+                    m.debugSetFlashTimer(0);
+                    lum0 = renderMeanLum(r, shot, m, font);
+                    m.debugSetFlashTimer(20);
+                    ringDeltaOk = (lumRing - lum0) > 40.0;
+                }
+                if (ftv == 40 && !sawCrackFlash) {
+                    // Well shell shatter sets flashTimer=40 (the well's own 220 white overlay is
+                    // already full-screen at this frame, so measure the formula on a dark WELL frame below).
+                    sawCrackFlash = true;
+                    lumCrack = renderMeanLum(r, shot, m, font);
+                }
+                if (sawRingBreakFlash && sawCrackFlash) break;
+            }
+            printf("  flash: ring20=%d crack40=%d flashFrames=%d lum0=%.1f lumRing=%.1f lumCrack=%.1f\n",
+                   (int)sawRingBreakFlash, (int)sawCrackFlash, flashFrames, lum0, lumRing, lumCrack);
+            CHECK(sawRingBreakFlash, "WELL ring break reaches flashTimer=20 during real play");
+            CHECK(sawCrackFlash, "WELL shell shatter reaches flashTimer=40 during real play");
+            CHECK(ringDeltaOk, "flashTimer=20 (ring break) is drawn: white overlay raises mean luminance > 40");
+            // Formula check on a normal dark WELL frame: alpha = flashTimer * 4 (same as drawFinalFlash).
+            Ch4Nest m2;
+            m2.debugGodMode(true);
+            m2.debugSkipTo(Ch4Nest::WELL);
+            for (int i = 0; i < 30; ++i) {
+                memset(keys, 0, sizeof(keys));
+                keys[SDL_SCANCODE_SPACE] = 1;
+                m2.update(keys, audio, pm, dlg, ft);
+                dlg.update(false); pm.update(); pm.removeInactive(); ft.update();
+            }
+            m2.debugSetFlashTimer(0);
+            double base = renderMeanLum(r, shot, m2, font);
+            m2.debugSetFlashTimer(20);
+            double f20 = renderMeanLum(r, shot, m2, font);
+            m2.debugSetFlashTimer(40);
+            double f40 = renderMeanLum(r, shot, m2, font);
+            printf("  flash formula: base=%.1f f20=%.1f f40=%.1f\n", base, f20, f40);
+            CHECK(f20 - base > 40.0, "flashTimer=20 -> alpha 80 white overlay on dark WELL frame (+>40 lum)");
+            CHECK(f40 - base > 80.0, "flashTimer=40 -> alpha 160 white overlay on dark WELL frame (+>80 lum)");
+            SDL_DestroyTexture(shot);
+        }
     }
 
     SDL_DestroyRenderer(r);

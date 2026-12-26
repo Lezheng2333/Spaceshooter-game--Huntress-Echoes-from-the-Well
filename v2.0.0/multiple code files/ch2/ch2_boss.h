@@ -333,10 +333,13 @@ public:
     std::vector<Ch2EnemyBullet> bullets;
     std::vector<Escort> escorts;
 
+    // ---- 无障碍（运行态，不入档）----
+    bool fxReduceFlash;        // 1 = REDUCE FLASH：drawDyingEffects 整屏爆闪 alpha ×0.35
+
     // ---- 预计算盾面（不存档）----
     std::vector<ch2agg::Cell> shieldCells;
 
-    Ch2AggregatrixBoss() { reset(); }
+    Ch2AggregatrixBoss() : fxReduceFlash(false) { reset(); }
 
     // ==========================================================
     // 生命周期
@@ -375,6 +378,13 @@ public:
     int    getShakeTimer() const { return shakeTimer; }
     int    getShakeX() const { return shakeX; }
     int    getShakeY() const { return shakeY; }
+    // 无障碍：REDUCE FLASH（运行态，不入档；由 Game::applyAccessibility 调用）。
+    // 击败演出的整屏爆闪 alpha ×0.35；击破 shake 由 Game 在 shakeTex 整屏位移处按 reduceShake 归零。
+    void   setFxAccessibility(bool reduceShake, bool reduceFlash) {
+        (void)reduceShake;
+        fxReduceFlash = reduceFlash;
+    }
+    bool   isReduceFlash() const { return fxReduceFlash; }
     void   clearBullets() { bullets.clear(); }
     bool   isFighting() const { return state == PHASE1 || state == PHASE2; }
     bool   isInvulnerable() const {
@@ -605,41 +615,67 @@ public:
     void drawHPBar(SDL_Renderer* r, const Font& font) const {
         if (state == INACTIVE || state == DYING || defeated) return;
         ArtFX::BlendGuard guard(r);
-        const int BAR_W = 300, BAR_H = 14;
-        const int BAR_X = CENTER_X - BAR_W / 2, BAR_Y = 8;
+        // 2026-12-26 UI 统一：与 HUDBase / Ch3 Boss 条同语言的冷终端仪表盘：
+        // 墨玻璃切角底板 + 冷钢发丝线 + 绯红生命条 + 冰白名号 + 相位菱形 pip。
+        // 位置/宽度/阶段名与血量数值不变，仅重绘外观。
+        const int BAR_W = 292, BAR_H = 10;
+        const int BAR_X = CENTER_X - BAR_W / 2, BAR_Y = 10;
+        bool phase2 = (state == PHASE2 || state == SPLIT);
 
-        SDL_SetRenderDrawColor(r, 11, 6, 8, 235);
-        SDL_Rect bg = {BAR_X - 2, BAR_Y - 2, BAR_W + 4, BAR_H + 4};
+        ArtFX::techPanel(r, 234, 2, 332, 39, 8, 13, 22, 78, 99, 118, 242);
+
+        // 生命条槽：深墨玻璃 + 钢线；填充 = 克制绯红（二阶段更亮，不做霓虹粉）。
+        SDL_SetRenderDrawColor(r, 7, 11, 18, 235);
+        SDL_Rect bg = {BAR_X - 1, BAR_Y - 1, BAR_W + 2, BAR_H + 2};
         SDL_RenderFillRect(r, &bg);
-        SDL_SetRenderDrawColor(r, 84, 28, 30, 220);
+        SDL_SetRenderDrawColor(r, 86, 104, 124, 190);
         SDL_Rect border = {BAR_X - 1, BAR_Y - 1, BAR_W + 2, BAR_H + 2};
         SDL_RenderDrawRect(r, &border);
 
         int fillW = (int)((double)hp / (maxHp > 0 ? maxHp : 1) * BAR_W);
         if (fillW > BAR_W) fillW = BAR_W;
         if (fillW < 0) fillW = 0;
-        bool phase2 = (state == PHASE2 || state == SPLIT);
         if (fillW > 0) {
-            SDL_SetRenderDrawColor(r, phase2 ? 255 : 188, phase2 ? 62 : 35, 74, 255);
+            SDL_SetRenderDrawColor(r, phase2 ? 232 : 204, phase2 ? 74 : 58, phase2 ? 90 : 78, 255);
             SDL_Rect fill = {BAR_X, BAR_Y, fillW, BAR_H};
             SDL_RenderFillRect(r, &fill);
-            SDL_SetRenderDrawColor(r, 255, phase2 ? 150 : 90, 112, 180);
+            SDL_SetRenderDrawColor(r, phase2 ? 255 : 240, phase2 ? 152 : 142, phase2 ? 158 : 152, 190);
             SDL_Rect hi = {BAR_X, BAR_Y, fillW, 1};
             SDL_RenderFillRect(r, &hi);
-            SDL_SetRenderDrawColor(r, 92, 19, 34, 145);
+            SDL_SetRenderDrawColor(r, 56, 14, 22, 140);
             for (int i = 1; i < 14; ++i)
-                SDL_RenderDrawLine(r, BAR_X + BAR_W * i / 14, BAR_Y,
+                SDL_RenderDrawLine(r, BAR_X + BAR_W * i / 14, BAR_Y + 1,
                                    BAR_X + BAR_W * i / 14, BAR_Y + BAR_H - 1);
         }
+
+        // 名号：冰白；二阶段用克制的绯红白并保留 "// MITOSIS" 语义。
         const char* name = phase2 ? "AGGREGATRIX // MITOSIS" : "AGGREGATRIX";
         int nameLen = (int)strlen(name);
         int namePxW = nameLen * 12;
-        int nameX = BAR_X + (BAR_W - namePxW) / 2;
-        if (nameX < 4) nameX = 4;
-        font.drawStringColor(r, name, nameX, BAR_Y + BAR_H + 5, 2,
-                             phase2 ? 255 : 212,
-                             phase2 ? 146 : 231,
-                             phase2 ? 144 : 239, 240);
+        int nameX = CENTER_X - namePxW / 2;
+        if (nameX < 240) nameX = 240;
+        font.drawStringColor(r, name, nameX + 1, 25, 2, 2, 4, 8, 210);
+        font.drawStringColor(r, name, nameX, 24, 2,
+                             phase2 ? 255 : 232, phase2 ? 190 : 240, phase2 ? 190 : 248, 250);
+
+        // 相位 pip：I / II（当前相位亮起，已过相位暗红）。
+        for (int ph = 0; ph < 2; ++ph) {
+            bool on = (ph == (phase2 ? 1 : 0));
+            bool passed = (ph < (phase2 ? 1 : 0));
+            int pr = on ? (phase2 ? 236 : 255) : (passed ? 150 : 56);
+            int pg = on ? (phase2 ? 110 : 142) : (passed ? 62 : 68);
+            int pb = on ? (phase2 ? 120 : 152) : (passed ? 74 : 84);
+            int px = 256 + ph * 11;
+            SDL_SetRenderDrawColor(r, (Uint8)pr, (Uint8)pg, (Uint8)pb, (Uint8)(on ? 240 : 150));
+            SDL_Rect pip = {px, 14, 5, 5};
+            SDL_RenderFillRect(r, &pip);
+        }
+        // 右端小型冷钢刻度，与左侧 pip 对称（无文字、无装饰小字）。
+        for (int k = 0; k < 2; ++k) {
+            SDL_SetRenderDrawColor(r, 120, 140, 160, 150);
+            SDL_Rect tick = {540 + k * 7, 14, 3, 5};
+            SDL_RenderFillRect(r, &tick);
+        }
     }
 
 private:
@@ -1579,8 +1615,10 @@ private:
             flash = std::sin(k * ch2agg::PI);
         }
         if (flash > 0.01) {
+            int fa = (int)(150 * flash);
+            if (fxReduceFlash) fa = (int)(fa * 35 / 100);   // 无障碍：整屏爆闪压到 35%（保留节拍）
             SDL_SetRenderDrawColor(r, 255, 226, 200,
-                                   (Uint8)ch2agg::clampi((int)(150 * flash), 0, 255));
+                                   (Uint8)ch2agg::clampi(fa, 0, 255));
             SDL_Rect fr = {0, 0, WIN_WIDTH, WIN_HEIGHT};
             SDL_RenderFillRect(r, &fr);
         }

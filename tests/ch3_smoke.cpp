@@ -2,17 +2,18 @@
 // tests/ch3_smoke.cpp — Chapter 3《THE GLASS PALACE / 镜宫》primary headless gate
 //
 // Covers the v1.3.0/v1.3.1 Ch3 1:1 Eastern Palace remake contract:
-//   T0  room-map / data contract (21 rooms, 27 lock bits, chests, shards, keys)
+//   T0  room-map / data contract (21 rooms, 27 lock bits, chests, shards, keys,
+//       1A mirror / 1B crystal-puzzle data, old 1A/1B props removed)
 //   T1  opening narration / intro draw smoke + natural intro -> EXPLORE + skip
-//   T2  first rooms with real inputs: 1A pot->switch->lock1, 1B bridge->lock2,
-//       1C->1D, 1D side pots -> locks 7+8 (W) / 9+10 (E), 1D->1E
+//   T2  first rooms with real inputs: 1A mirror cinematic -> lock1, 1B crystal
+//       charging -> lock2 + split passage, 1C->1D, 1D side pots -> 7+8 / 9+10, 1D->1E
 //   T3  puzzle units: 1F, 1L->1M key jar->1L W key, 1J ambush seal/unseal + 1K
 //       one-way mirror, 1N clear->tile->chest->big key->lock17, 1O braziers +
 //       key bearer, 1P shard + bubbles, 2A SW switch, 2B plates, 2C plates,
 //       1H telepathy tile
 //   T4  chests/shards 1C/1G/1K/1P (one each, no dupes, +2 HP, 4/4)
 //   T5  1D Big Chest gating: Big Key required, skull ambush, clear, Prism Cannon
-//   T6  damage / death / respawn: 1B Popos, 1C balls, 2C balls + respawn
+//   T6  damage / death / respawn: 1L Popos, 1C balls, 2C balls + respawn
 //   T7  Prism Cannon: no cannon Shift does nothing; basic kills; lock 120f;
 //       release cancels; chain auto-lock; Bubbles never lock; Red Eyegore
 //       immune to basic (HP unchanged) and dies to cannon
@@ -26,7 +27,15 @@
 //   T10 save round-trips (SaveArchive mid-explore/lock/boss/DYING/ENDING):
 //       field compare + exact pixel hash + scripted continuation
 //   T11 full critical path 1A -> FINISHED with real doors/chests/pots/plates
-//       (shortest intended route; QA used only for invincibility)
+//       (shortest intended route; QA used only for invincibility; includes the
+//        new 1A mirror cinematic and 1B crystal puzzle)
+//   T13 1A mirror: reflection/prompt, Shift state machine (APPROACH 30f,
+//       DARKEN 300f, EYES 40f, PUNCH 44f, SHADOW 84f, ENERGY 84f -> DONE 582f),
+//       auto-walk + input lock, map freeze, door unlock/auto-save, idempotence
+//   T14 1B crystal puzzle: no enemies, crystal8 blocking/absorb, 20-hit cap,
+//       partial decay/restart, switch/full rules, 50%->100%, door 2 conduit,
+//       slow Bezier/fast/split/recombine both directions, wall mirrors,
+//       enter/leave partial reset + FULL persistence
 //
 // Build (from repo root):
 //   clang++ -std=c++11 -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
@@ -281,6 +290,41 @@ struct Harness {
     void waitDialogue(int maxFrames = 400) {
         for (int i = 0; i < maxFrames && dlg.isActive(); ++i) step();
     }
+
+    // Poll a state condition while stepping; returns true once pred() holds.
+    template <class Pred>
+    bool waitFor(int maxFrames, Pred pred) {
+        for (int i = 0; i < maxFrames; ++i) {
+            if (pred()) return true;
+            step();
+        }
+        return pred();
+    }
+
+    // Clean Shift edge: press for 1 frame, then release (next step sees no Shift).
+    void pressShift() {
+        clearKeys();
+        keys[SDL_SCANCODE_LSHIFT] = 1;
+        step();
+        clearKeys();
+    }
+
+    // Turn toward an axis-aligned target (only if facing differs), then hold Space.
+    // Player stays at the firing spot; call stopFiring() to release.
+    void startFiringToward(double tx, double ty) {
+        clearKeys();
+        double dx = tx - mod.getPx(), dy = ty - mod.getPy();
+        bool vertical = std::fabs(dy) >= std::fabs(dx);
+        int wantFace = vertical ? (dy > 0 ? 0 : 1) : (dx > 0 ? 3 : 2);
+        if (mod.getFacing() != wantFace) {
+            if (vertical) keys[dy > 0 ? SDL_SCANCODE_S : SDL_SCANCODE_W] = 1;
+            else keys[dx > 0 ? SDL_SCANCODE_D : SDL_SCANCODE_A] = 1;
+            step();
+        }
+        clearKeys();
+        keys[SDL_SCANCODE_SPACE] = 1;
+    }
+    void stopFiring() { clearKeys(); }
 
     // Face + fire basic bullets toward an aligned target (pot / brazier).
     // The first step presses the axis key for 1 frame (sets facing + nudges 2.7px),
@@ -562,6 +606,10 @@ static bool loadMod(Ch3GlassPalace& m, const std::vector<unsigned char>& in, siz
     r.buf = in;
     m.visit(r);
     if (consumed) *consumed = r.rp;
+    // 读路径本身保持纯函数（visit 不改序列化字段，字节往返无损）。
+    // 真实读档由 Game::finishLoad() / 暂停倒计时结束显式调用 suppressHeldInput()，
+    // 这里镜像该调用，供后续"读档后按住 E 不误触"断言验证。
+    if (!r.bad) m.suppressHeldInput();
     return !r.bad;
 }
 
@@ -604,6 +652,46 @@ static void compareModState(const char* label, const Ch3GlassPalace& a, const Ch
     cmpI(label, "chainCount", a.getChainCount(), b.getChainCount());
     cmpI(label, "lockShots", a.getLockShots(), b.getLockShots());
     cmpI(label, "beamTimer", a.getBeamTimer(), b.getBeamTimer());
+    // ---- 1A mirror / 1B crystals (v10 state) ----
+    cmpI(label, "mirrorState", a.getMirrorState(), b.getMirrorState());
+    cmpI(label, "mirrorTimer", a.getMirrorTimer(), b.getMirrorTimer());
+    cmpI(label, "mirrorTotalTimer", a.getMirrorTotalTimer(), b.getMirrorTotalTimer());
+    cmpD(label, "mirrorDarken", a.getMirrorDarken(), b.getMirrorDarken());
+    cmpD(label, "mirrorEyes", a.getMirrorEyes(), b.getMirrorEyes());
+    cmpD(label, "mirrorPunch", a.getMirrorPunch(), b.getMirrorPunch());
+    cmpD(label, "mirrorCrack", a.getMirrorCrack(), b.getMirrorCrack());
+    cmpD(label, "mirrorShadow", a.getMirrorShadow(), b.getMirrorShadow());
+    cmpD(label, "mirrorEnergy", a.getMirrorEnergy(), b.getMirrorEnergy());
+    cmpD(label, "mirrorReflect", a.getMirrorReflect(), b.getMirrorReflect());
+    cmpD(label, "mirrorNear", a.getMirrorNear(), b.getMirrorNear());
+    cmpI(label, "mirrorDone", a.isMirrorDone(), b.isMirrorDone());
+    cmpI(label, "mirrorDoorLit", a.isMirrorDoorLit(), b.isMirrorDoorLit());
+    cmpI(label, "wallMirrorL", a.getWallMirrorNear(0) > 0.0 ? 1 : 0,
+         b.getWallMirrorNear(0) > 0.0 ? 1 : 0);
+    cmpD(label, "wallMirrorLNear", a.getWallMirrorNear(0), b.getWallMirrorNear(0));
+    cmpD(label, "wallMirrorRNear", a.getWallMirrorNear(1), b.getWallMirrorNear(1));
+    for (int i = 0; i < ch3::CRYSTAL20_COUNT; ++i) {
+        char w[64];
+        snprintf(w, sizeof(w), "crystal20[%d].hits", i); cmpI(label, w, a.getCrystal20Hits(i), b.getCrystal20Hits(i));
+        snprintf(w, sizeof(w), "crystal20[%d].full", i); cmpI(label, w, a.isCrystal20Full(i), b.isCrystal20Full(i));
+        snprintf(w, sizeof(w), "crystal20[%d].state", i); cmpI(label, w, a.getCrystal20State(i), b.getCrystal20State(i));
+        snprintf(w, sizeof(w), "crystal20[%d].charge", i); cmpD(label, w, a.getCrystal20Charge(i), b.getCrystal20Charge(i));
+        snprintf(w, sizeof(w), "crystal20[%d].idle", i); cmpI(label, w, a.getCrystal20IdleTimer(i), b.getCrystal20IdleTimer(i));
+        snprintf(w, sizeof(w), "crystal20[%d].draining", i); cmpI(label, w, a.isCrystal20Draining(i), b.isCrystal20Draining(i));
+    }
+    cmpD(label, "crystal8Progress", a.getCrystal8Progress(), b.getCrystal8Progress());
+    cmpI(label, "crystal8TotalHits", a.getCrystal8TotalHits(), b.getCrystal8TotalHits());
+    cmpI(label, "crystal8TotalCharge", a.getCrystal8TotalCharge(), b.getCrystal8TotalCharge());
+    cmpI(label, "crystal8Full", a.isCrystal8Full(), b.isCrystal8Full());
+    cmpI(label, "crystal8DoorLit", a.isCrystal8DoorLit(), b.isCrystal8DoorLit());
+    cmpD(label, "crystal8DoorEnergy", a.getCrystal8DoorEnergy(), b.getCrystal8DoorEnergy());
+    cmpD(label, "crystal8Spin", a.getCrystal8Spin(), b.getCrystal8Spin());
+    cmpI(label, "crystal8SpinMode", a.getCrystal8SpinMode(), b.getCrystal8SpinMode());
+    cmpD(label, "crystal8Split", a.getCrystal8Split(), b.getCrystal8Split());
+    cmpI(label, "crystal8SplitTarget", a.isCrystal8SplitTarget(), b.isCrystal8SplitTarget());
+    cmpI(label, "crystal8Solid", a.isCrystal8Solid(), b.isCrystal8Solid());
+    cmpI(label, "crystalPhotonCount", a.getCrystalPhotonCount(), b.getCrystalPhotonCount());
+    cmpI(label, "crystalRetreatCount", a.getCrystalRetreatPhotonCount(), b.getCrystalRetreatPhotonCount());
     cmpI(label, "bossHp", a.getBossHp(), b.getBossHp());
     cmpI(label, "bossState", a.getBossState(), b.getBossState());
     cmpI(label, "bossPhase", a.getBossPhase(), b.getBossPhase());
@@ -676,6 +764,84 @@ static int holdUntilLock(Harness& H, int maxFrames = 400) {
 }
 
 // ===========================================================================
+// 1A mirror / 1B crystal flow helpers (real inputs)
+// ===========================================================================
+// From the 1A spawn, walk to the mirror interaction point (400,380) and press
+// Shift once. Returns true if the event actually started (or was already done).
+static bool goToMirrorAndStart(Harness& H) {
+    if (H.walkTo(400.0, 380.0, 900, 2.0) != WR_REACHED) return false;
+    H.pressShift();
+    return H.mod.isMirrorCinematic() || H.mod.isMirrorDone();
+}
+
+// Wait out the full 1A mirror cinematic (APPROACH..ENERGY -> DONE).
+static bool waitMirrorDone(Harness& H, int maxFrames = 900) {
+    return H.waitFor(maxFrames, [&]() { return H.mod.isMirrorDone(); });
+}
+
+// Walk around the 1A central mirror (left side) to the N door and enter 1B.
+// Assumes the mirror has completed (pair 1 open). Player must be south of the
+// mirror solid (e.g. the view spot 400,430).
+static bool walkMirrorToNorthDoor(Harness& H) {
+    static const Pt p[] = { Pt(200, 430), Pt(200, 120), Pt(400, 99) };
+    if (!H.walkPath(p, 3)) return false;
+    return H.walkThroughDoor(1, ch3::R_1B);
+}
+
+// Fresh 1A exploration -> real mirror cinematic -> side path -> 1B.
+static bool enter1BFrom1A(Harness& H) {
+    if (!goToMirrorAndStart(H)) return false;
+    if (!waitMirrorDone(H)) return false;
+    return walkMirrorToNorthDoor(H);
+}
+
+// Walk to a crystal20 firing spot below it (x, 500) and hold Space until the
+// 20th hit lands. Leaves Space released. Player ends around (x, 497.3).
+static bool chargeCrystalFull(Harness& H, int idx, int maxFrames = 1600) {
+    if (idx < 0 || idx >= ch3::CRYSTAL20_COUNT) return false;
+    double x = ch3::CRYSTAL20_X[idx];
+    if (H.walkTo(x, 500.0, 1000, 2.0) != WR_REACHED) return false;
+    H.startFiringToward(x, ch3::CRYSTAL20_Y);
+    bool ok = H.waitFor(maxFrames, [&]() { return H.mod.getCrystal20Hits(idx) >= ch3::CRYSTAL20_MAX_HITS; });
+    H.stopFiring();
+    return ok;
+}
+
+// Wait until all photons launched by crystal20 `idx` have arrived (charge).
+static bool waitCrystal20Arrived(Harness& H, int idx, int target, int maxFrames = 90) {
+    return H.waitFor(maxFrames, [&]() {
+        return H.mod.getCrystal20Charge(idx) >= (double)target - 1e-6;
+    });
+}
+
+static bool waitCrystalHeartFull(Harness& H, int maxFrames = 120) {
+    return H.waitFor(maxFrames, [&]() { return H.mod.isCrystal8Full(); });
+}
+
+static bool waitCrystalDoorLit(Harness& H, int maxFrames = 160) {
+    return H.waitFor(maxFrames, [&]() { return H.mod.isCrystal8DoorLit(); });
+}
+
+// From the south side of the charged 1B heart, walk through the split crystal
+// and out the N door into 1C. Exercises slow -> fast (R1) -> split (R2) ->
+// passage -> recombine (leaving R2) -> fast (still in R1).
+static bool cross1BTo1C(Harness& H) {
+    if (H.walkTo(400.0, 490.0, 1200, 2.0) != WR_REACHED) return false;   // outside R1 (d=170)
+    if (H.mod.getCrystal8SpinMode() != ch3::CRYSTAL_SPIN_SLOW) return false;
+    if (H.walkTo(400.0, 430.0, 700, 2.0) != WR_REACHED) return false;    // R1 only (d=110)
+    if (H.mod.getCrystal8SpinMode() != ch3::CRYSTAL_SPIN_FAST) return false;
+    if (H.mod.isCrystal8SplitTarget()) return false;
+    if (H.walkTo(400.0, 400.0, 600, 2.0) != WR_REACHED) return false;    // inside R2 (d=80)
+    if (!H.mod.isCrystal8SplitTarget()) return false;
+    H.step(24);                                                          // let 8 pyramids clear
+    if (H.walkTo(400.0, 210.0, 800, 2.0) != WR_REACHED) return false;    // cross bridge; leave R2 (d=110)
+    H.step(30);                                                          // recombine (26f)
+    if (H.mod.getCrystal8SpinMode() != ch3::CRYSTAL_SPIN_FAST) return false;
+    if (H.mod.isCrystal8SplitTarget() || H.mod.getCrystal8Split() > 0.01) return false;
+    return H.walkThroughDoor(2, ch3::R_1C);
+}
+
+// ===========================================================================
 // T0 — room-map / data contract
 // ===========================================================================
 static void test_room_contract(Harness& H) {
@@ -722,6 +888,19 @@ static void test_room_contract(Harness& H) {
     CHECK(ch3::findDoor(ch3::R_1C, 5) != nullptr && ch3::findDoor(ch3::R_1L, 5) != nullptr, "pair 5 = 1C<->1L small key");
     CHECK(ch3::findDoor(ch3::R_1O, 22) != nullptr && ch3::findDoor(ch3::R_2A, 22) != nullptr, "pair 22 = 1O<->2A small key");
     CHECK(ch3::findDoor(ch3::R_1N, 17) != nullptr && ch3::findDoor(ch3::R_1H, 17) != nullptr, "pair 17 = 1N<->1H big key");
+    CHECK(ch3::findDoor(ch3::R_1A, 1) != nullptr && ch3::findDoor(ch3::R_1B, 1) != nullptr, "pair 1 = 1A<->1B");
+    CHECK(ch3::findDoor(ch3::R_1B, 2) != nullptr && ch3::findDoor(ch3::R_1C, 2) != nullptr, "pair 2 = 1B<->1C");
+    {
+        const ch3::Ch3DoorDef* d1a = ch3::findDoor(ch3::R_1A, 1);
+        const ch3::Ch3DoorDef* d1b1 = ch3::findDoor(ch3::R_1B, 1);
+        const ch3::Ch3DoorDef* d1b2 = ch3::findDoor(ch3::R_1B, 2);
+        CHECK(d1a && d1a->side == ch3::SIDE_N && d1a->pos == 400.0 && d1a->targetRoom == ch3::R_1B &&
+              d1a->lock == ch3::DL_SEALED, "1A N door = pair 1 -> 1B (sealed)");
+        CHECK(d1b1 && d1b1->side == ch3::SIDE_S && d1b1->pos == 400.0 && d1b1->targetRoom == ch3::R_1A &&
+              d1b1->lock == ch3::DL_SEALED, "1B S door = pair 1 -> 1A (sealed)");
+        CHECK(d1b2 && d1b2->side == ch3::SIDE_N && d1b2->pos == 400.0 && d1b2->targetRoom == ch3::R_1C &&
+              d1b2->lock == ch3::DL_SEALED, "1B N door = pair 2 -> 1C (sealed)");
+    }
     // Chest / shard / key layout.
     CHECK_EQ((int)ch3::CHEST_MAP, 4, "CHEST_MAP == 4 (restored Eastern Palace Map)");
     CHECK_EQ((int)ch3::CHEST_COMPASS, 5, "CHEST_COMPASS == 5 (restored Eastern Palace Compass)");
@@ -770,13 +949,78 @@ static void test_room_contract(Harness& H) {
     CHECK_EQ(rooms[ch3::R_1D].pots[3].hidesSwitch, 3, "1D pot[3] hides switch 3");
     CHECK_EQ(rooms[ch3::R_1D].plates[0].lockId, ch3::LB_PAIR_7, "1D W switch lock 7");
     CHECK_EQ(rooms[ch3::R_1D].plates[1].lockId, ch3::LB_PAIR_9, "1D E switch lock 9");
-    // 1A, 1F, 2A hidden switches.
-    CHECK_EQ(rooms[ch3::R_1A].pots[1].hidesSwitch, 1, "1A center pot hides switch");
-    CHECK_EQ(rooms[ch3::R_1A].plates[0].lockId, ch3::LB_PAIR_1, "1A switch opens lock 1");
+    // 1F, 2A hidden switches (1A's old urn/switch was removed in the 1A/1B redesign).
     CHECK_EQ(rooms[ch3::R_1F].pots[2].hidesSwitch, 2, "1F center pot hides switch");
     CHECK_EQ(rooms[ch3::R_1F].plates[0].lockId, ch3::LB_PAIR_14, "1F switch opens lock 14");
     CHECK_EQ(rooms[ch3::R_2A].pots[2].hidesSwitch, 2, "2A SW pot hides switch");
     CHECK_EQ(rooms[ch3::R_2A].plates[0].lockId, ch3::LB_PAIR_23, "2A switch opens lock 23");
+    // ---- 1A/1B 2026-12 redesign data contract ----
+    {
+        const ch3::Ch3RoomDef& a = rooms[ch3::R_1A];
+        CHECK(a.pots.empty(), "1A has no pots (old urn/switch removed)");
+        CHECK(a.plates.empty(), "1A has no floor plates (old switch removed)");
+        CHECK(a.spawns.empty(), "1A has no enemies");
+        CHECK_NEAR(a.startX, 400.0, 0.5, "1A start x (bottom centre)");
+        CHECK_NEAR(a.startY, 508.0, 0.5, "1A start y (bottom)");
+        CHECK_EQ((int)a.solids.size(), 1, "1A has exactly the central mirror solid");
+        if (a.solids.size() == 1) {
+            CHECK_NEAR(a.solids[0].x, ch3::MIRROR_1A_SOLID_X, 0.5, "1A mirror solid x");
+            CHECK_NEAR(a.solids[0].y, ch3::MIRROR_1A_SOLID_Y, 0.5, "1A mirror solid y");
+            CHECK_NEAR(a.solids[0].w, ch3::MIRROR_1A_SOLID_W, 0.5, "1A mirror solid w");
+            CHECK_NEAR(a.solids[0].h, ch3::MIRROR_1A_SOLID_H, 0.5, "1A mirror solid h");
+        }
+        int mirrorProps = 0, oldProps1A = 0;
+        for (size_t i = 0; i < a.props.size(); ++i) {
+            const ch3::Ch3PropDef& p = a.props[i];
+            if (p.type == ch3::PROP_MIRROR_EVENT) {
+                mirrorProps++;
+                CHECK_NEAR(p.x, ch3::MIRROR_1A_X, 0.5, "1A event mirror prop x");
+                CHECK_NEAR(p.y, ch3::MIRROR_1A_Y, 0.5, "1A event mirror prop y");
+            }
+            if (p.type == ch3::PROP_WRECK || p.type == ch3::PROP_LEDGE_GAP ||
+                p.type == ch3::PROP_CHANDELIER || p.type == ch3::PROP_STATUE ||
+                p.type == ch3::PROP_MIRROR_PANEL || p.type == ch3::PROP_MOSAIC ||
+                p.type == ch3::PROP_ARCH) oldProps1A++;
+        }
+        CHECK_EQ(mirrorProps, 1, "1A has one central event mirror prop");
+        CHECK_EQ(oldProps1A, 0, "1A old props removed (wreck/ledge/chandelier/statue/panel/mosaic/arch)");
+        CHECK_EQ(a.chest.present, 0, "1A has no chest");
+
+        const ch3::Ch3RoomDef& b = rooms[ch3::R_1B];
+        CHECK(b.spawns.empty(), "1B has no enemies (Popos removed)");
+        CHECK(b.pots.empty(), "1B has no pots");
+        CHECK(b.plates.empty(), "1B has no floor plates (old bridge slab removed)");
+        CHECK_EQ((int)b.pits.size(), 2, "1B still has the two chasm pits");
+        CHECK_NEAR(b.startX, 400.0, 0.5, "1B start x (bottom bridge entrance)");
+        CHECK_NEAR(b.startY, 508.0, 0.5, "1B start y");
+        int c20 = 0, c8 = 0, wallMirrors = 0, oldProps1B = 0, pillars = 0;
+        bool c20Pos[2] = { false, false };
+        for (size_t i = 0; i < b.props.size(); ++i) {
+            const ch3::Ch3PropDef& p = b.props[i];
+            if (p.type == ch3::PROP_CRYSTAL20) {
+                if (fabs(p.x - ch3::CRYSTAL20_X[0]) < 0.5 && fabs(p.y - ch3::CRYSTAL20_Y) < 0.5) c20Pos[0] = true;
+                if (fabs(p.x - ch3::CRYSTAL20_X[1]) < 0.5 && fabs(p.y - ch3::CRYSTAL20_Y) < 0.5) c20Pos[1] = true;
+                c20++;
+            } else if (p.type == ch3::PROP_CRYSTAL8) {
+                c8++;
+                CHECK_NEAR(p.x, ch3::CRYSTAL8_X, 0.5, "1B crystal8 prop x");
+                CHECK_NEAR(p.y, ch3::CRYSTAL8_Y, 0.5, "1B crystal8 prop y");
+            } else if (p.type == ch3::PROP_MIRROR_PANEL) {
+                wallMirrors++;
+            } else if (p.type == ch3::PROP_PILLAR) {
+                pillars++;
+            } else if (p.type == ch3::PROP_CHANDELIER || p.type == ch3::PROP_STATUE) {
+                oldProps1B++;
+            }
+        }
+        CHECK_EQ(c20, 2, "1B has two crystal20 props");
+        CHECK(c20Pos[0] && c20Pos[1], "1B crystal20s at (140,460)/(660,460)");
+        CHECK_EQ(c8, 1, "1B has one central crystal8 prop");
+        CHECK_EQ(wallMirrors, 2, "1B keeps two upper wall mirrors");
+        CHECK_EQ(pillars, 4, "1B keeps four bridge bollards");
+        CHECK_EQ(oldProps1B, 0, "1B chandeliers/statues removed");
+        CHECK_EQ(b.chest.present, 0, "1B has no chest");
+    }
     // 1P has only Bubbles (no killable enemy), 1F has a Bubble, 1N has 4 Bubbles.
     bool onlyBubbles1P = true, anyKill1P = false;
     for (size_t i = 0; i < rooms[ch3::R_1P].spawns.size(); ++i) {
@@ -806,6 +1050,13 @@ static void test_intro(Harness& H) {
     CHECK(H.mod.isRoomVisited(ch3::R_1A), "1A visited at start");
     CHECK_EQ(H.mod.getMusicScene(), 0, "intro music scene = explore (0)");
     CHECK_EQ(H.mod.getHpInt(), 6, "starts with 6 HP");
+    CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_IDLE, "intro: 1A mirror idle");
+    CHECK(!H.mod.isMirrorDone() && !H.mod.isMirrorDoorLit(), "intro: mirror not done / door not lit");
+    CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1), 0u, "intro: pair 1 starts closed");
+    CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "intro: pair 2 starts closed");
+    CHECK_EQ(H.mod.getCrystal20Hits(0), 0, "intro: crystal20 A empty");
+    CHECK_EQ(H.mod.getCrystal20Hits(1), 0, "intro: crystal20 B empty");
+    CHECK_EQ(H.mod.getCrystal8Progress(), 0.0, "intro: crystal8 dim");
 
     // Let the intro play out naturally: 3 dialogue lines, auto-advanced by the
     // harness, then the 46-frame wake-up beat transitions to EXPLORE.
@@ -824,6 +1075,8 @@ static void test_intro(Harness& H) {
     CHECK(introFrames >= 50 && introFrames <= 500, "intro duration is sane (~3 lines + 46f wake)");
     CHECK(H.mod.getPx() == ch3::roomDef(ch3::R_1A).startX, "player placed at 1A start X");
     CHECK(H.mod.getPy() == ch3::roomDef(ch3::R_1A).startY, "player placed at 1A start Y");
+    CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_IDLE, "intro does not auto-start the mirror");
+    CHECK(!H.mod.isMirrorCinematic(), "no mirror cinematic after intro");
     printf("  natural intro took %d frames\n", introFrames);
 
     // qaSkipIntro path: immediately in 1A EXPLORE, no dialogue.
@@ -832,6 +1085,8 @@ static void test_intro(Harness& H) {
     CHECK_EQ(H.mod.getPhase(), Ch3GlassPalace::EXPLORE, "qaSkipIntro -> EXPLORE");
     CHECK_EQ(H.mod.getRoomId(), ch3::R_1A, "qaSkipIntro -> room 1A");
     CHECK(!H.dlg.isActive(), "qaSkipIntro leaves no dialogue active");
+    CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_IDLE, "qaSkipIntro leaves mirror idle");
+    CHECK_EQ(H.mod.getOpenLocks(), 0u, "qaSkipIntro leaves all locks closed");
     H.step(30);
     H.draw();
     CHECK_EQ(H.mod.getPhase(), Ch3GlassPalace::EXPLORE, "still EXPLORE after 30 idle frames");
@@ -847,39 +1102,37 @@ static void test_first_rooms(Harness& H) {
     g_mod = &H.mod;
     H.mod.qaSetInvincible(1000000000);   // combat/damage is covered in T6
 
-    // ---- 1A: shoot the center pot, step the revealed switch -> lock 1 ----
+    // ---- 1A: real Shift interaction with the central mirror -> lock 1 ----
     CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1), 0u, "1A N door starts locked (lock1)");
-    // walk around the wreck to (400,392), then shoot straight up at the pot (400,330)
-    {
-        Pt p[] = { Pt(470, 508), Pt(470, 395), Pt(400, 392) };
-        CHECK(H.walkPath(p, 3), "1A walk to pot firing spot");
-    }
-    CHECK_NEAR(H.mod.getPx(), 400.0, 3.0, "1A firing spot x");
-    H.aimFire(400.0, 330.0, 18);
-    CHECK((H.mod.getRoomPots(ch3::R_1A) & (1u << 1)) != 0, "1A center pot broken");
-    CHECK_NEAR(H.mod.getPy(), 389.0, 6.0, "1A firing spot y (bullet fired from below)");
-    {
-        int r = H.walkTo(400.0, 330.0);
-        CHECK_EQ(r, WR_REACHED, "1A walk onto revealed switch");
-    }
-    CHECK((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) != 0, "1A switch opens lock 1");
-    // touch the N door -> 1B
-    {
-        double tx, ty; H.doorTarget(ch3::R_1A, 1, tx, ty);
-        CHECK(H.walkThroughDoor(1, ch3::R_1B), "1A N door -> 1B");
-    }
+    CHECK(goToMirrorAndStart(H), "1A Shift at the central mirror starts the cinematic");
+    CHECK(waitMirrorDone(H, 900), "1A mirror cinematic reaches DONE");
+    CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_DONE, "1A mirror state DONE");
+    CHECK(H.mod.isMirrorDone() && H.mod.isMirrorDoorLit(), "1A mirror done / north door lit");
+    CHECK((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) != 0, "1A mirror opens lock 1");
+    CHECK(H.mod.isRoomCleared(ch3::R_1A), "1A marked cleared after mirror");
+    CHECK(walkMirrorToNorthDoor(H), "1A N door -> 1B (around mirror)");
     CHECK_EQ(H.mod.getRoomId(), ch3::R_1B, "now in 1B");
     CHECK(H.mod.isRoomVisited(ch3::R_1B), "1B visited");
 
-    // ---- 1B: bridge tile (400,320) -> lock 2; N door -> 1C ----
+    // ---- 1B: charge both crystal20s -> lock 2 + split passage -> 1C ----
     CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "1B N door starts locked (lock2)");
-    {
-        // 1B entrance from S door: (400,508). Walk up the bridge to the dark slab.
-        int r = H.walkTo(400.0, 320.0);
-        CHECK_EQ(r, WR_REACHED, "1B walk onto bridge tile");
-    }
-    CHECK((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2)) != 0, "1B bridge tile opens lock 2");
-    CHECK(H.walkThroughDoor(2, ch3::R_1C), "1B N door -> 1C");
+    CHECK_EQ(H.mod.qaActiveEnemyCount(), 0, "1B has no enemies");
+    CHECK_EQ(H.mod.getEnemyCount(), 0, "1B enemy vector empty");
+    CHECK(H.mod.isCrystal8Solid(), "1B crystal8 blocks the bridge before charging");
+    CHECK_EQ(H.mod.getCrystal8Progress(), 0.0, "1B heart starts dim (0%)");
+    CHECK(chargeCrystalFull(H, 0), "1B crystal20 A reaches 20 hits");
+    CHECK(waitCrystal20Arrived(H, 0, 20), "1B crystal20 A charge reaches 20");
+    CHECK_NEAR(H.mod.getCrystal8Progress(), 0.5, 0.001, "one crystal20 full -> heart 50%");
+    CHECK(chargeCrystalFull(H, 1), "1B crystal20 B reaches 20 hits");
+    CHECK(waitCrystal20Arrived(H, 1, 20), "1B crystal20 B charge reaches 20");
+    CHECK(waitCrystalHeartFull(H, 120), "both crystal20s full -> heart awakens");
+    CHECK(H.mod.isCrystal8Full(), "1B crystal8 full flag");
+    CHECK_NEAR(H.mod.getCrystal8Progress(), 1.0, 0.001, "heart progress reaches 100%");
+    CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "lock2 stays closed while door conduit fills");
+    CHECK(waitCrystalDoorLit(H, 160), "crystal8 -> north door conduit fills");
+    CHECK(H.mod.isCrystal8DoorLit(), "1B north door lit");
+    CHECK((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2)) != 0, "crystal puzzle opens lock 2");
+    CHECK(cross1BTo1C(H), "1B slow/fast/split/recombine passage -> 1C");
     CHECK_EQ(H.mod.getRoomId(), ch3::R_1C, "now in 1C");
 
     // ---- 1C: rolling gallery -> N door to 1D (detour around central altar) ----
@@ -1635,20 +1888,21 @@ static void test_bigchest_1D(Harness& H) {
 }
 
 // ===========================================================================
-// T6 — damage / death / respawn: 1B Popos, 1C balls, 2C balls + respawn
+// T6 — damage / death / respawn: 1L Popos, 1C balls, 2C balls + respawn
 // ===========================================================================
 static void test_damage_respawn(Harness& H) {
-    section("T6 damage/death/respawn: 1B Popos, 1C rolling balls, 2C rolling balls");
-    // ---- (a) 1B: Popo contact damage without invincibility ----
+    section("T6 damage/death/respawn: 1L Popos, 1C rolling balls, 2C rolling balls");
+    // ---- (a) 1L: Popo contact damage without invincibility (1B has no enemies now) ----
     {
         H.reset(); H.mod.qaSkipIntro();
-        H.mod.qaTeleportRoom(ch3::R_1B);
+        H.mod.qaTeleportRoom(ch3::R_1L);
         g_mod = &H.mod;
-        CHECK_EQ(H.mod.getHpInt(), 6, "1B starts at 6 HP");
-        // Walk to the bridge where the Popos are and wait for contact damage.
+        CHECK_EQ(H.mod.getHpInt(), 6, "1L starts at 6 HP");
+        CHECK_EQ(H.mod.qaActiveEnemyCount(), 2, "1L has 2 Popos (+2 non-killable Bubbles)");
+        // Walk into the left Popo's lane and wait for contact damage.
         {
-            Pt p[] = { Pt(400, 420), Pt(400, 370) };
-            CHECK(H.walkPath(p, 2), "1B walk into Popo pack");
+            Pt p[] = { Pt(400, 170), Pt(400, 250), Pt(300, 280), Pt(270, 310) };
+            CHECK(H.walkPath(p, 4), "1L walk into Popo lane");
         }
         int hpMin = 6;
         for (int i = 0; i < 900 && hpMin > 3; ++i) {
@@ -1656,7 +1910,7 @@ static void test_damage_respawn(Harness& H) {
             H.step();
             if (H.mod.getHpInt() < hpMin) hpMin = H.mod.getHpInt();
         }
-        CHECK(hpMin < 6, "Popo contact damages the player without invincibility");
+        CHECK(hpMin < 6, "1L Popo contact damages the player without invincibility");
         CHECK(H.mod.getHpInt() == hpMin, "HP reflects damage");
     }
     // ---- (b) 1C rolling ball damage ----
@@ -1726,14 +1980,14 @@ static void test_damage_respawn(Harness& H) {
 // ===========================================================================
 static void test_prism_cannon(Harness& H) {
     section("T7 Prism Cannon: gating, basic kills, 120f lock, cancel, chain, bubbles, red Eyegore");
-    // ---- (a) before cannon: Shift does nothing, Space still shoots ----
+    // ---- (a) before cannon: Shift does nothing, Space still shoots (1L: 2 Popos) ----
     {
         H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
-        H.mod.qaTeleportRoom(ch3::R_1B);
+        H.mod.qaTeleportRoom(ch3::R_1L);
         g_mod = &H.mod;
         H.step(2);
         CHECK(!H.mod.hasPrismCannon(), "no cannon at start");
-        CHECK_EQ(H.mod.qaActiveEnemyCount(), 3, "1B has 3 Popos");
+        CHECK_EQ(H.mod.qaActiveEnemyCount(), 2, "1L has 2 Popos");
         H.clearKeys(); H.keys[SDL_SCANCODE_LSHIFT] = 1;
         H.step(60);
         CHECK(!H.mod.isLocked(), "Shift does nothing before cannon");
@@ -1745,22 +1999,22 @@ static void test_prism_cannon(Harness& H) {
         // Basic bullets (Space) are not lock-on and can kill Popos (3 HP each).
         int before = H.mod.qaActiveEnemyCount();
         bool killed = H.fightBasic(6000);
-        CHECK(killed, "basic Space bullets kill 1B Popos");
-        CHECK_EQ(H.mod.qaActiveEnemyCount(), 0, "all 3 Popos dead from basic fire");
+        CHECK(killed, "basic Space bullets kill 1L Popos");
+        CHECK_EQ(H.mod.qaActiveEnemyCount(), 0, "both 1L Popos dead from basic fire");
         CHECK_EQ(H.mod.getLockShots(), 0, "basic kills do not count as prism shots");
         CHECK_EQ(H.mod.getChainCount(), 0, "basic kills do not chain");
-        CHECK(std::fabs(H.mod.getPx()) >= 0.0 || before == 3, "sanity");
+        CHECK(before == 2, "1L Popo count before basic fire");
         H.draw();
     }
 
-    // ---- (b) lock charge 120 frames, release cancels, fire kills ----
+    // ---- (b) lock charge 120 frames, release cancels, fire kills (1L: 2 Popos) ----
     {
         H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
-        H.mod.qaTeleportRoom(ch3::R_1B);
+        H.mod.qaTeleportRoom(ch3::R_1L);
         H.mod.qaGiveCannon();
         g_mod = &H.mod;
         H.step(2);
-        CHECK_EQ(H.mod.qaActiveEnemyCount(), 3, "1B 3 Popos for lock test");
+        CHECK_EQ(H.mod.qaActiveEnemyCount(), 2, "1L 2 Popos for lock test");
         // Acquire lock
         int acq = -1;
         H.clearKeys(); H.keys[SDL_SCANCODE_LSHIFT] = 1;
@@ -1809,7 +2063,7 @@ static void test_prism_cannon(Harness& H) {
         CHECK(!H.mod.isLocked(), "lock clears on fire");
         CHECK(H.mod.getBeamTimer() > 0, "prism beam VFX timer active after fire");
         CHECK(H.mod.getLockCooldown() > 0, "lock cooldown active after fire");
-        CHECK_EQ(H.mod.qaActiveEnemyCount(), 2, "fired shot killed the locked Popo");
+        CHECK_EQ(H.mod.qaActiveEnemyCount(), 1, "fired shot killed the locked Popo");
         // Shift still held, target died -> auto-lock chain to a second target.
         int chainAcq = -1;
         for (int i = 0; i < 80; ++i) {
@@ -1820,7 +2074,7 @@ static void test_prism_cannon(Harness& H) {
         CHECK_EQ(H.mod.getLockTargetKind(), ch3::LT_ENEMY, "chain target is an enemy");
         CHECK_EQ(H.mod.getChainCount(), 1, "chainCount increments to 1");
         CHECK(H.mod.getLockTargetIndex() != tgtIdx, "chain target differs from first target");
-        printf("  1B chain auto-lock reached after %d frames post-shot\n", chainAcq);
+        printf("  1L chain auto-lock reached after %d frames post-shot\n", chainAcq);
         // chainAcq should be after the 22-frame cooldown (fire step -> cooldown 22)
         CHECK(chainAcq >= 20 && chainAcq <= 26, "chain auto-lock begins after ~22f cooldown");
         // Release Shift to cancel the chain lock.
@@ -1899,6 +2153,37 @@ static void test_prism_cannon(Harness& H) {
         CHECK_EQ(shots, 3, "2D took 3 prism shots");
         CHECK(H.mod.isRoomCleared(ch3::R_2D), "2D cleared");
         CHECK((H.mod.getOpenLocks() & (1u << 26)) != 0, "2D clear opens lock 26 (2D N -> 2E)");
+    }
+
+    // ---- (f) 1A: Shift near the idle mirror starts mirror interaction, not a Prism lock ----
+    {
+        H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
+        g_mod = &H.mod;
+        // Far from the mirror at spawn, no cannon: old PRISM CANNON REQUIRED hint still fires.
+        H.clearKeys(); H.keys[SDL_SCANCODE_LSHIFT] = 1; H.step(); H.clearKeys();
+        CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_IDLE, "1A spawn Shift does not start mirror");
+        CHECK(H.ftHas("PRISM CANNON REQUIRED"), "1A far Shift without cannon shows PRISM CANNON REQUIRED");
+        H.ft.clear();
+        // With cannon but far from the mirror: no mirror start, no lock target.
+        H.mod.qaGiveCannon();
+        H.clearKeys(); H.keys[SDL_SCANCODE_LSHIFT] = 1; H.step(); H.clearKeys(); H.step(2);
+        CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_IDLE, "1A far Shift with cannon does not start mirror");
+        CHECK(!H.mod.isLocked() && H.mod.getLockShots() == 0, "1A far Shift with cannon does not lock/fire");
+        // Near the idle mirror, Shift starts the mirror (APPROACH), not a lock scan.
+        CHECK_EQ(H.walkTo(400.0, 380.0, 900, 2.0), WR_REACHED, "1A walk to mirror with cannon");
+        H.pressShift();
+        CHECK(H.mod.isMirrorCinematic(), "1A near Shift with cannon starts mirror cinematic");
+        CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_APPROACH, "1A mirror enters APPROACH");
+        CHECK(!H.mod.isLocked() && H.mod.getLockTargetKind() == ch3::LT_NONE, "mirror Shift does not acquire a Prism lock");
+        CHECK_EQ(H.mod.getLockShots(), 0, "mirror Shift does not fire a Prism shot");
+        CHECK(waitMirrorDone(H), "1A mirror completes with cannon held");
+        CHECK((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) != 0, "1A mirror still opens lock 1");
+        // After DONE, Shift near the cracked mirror must not replay the cinematic or lock.
+        int doneState = H.mod.getMirrorState();
+        H.clearKeys(); H.keys[SDL_SCANCODE_LSHIFT] = 1; H.step(); H.clearKeys(); H.step(30);
+        CHECK_EQ(H.mod.getMirrorState(), doneState, "1A done mirror does not replay on Shift");
+        CHECK(!H.mod.isLocked() && H.mod.getLockShots() == 0, "1A done mirror Shift does not lock/fire");
+        CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "1A mirror does not touch pair 2");
     }
 }
 
@@ -2294,6 +2579,9 @@ static void test_map_compass(Harness& H) {
         H.mod.qaTeleportRoom(ch3::R_1A); g_mod = &H.mod; H.step(2);
         CHECK(!H.mod.hasMapItem() && !H.mod.hasCompassItem(), "start: no Map / no Compass");
         CHECK(!H.mod.isMapOpen(), "start: map overlay closed");
+        CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_IDLE, "1A map test: mirror idle");
+        CHECK_EQ(H.mod.getOpenLocks() & ((1u << ch3::LB_PAIR_1) | (1u << ch3::LB_PAIR_2)), 0u,
+              "1A map test: pair 1/2 start closed");
         H.clearKeys(); H.keys[SDL_SCANCODE_TAB] = 1; H.step(); H.clearKeys(); H.step(2);
         CHECK(!H.mod.isMapOpen(), "TAB without map does not open the overlay");
         CHECK(H.ftHas("NO MAP - CHART ROOM HOLDS IT"), "TAB without map shows the NO MAP toast (exact string)");
@@ -2430,6 +2718,10 @@ static void test_map_compass(Harness& H) {
     {
         H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
         H.mod.qaTeleportRoom(ch3::R_1A); g_mod = &H.mod; H.step(3);
+        CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_IDLE, "target 1A: mirror idle");
+        CHECK_EQ(H.mod.getCrystal8Progress(), 0.0, "target 1A: crystal8 dim");
+        CHECK_EQ(H.mod.qaMapMarkMask(ch3::R_1A), 0, "mark: 1A has no objective mark");
+        CHECK_EQ(H.mod.qaMapMarkMask(ch3::R_1B), 0, "mark: 1B has no objective mark");
         CHECK_EQ(H.mod.qaMapTargetRoom(), ch3::R_1G, "target: 1G Palace Map chest first");
         CHECK_EQ(H.mod.qaMapTargetKind(), ch3map::TK_MAP, "target kind: TK_MAP");
         CHECK((H.mod.qaMapMarkMask(ch3::R_1G) & ch3map::MK_MAP) != 0, "mark: 1G MK_MAP");
@@ -2445,6 +2737,7 @@ static void test_map_compass(Harness& H) {
         CHECK(H.mod.qaMapGuideLabel() == "1G", "guide label 1G");
         CHECK_EQ(H.mod.qaMapGuideSide(), ch3::SIDE_N, "guide side: 1A N door");
         CHECK((H.mod.qaMapPathMask() & (1u << ch3::R_1A)) != 0 && (H.mod.qaMapPathMask() & (1u << ch3::R_1G)) != 0, "path includes 1A and 1G");
+        CHECK((H.mod.qaMapPathMask() & (1u << ch3::R_1B)) != 0, "target path from 1A includes 1B");
 
         // Open 1G via the real chest -> target becomes 1K
         H.mod.qaTeleportRoom(ch3::R_1G, 350.0, 300.0); H.step(2);
@@ -2491,6 +2784,73 @@ static void test_map_compass(Harness& H) {
         CHECK(H.mod.getMapPingTimer() > 80, "qaResetPingRoom + step fires ping for marked room");
         CHECK_EQ(H.mod.getMapPingRoom(), ch3::R_1C, "reset-ping room = 1C");
     }
+    // ---- (g1) 1A mirror / 1B crystal pair 1 & 2 map-state transitions (no Map item: target 1G) ----
+    {
+        H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
+        H.mod.qaTeleportRoom(ch3::R_1A); g_mod = &H.mod; H.step(2);
+        CHECK_EQ(H.mod.getOpenLocks() & ((1u << ch3::LB_PAIR_1) | (1u << ch3::LB_PAIR_2)), 0u,
+              "map pairs: 1A start pair 1/2 closed");
+        CHECK_EQ(H.mod.qaMapTargetRoom(), ch3::R_1G, "map pairs: target 1G from 1A while pair 1 closed");
+        CHECK_EQ(H.mod.qaMapGuideSide(), ch3::SIDE_N, "map pairs: guide N (pair 1) from 1A");
+        CHECK(H.mod.qaMapGuideLabel() == "1G", "map pairs: guide label 1G from 1A");
+        CHECK((H.mod.qaMapPathMask() & (1u << ch3::R_1B)) != 0 && (H.mod.qaMapPathMask() & (1u << ch3::R_1G)) != 0,
+              "map pairs: path 1A->1B->...->1G");
+        // Real mirror -> pair 1 opens; target/path remain 1G.
+        CHECK(goToMirrorAndStart(H), "map pairs: start 1A mirror");
+        CHECK(waitMirrorDone(H), "map pairs: finish 1A mirror");
+        CHECK((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) != 0, "map pairs: pair 1 open after mirror");
+        CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "map pairs: pair 2 still closed");
+        CHECK_EQ(H.mod.qaMapTargetRoom(), ch3::R_1G, "map pairs: target still 1G after mirror");
+        CHECK_EQ(H.mod.qaMapGuideSide(), ch3::SIDE_N, "map pairs: guide side still N after mirror");
+        CHECK(H.mod.isRoomCleared(ch3::R_1A), "map pairs: 1A cleared after mirror");
+        CHECK_EQ(H.mod.qaMapMarkMask(ch3::R_1A), 0, "map pairs: no mark on 1A after mirror");
+        // From 1B (pair 2 still closed): target 1G, guide N (pair 2), path includes 1B/1C/1G.
+        H.mod.qaTeleportRoom(ch3::R_1B); H.step(3);
+        CHECK_EQ(H.mod.getRoomId(), ch3::R_1B, "map pairs: teleported to 1B");
+        CHECK(H.mod.isCrystal8Solid(), "map pairs: 1B crystal8 still blocking");
+        CHECK_EQ(H.mod.qaMapTargetRoom(), ch3::R_1G, "map pairs: target 1G from 1B");
+        CHECK_EQ(H.mod.qaMapGuideSide(), ch3::SIDE_N, "map pairs: guide N (pair 2) from 1B");
+        CHECK(H.mod.qaMapGuideLabel() == "1G", "map pairs: guide label 1G from 1B");
+        CHECK((H.mod.qaMapPathMask() & (1u << ch3::R_1B)) != 0 &&
+              (H.mod.qaMapPathMask() & (1u << ch3::R_1C)) != 0 &&
+              (H.mod.qaMapPathMask() & (1u << ch3::R_1G)) != 0, "map pairs: path 1B->1C->...->1G");
+        CHECK_EQ(H.mod.qaMapMarkMask(ch3::R_1B), 0, "map pairs: no mark on 1B");
+        // Staging-only: qaOpenAllLocks opens pair 2; map target/path/guide stay coherent.
+        // (Real pair-2 unlock is verified in T14.)
+        H.mod.qaOpenAllLocks(); H.step(1);
+        CHECK((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2)) != 0, "map pairs: pair 2 open after qaOpenAllLocks");
+        CHECK_EQ(H.mod.qaMapTargetRoom(), ch3::R_1G, "map pairs: target 1G with all locks open");
+        CHECK_EQ(H.mod.qaMapGuideSide(), ch3::SIDE_N, "map pairs: guide side N with pair 2 open");
+        CHECK(H.mod.qaMapGuideLabel() == "1G", "map pairs: guide label 1G with pair 2 open");
+    }
+    // ---- (g2) map overlay blocked during the 1A mirror cinematic; pair 1 shown open after ----
+    {
+        H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
+        H.mod.qaGiveMap(); H.mod.qaGiveCompass(); g_mod = &H.mod; H.step(2);
+        CHECK(H.mod.hasMapItem() && H.mod.hasCompassItem(), "map-freeze: map + compass held");
+        CHECK_EQ(H.mod.getOpenLocks() & ((1u << ch3::LB_PAIR_1) | (1u << ch3::LB_PAIR_2)), 0u,
+              "map-freeze: pair 1/2 closed at start");
+        CHECK(goToMirrorAndStart(H), "map-freeze: start mirror with Map held");
+        CHECK(H.mod.isMirrorCinematic(), "map-freeze: cinematic active");
+        H.clearKeys(); H.keys[SDL_SCANCODE_TAB] = 1; H.step(); H.clearKeys(); H.step(2);
+        CHECK(!H.mod.isMapOpen(), "map-freeze: TAB cannot open the map during the mirror cinematic");
+        CHECK(H.mod.isMirrorCinematic(), "map-freeze: cinematic continues after blocked TAB");
+        CHECK(waitMirrorDone(H), "map-freeze: mirror completes");
+        CHECK((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) != 0, "map-freeze: pair 1 open after mirror");
+        CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "map-freeze: pair 2 still closed");
+        int tgt = H.mod.qaMapTargetRoom();
+        CHECK(tgt == ch3::R_1M || tgt == ch3::R_1O, "map-freeze: target = nearest small-key room (Map+Compass held)");
+        CHECK_EQ(H.mod.qaMapTargetKind(), ch3map::TK_SMALLKEY, "map-freeze: target kind TK_SMALLKEY");
+        CHECK_EQ(H.mod.qaMapGuideSide(), ch3::SIDE_N, "map-freeze: guide N (pair 1 now open)");
+        CHECK((H.mod.qaMapPathMask() & (1u << ch3::R_1A)) != 0 &&
+              (H.mod.qaMapPathMask() & (1u << ch3::R_1B)) != 0 &&
+              (H.mod.qaMapPathMask() & (1u << ch3::R_1C)) != 0, "map-freeze: path from 1A includes 1B/1C");
+        CHECK_EQ(H.mod.qaMapMarkMask(ch3::R_1A), 0, "map-freeze: no mark on 1A");
+        H.clearKeys(); H.keys[SDL_SCANCODE_TAB] = 1; H.step(); H.clearKeys(); H.step(2);
+        CHECK(H.mod.isMapOpen(), "map-freeze: TAB opens map after mirror");
+        H.clearKeys(); H.keys[SDL_SCANCODE_TAB] = 1; H.step(); H.clearKeys(); H.step(2);
+        CHECK(!H.mod.isMapOpen(), "map-freeze: TAB closes map");
+    }
     // ---- (e) ping hooks + compass state (target/ping wiring verified when map header lands) ----
     {
         H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
@@ -2507,20 +2867,23 @@ static void test_map_compass(Harness& H) {
 }
 
 static void test_save_roundtrips(Harness& H) {
-    section("T10 save round-trips: explore / mid-lock / mid-boss / DYING / ENDING");
+    section("T10 save round-trips: explore / mid-mirror / mid-crystal / mid-conduit / mid-split / mid-lock / mid-boss / DYING / ENDING");
     // ---- (1) mid-explore rich state, real route to 1M key ----
     {
         H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
         g_mod = &H.mod;
         H.trackAutoSave = true;
-        // 1A switch
-        { Pt p[] = { Pt(470, 508), Pt(470, 395), Pt(400, 392) }; H.walkPath(p, 3); }
-        H.aimFire(400.0, 330.0, 18);
-        H.walkTo(400.0, 330.0);
-        H.walkThroughDoor(1, ch3::R_1B);
-        // 1B plate + door
-        H.walkTo(400.0, 320.0);
-        H.walkThroughDoor(2, ch3::R_1C);
+        // 1A mirror cinematic -> pair 1 -> 1B; both crystal20s -> pair 2 + split -> 1C
+        CHECK(enter1BFrom1A(H), "save setup: 1A mirror -> 1B");
+        CHECK(chargeCrystalFull(H, 0), "save setup: crystal20 A full");
+        CHECK(waitCrystal20Arrived(H, 0, 20), "save setup: crystal20 A charge 20");
+        CHECK(chargeCrystalFull(H, 1), "save setup: crystal20 B full");
+        CHECK(waitCrystal20Arrived(H, 1, 20), "save setup: crystal20 B charge 20");
+        CHECK(waitCrystalHeartFull(H, 120), "save setup: heart full");
+        CHECK(waitCrystalDoorLit(H, 160), "save setup: 1B door 2 lit");
+        CHECK(cross1BTo1C(H), "save setup: split passage -> 1C");
+        CHECK(H.mod.isMirrorDone() && H.mod.isCrystal8Full() && H.mod.isCrystal8DoorLit(),
+              "save setup: 1A/1B puzzle state complete");
         // 1C chest (shard 0)
         { Pt p[] = { Pt(560, 430), Pt(690, 390), Pt(690, 372) }; H.walkPath(p, 3); }
         H.pressE();
@@ -2555,6 +2918,7 @@ static void test_save_roundtrips(Harness& H) {
         CHECK((H.mod.getOpenLocks() & (1u << 7)) != 0, "save setup: lock 7 open");
         CHECK((H.mod.getRoomPots(ch3::R_1M) & (1u << 3)) != 0, "save setup: 1M key pot broken");
         CHECK(H.mod.isRoomChestOpened(ch3::R_1C), "save setup: 1C chest opened");
+        CHECK(H.mod.isMirrorDone() && H.mod.isCrystal8DoorLit(), "save setup: mirror + crystals persisted to 1L");
         CHECK(H.autoSaveFrames.size() >= 2, "save setup: autosave events observed (1C shard + 1M key)");
         H.clearKeys(); H.step(3);
 
@@ -2586,6 +2950,193 @@ static void test_save_roundtrips(Harness& H) {
         CHECK_EQ(loaded.getRoomId(), H.mod.getRoomId(), "explore continuation: same room");
         CHECK_EQ(loaded.getOpenLocks(), H.mod.getOpenLocks(), "explore continuation: same locks");
         H.trackAutoSave = false;
+    }
+
+    // ---- (1b) mid-1A mirror cinematic (DARKEN 150/300): save, load, continue ----
+    {
+        H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
+        g_mod = &H.mod;
+        CHECK_EQ(H.walkTo(400.0, 380.0, 900, 2.0), WR_REACHED, "mid-mirror setup: at interact point");
+        H.pressShift();
+        CHECK(H.waitFor(900, [&]() {
+            return H.mod.getMirrorState() == ch3::MIRROR_DARKEN && H.mod.getMirrorTimer() >= 150;
+        }), "mid-mirror setup: DARKEN timer >= 150");
+        CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_DARKEN, "mid-mirror setup: state DARKEN");
+        CHECK_NEAR(H.mod.getMirrorDarken(), 0.5, 0.02, "mid-mirror setup: darken ~0.5");
+        CHECK(!H.mod.isMirrorDoorLit(), "mid-mirror setup: door not lit yet");
+        CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1), 0u, "mid-mirror setup: pair 1 still closed");
+        H.clearKeys();
+
+        std::vector<unsigned char> buf;
+        saveMod(H.mod, buf);
+        Ch3GlassPalace loaded;
+        size_t consumed = 0;
+        CHECK(loadMod(loaded, buf, &consumed), "mid-mirror save loads");
+        CHECK_EQ((int)consumed, (int)buf.size(), "mid-mirror consumes exact bytes");
+        g_mod = &loaded;
+        compareModState("mid-mirror", H.mod, loaded);
+        CHECK_NEAR(loaded.getMirrorDarken(), 0.5, 0.02, "mid-mirror: darken round-trips");
+        uint64_t hA = hashModule(H, H.mod);
+        uint64_t hB = hashModule(H, loaded);
+        CHECK(hA == hB, "mid-mirror: saved DARKEN frame renders pixel-identical");
+
+        // Continue both with no input until DONE + 20f (shake over).
+        int guard = 0;
+        while (!H.mod.isMirrorDone() && guard++ < 600) H.step();
+        H.step(20);
+        guard = 0;
+        while (!loaded.isMirrorDone() && guard++ < 600) { H.clearKeys(); H.stepMod(loaded); }
+        for (int i = 0; i < 20; ++i) { H.clearKeys(); H.stepMod(loaded); }
+        H.clearKeys();
+        g_mod = &loaded;
+        compareModState("mid-mirror+done", H.mod, loaded);
+        CHECK(loaded.isMirrorDone() && loaded.isMirrorDoorLit(), "mid-mirror continuation: DONE + lit");
+        CHECK((loaded.getOpenLocks() & (1u << ch3::LB_PAIR_1)) != 0, "mid-mirror continuation: pair 1 open");
+        uint64_t hA2 = hashModule(H, H.mod);
+        uint64_t hB2 = hashModule(H, loaded);
+        CHECK(hA2 == hB2, "mid-mirror: post-DONE frame renders pixel-identical");
+    }
+
+    // ---- (1c) mid-1B crystal charge (8 hits, photons in flight) -> drain ----
+    {
+        H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
+        g_mod = &H.mod;
+        CHECK(enter1BFrom1A(H), "mid-crystal setup: enter 1B");
+        H.mod.consumeAutoSaveRequest();
+        CHECK_EQ(H.walkTo(140.0, 500.0, 1000, 2.0), WR_REACHED, "mid-crystal setup: at crystal20 A firing spot");
+        H.startFiringToward(140.0, 460.0);
+        CHECK(H.waitFor(900, [&]() { return H.mod.getCrystal20Hits(0) >= 8; }), "mid-crystal setup: 8 hits on A");
+        H.stopFiring();
+        CHECK_EQ(H.mod.getCrystal20Hits(0), 8, "mid-crystal setup: exactly 8 hits");
+        CHECK_EQ(H.mod.getCrystal20State(0), (int)ch3::CRYSTAL_NODE_CHARGING, "mid-crystal setup: A CHARGING");
+        CHECK(H.mod.getCrystalPhotonCount() > 0, "mid-crystal setup: photons in flight");
+        H.clearKeys();
+
+        std::vector<unsigned char> buf;
+        saveMod(H.mod, buf);
+        Ch3GlassPalace loaded;
+        size_t consumed = 0;
+        CHECK(loadMod(loaded, buf, &consumed), "mid-crystal save loads");
+        CHECK_EQ((int)consumed, (int)buf.size(), "mid-crystal consumes exact bytes");
+        g_mod = &loaded;
+        compareModState("mid-crystal", H.mod, loaded);
+        CHECK_EQ(loaded.getCrystal20Hits(0), 8, "mid-crystal: hits round-trip");
+        CHECK_EQ(loaded.getCrystalPhotonCount(), H.mod.getCrystalPhotonCount(), "mid-crystal: in-flight photons round-trip");
+        uint64_t hA = hashModule(H, H.mod);
+        uint64_t hB = hashModule(H, loaded);
+        CHECK(hA == hB, "mid-crystal: saved frame renders pixel-identical");
+
+        // Stop firing on both: 42f idle -> DRAIN 24f -> reset (90f total).
+        H.clearKeys();
+        for (int i = 0; i < 90; ++i) H.step();
+        for (int i = 0; i < 90; ++i) { H.clearKeys(); H.stepMod(loaded); }
+        H.clearKeys();
+        g_mod = &loaded;
+        compareModState("mid-crystal+90f", H.mod, loaded);
+        CHECK_EQ(loaded.getCrystal20Hits(0), 0, "mid-crystal continuation: partial reset to 0");
+        CHECK_EQ(loaded.getCrystal20State(0), (int)ch3::CRYSTAL_NODE_IDLE, "mid-crystal continuation: A IDLE");
+        CHECK_NEAR(loaded.getCrystal8Progress(), 0.0, 1e-6, "mid-crystal continuation: progress back to 0");
+        uint64_t hA2 = hashModule(H, H.mod);
+        uint64_t hB2 = hashModule(H, loaded);
+        CHECK(hA2 == hB2, "mid-crystal: post-drain frame renders pixel-identical");
+    }
+
+    // ---- (1d) mid-heart / door-2 conduit (staged 100%, conduit filling) ----
+    {
+        H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
+        g_mod = &H.mod;
+        CHECK(enter1BFrom1A(H), "mid-conduit setup: enter 1B");
+        H.mod.consumeAutoSaveRequest();
+        H.mod.qaSetCrystalProgress(20, 20, 20, 20);
+        CHECK(H.waitFor(30, [&]() { return H.mod.isCrystal8Full(); }), "mid-conduit setup: heart full from staged 20/20");
+        CHECK(H.waitFor(90, [&]() { return H.mod.getCrystal8DoorEnergy() >= 0.4; }), "mid-conduit setup: doorEnergy >= 0.4");
+        H.step(20);   // heart-full shake (18f) is over; still before door lit
+        CHECK(!H.mod.isCrystal8DoorLit(), "mid-conduit setup: door not lit yet");
+        CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "mid-conduit setup: pair 2 still closed");
+        H.mod.consumeAutoSaveRequest();
+        H.clearKeys();
+
+        std::vector<unsigned char> buf;
+        saveMod(H.mod, buf);
+        Ch3GlassPalace loaded;
+        size_t consumed = 0;
+        CHECK(loadMod(loaded, buf, &consumed), "mid-conduit save loads");
+        CHECK_EQ((int)consumed, (int)buf.size(), "mid-conduit consumes exact bytes");
+        g_mod = &loaded;
+        compareModState("mid-conduit", H.mod, loaded);
+        CHECK_NEAR(loaded.getCrystal8DoorEnergy(), H.mod.getCrystal8DoorEnergy(), 1e-9, "mid-conduit: doorEnergy round-trips");
+        CHECK(loaded.isCrystal8Full() && !loaded.isCrystal8DoorLit(), "mid-conduit: full but not lit after load");
+        uint64_t hA = hashModule(H, H.mod);
+        uint64_t hB = hashModule(H, loaded);
+        CHECK(hA == hB, "mid-conduit: saved frame renders pixel-identical");
+
+        // Finish the conduit (remaining <= 72f) then settle past the 8f shake.
+        int guard = 0;
+        while (!H.mod.isCrystal8DoorLit() && guard++ < 120) H.step();
+        H.step(20);
+        guard = 0;
+        while (!loaded.isCrystal8DoorLit() && guard++ < 120) { H.clearKeys(); H.stepMod(loaded); }
+        for (int i = 0; i < 20; ++i) { H.clearKeys(); H.stepMod(loaded); }
+        H.clearKeys();
+        g_mod = &loaded;
+        compareModState("mid-conduit+lit", H.mod, loaded);
+        CHECK(loaded.isCrystal8DoorLit(), "mid-conduit continuation: door lit");
+        CHECK((loaded.getOpenLocks() & (1u << ch3::LB_PAIR_2)) != 0, "mid-conduit continuation: pair 2 open");
+        CHECK_NEAR(loaded.getCrystal8DoorEnergy(), 1.0, 1e-9, "mid-conduit continuation: doorEnergy 1.0");
+        uint64_t hA2 = hashModule(H, H.mod);
+        uint64_t hB2 = hashModule(H, loaded);
+        CHECK(hA2 == hB2, "mid-conduit: post-lit frame renders pixel-identical");
+    }
+
+    // ---- (1e) mid-split crystal8 (staged full, player in R2, split ramping) ----
+    {
+        H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
+        g_mod = &H.mod;
+        CHECK(enter1BFrom1A(H), "mid-split setup: enter 1B");
+        H.mod.consumeAutoSaveRequest();
+        H.mod.qaSetCrystalProgress(20, 20, 20, 20);
+        CHECK(waitCrystalHeartFull(H, 30), "mid-split setup: heart full");
+        CHECK(waitCrystalDoorLit(H, 160), "mid-split setup: door lit");
+        H.step(20);   // door-lit shake over
+        CHECK_EQ(H.walkTo(400.0, 400.0, 1200, 2.0), WR_REACHED, "mid-split setup: walk into R2");
+        CHECK(H.mod.isCrystal8SplitTarget(), "mid-split setup: splitTarget");
+        CHECK(H.waitFor(60, [&]() { return H.mod.getCrystal8Split() >= 0.5; }), "mid-split setup: split >= 0.5");
+        H.step(10);   // split-shake (7f) over
+        CHECK(!H.mod.isCrystal8Solid(), "mid-split setup: crystal8 non-solid while split");
+        H.mod.consumeAutoSaveRequest();
+        H.clearKeys();
+
+        std::vector<unsigned char> buf;
+        saveMod(H.mod, buf);
+        Ch3GlassPalace loaded;
+        size_t consumed = 0;
+        CHECK(loadMod(loaded, buf, &consumed), "mid-split save loads");
+        CHECK_EQ((int)consumed, (int)buf.size(), "mid-split consumes exact bytes");
+        g_mod = &loaded;
+        compareModState("mid-split", H.mod, loaded);
+        CHECK(loaded.isCrystal8SplitTarget() && !loaded.isCrystal8Solid(), "mid-split: split state round-trips");
+        uint64_t hA = hashModule(H, H.mod);
+        uint64_t hB = hashModule(H, loaded);
+        CHECK(hA == hB, "mid-split: saved split frame renders pixel-identical");
+
+        // Walk north out of R2 (68f) then stop 35f to recombine; both must match.
+        H.clearKeys(); H.keys[SDL_SCANCODE_W] = 1;
+        for (int i = 0; i < 68; ++i) H.step();
+        H.clearKeys();
+        for (int i = 0; i < 35; ++i) H.step();
+        for (int i = 0; i < 68; ++i) { H.clearKeys(); H.keys[SDL_SCANCODE_W] = 1; H.stepMod(loaded); }
+        H.clearKeys();
+        for (int i = 0; i < 35; ++i) { H.clearKeys(); H.stepMod(loaded); }
+        H.clearKeys();
+        g_mod = &loaded;
+        compareModState("mid-split+recombine", H.mod, loaded);
+        CHECK(!loaded.isCrystal8SplitTarget(), "mid-split continuation: left R2 (splitTarget off)");
+        CHECK(loaded.getCrystal8Split() <= 0.01, "mid-split continuation: recombined");
+        CHECK(loaded.isCrystal8Solid(), "mid-split continuation: crystal8 solid again");
+        CHECK_EQ(loaded.getCrystal8SpinMode(), (int)ch3::CRYSTAL_SPIN_FAST, "mid-split continuation: fast spin (inside R1)");
+        uint64_t hA2 = hashModule(H, H.mod);
+        uint64_t hB2 = hashModule(H, loaded);
+        CHECK(hA2 == hB2, "mid-split: post-recombine frame renders pixel-identical");
     }
 
     // ---- (2) mid-lock (during 2s charge), 2B ----
@@ -2791,6 +3342,53 @@ static void test_save_roundtrips(Harness& H) {
         CHECK(loaded.isFinished(), "mid-ENDING save continues to FINISHED");
         CHECK_EQ(loaded.getCutsceneFrame(), 1140, "final cutscene frame 1140");
     }
+
+    // ---- (3) E input edges: held E through load / clean room entry must not open the 1K chest ----
+    {
+        H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
+        g_mod = &H.mod;
+        H.mod.qaTeleportRoom(ch3::R_1K, 400.0, 212.0);
+        H.clearKeys(); H.step(2);
+        CHECK(H.mod.qaPrompt() == "[E] OPEN CHEST - COMPASS + SHARD",
+              "e-edge setup: 1K chest prompt at (400,212)");
+        CHECK(!H.mod.isRoomChestOpened(ch3::R_1K), "e-edge setup: 1K chest closed before save");
+        std::vector<unsigned char> buf;
+        saveMod(H.mod, buf);
+        Ch3GlassPalace loaded;
+        size_t consumed = 0;
+        CHECK(loadMod(loaded, buf, &consumed), "e-edge: load at the 1K chest");
+        CHECK_EQ((int)consumed, (int)buf.size(), "e-edge: payload consumes exact bytes");
+        g_mod = &loaded;
+        // E held through the load (player never re-pressed it): first frame must not be an edge.
+        // loadMod() mirrors Game::finishLoad() -> suppressHeldInput() (visit() itself stays pure).
+        H.clearKeys(); H.keys[SDL_SCANCODE_E] = 1;
+        for (int i = 0; i < 4; ++i) H.stepMod(loaded);
+        CHECK(!loaded.isRoomChestOpened(ch3::R_1K), "e-edge: holding E through load does NOT open the 1K chest");
+        CHECK(loaded.qaInteractWas(), "e-edge: E held after load is latched (interactWas=true)");
+        H.clearKeys(); H.stepMod(loaded);
+        CHECK(!loaded.qaInteractWas(), "e-edge: releasing E after load clears interactWas");
+        // A fresh press after load still opens the chest.
+        H.keys[SDL_SCANCODE_E] = 1; H.stepMod(loaded);
+        H.clearKeys();
+        CHECK(loaded.isRoomChestOpened(ch3::R_1K), "e-edge: fresh E press after load opens the 1K chest");
+        for (int i = 0; i < 500 && H.dlg.isActive(); ++i) H.stepMod(loaded);
+        CHECK(loaded.hasCompassItem(), "e-edge: chest still rewards the Compass after the fresh press");
+        g_mod = &H.mod;
+    }
+    {
+        // Clean room entry (same edge reset as enterRoom): holding E must not open the chest on entry.
+        H.reset(); H.mod.qaSkipIntro(); H.mod.qaSetInvincible(1000000000);
+        H.mod.qaTeleportRoom(ch3::R_1K, 400.0, 212.0);
+        g_mod = &H.mod;
+        H.clearKeys(); H.keys[SDL_SCANCODE_E] = 1;
+        H.step(); H.step(); H.step();
+        CHECK(!H.mod.isRoomChestOpened(ch3::R_1K), "e-edge: holding E through clean room entry does NOT open the 1K chest");
+        H.clearKeys(); H.step();
+        H.keys[SDL_SCANCODE_E] = 1; H.step();
+        H.clearKeys();
+        CHECK(H.mod.isRoomChestOpened(ch3::R_1K), "e-edge: fresh E press after room entry opens the 1K chest");
+        H.waitDialogue(500);
+    }
 }
 
 // ===========================================================================
@@ -2808,19 +3406,36 @@ static void test_full_route(Harness& H) {
     #define MARK(nm) do { marks.push_back(Mark{nm, H.frame - startFrame}); printf("  [%5d] %s\n", H.frame - startFrame, nm); fflush(stdout); } while (0)
     #define ROUTE_CHECK(c, m) do { if (c) { g_pass++; } else { char _b[256]; snprintf(_b, sizeof(_b), "ROUTE %s (at %s)", m, H.mod.getRoomCode()); failMsg(_b, __FILE__, __LINE__); } } while (0)
 
-    // ---- 1A: center pot -> switch -> lock1 -> 1B ----
-    { Pt p[] = { Pt(470, 508), Pt(470, 395), Pt(400, 392) }; ROUTE_CHECK(H.walkPath(p, 3), "1A walk to pot"); }
-    H.aimFire(400.0, 330.0, 18);
-    ROUTE_CHECK((H.mod.getRoomPots(ch3::R_1A) & (1u << 1)) != 0, "1A pot broken");
-    ROUTE_CHECK(H.walkTo(400.0, 330.0) == WR_REACHED, "1A step switch");
+    // ---- 1A: central mirror cinematic -> lock1 -> 1B ----
+    ROUTE_CHECK(goToMirrorAndStart(H), "1A walk to mirror + Shift");
+    ROUTE_CHECK(waitMirrorDone(H, 900), "1A mirror cinematic completes");
+    ROUTE_CHECK(H.mod.isMirrorDone() && H.mod.isMirrorDoorLit(), "1A mirror done + door lit");
     ROUTE_CHECK((H.mod.getOpenLocks() & (1u << 1)) != 0, "1A lock1 open");
-    ROUTE_CHECK(H.walkThroughDoor(1, ch3::R_1B), "1A->1B");
+    ROUTE_CHECK(H.mod.isRoomCleared(ch3::R_1A), "1A cleared");
+    ROUTE_CHECK(H.autoSaveFrames.size() == 1, "1A mirror produced exactly 1 AUTO event");
+    MARK("1A mirror");
+    ROUTE_CHECK(walkMirrorToNorthDoor(H), "1A->1B");
     MARK("1B");
 
-    // ---- 1B: bridge tile -> lock2 -> 1C ----
-    ROUTE_CHECK(H.walkTo(400.0, 320.0) == WR_REACHED, "1B step bridge tile");
+    // ---- 1B: two crystal20s -> heart full -> door conduit -> split passage -> 1C ----
+    ROUTE_CHECK((H.mod.getOpenLocks() & (1u << 2)) == 0u, "1B lock2 starts closed");
+    ROUTE_CHECK(H.mod.qaActiveEnemyCount() == 0, "1B has no enemies");
+    ROUTE_CHECK(chargeCrystalFull(H, 0), "1B crystal20 A full (20 hits)");
+    ROUTE_CHECK(waitCrystal20Arrived(H, 0, 20), "1B crystal20 A charge 20");
+    ROUTE_CHECK(fabs(H.mod.getCrystal8Progress() - 0.5) < 0.001, "1B one crystal -> 50%");
+    ROUTE_CHECK(chargeCrystalFull(H, 1), "1B crystal20 B full (20 hits)");
+    ROUTE_CHECK(waitCrystal20Arrived(H, 1, 20), "1B crystal20 B charge 20");
+    ROUTE_CHECK(waitCrystalHeartFull(H, 120), "1B heart awakens (100%)");
+    ROUTE_CHECK(H.mod.isCrystal8Full(), "1B crystal8 full");
+    ROUTE_CHECK((H.mod.getOpenLocks() & (1u << 2)) == 0u, "1B lock2 still closed while conduit fills");
+    ROUTE_CHECK(waitCrystalDoorLit(H, 160), "1B door-2 conduit fills");
+    ROUTE_CHECK(H.mod.isCrystal8DoorLit(), "1B door 2 lit");
     ROUTE_CHECK((H.mod.getOpenLocks() & (1u << 2)) != 0, "1B lock2 open");
-    ROUTE_CHECK(H.walkThroughDoor(2, ch3::R_1C), "1B->1C");
+    ROUTE_CHECK(H.autoSaveFrames.size() == 5, "1A mirror + 1B A-full/B-full/heart/door = 5 AUTO events");
+    MARK("1B crystals");
+    ROUTE_CHECK(cross1BTo1C(H), "1B split passage -> 1C");
+    int autoBefore1C = (int)H.autoSaveFrames.size();
+    ROUTE_CHECK(autoBefore1C == 5, "no extra AUTO events before entering 1C");
     MARK("1C");
 
     // ---- 1C: grab shard 0 chest, then N door -> 1D ----
@@ -3110,9 +3725,732 @@ static void test_full_route(Harness& H) {
     printf("  autosave events: %d at frames:", (int)H.autoSaveFrames.size());
     for (size_t i = 0; i < H.autoSaveFrames.size() && i < 24; ++i) printf(" %d", H.autoSaveFrames[i] - startFrame);
     printf("\n");
-    CHECK(H.autoSaveFrames.size() >= 5, "route observed all major auto-save events (key1/key2/bigkey/cannon/2E/boss)");
+    // 5 new events in 1A/1B (mirror DONE, crystal20 A FULL, crystal20 B FULL,
+    // HEART_FULL, DOOR_LIT) + the 12 legacy events from 1C onward = 17.
+    CHECK_EQ((int)H.autoSaveFrames.size(), 17,
+             "route observed 17 AUTO events (5 new 1A/1B + 12 legacy)");
     #undef MARK
     #undef ROUTE_CHECK
+}
+
+// ===========================================================================
+// T13 — 1A mirror: reflection/prompt, Shift cinematic state machine (582f),
+//       input lock, map freeze, door unlock/auto-save, idempotence, cancel hook
+// ===========================================================================
+static void test_mirror_1A(Harness& H) {
+    section("T13 1A mirror: reflection/prompt, 582f state machine, door/auto-save, map freeze");
+    int pass0 = g_pass, fail0 = g_fail;
+    H.reset(); H.mod.qaSkipIntro(); g_mod = &H.mod;
+    H.trackAutoSave = true;
+    CHECK_EQ(H.mod.getRoomId(), ch3::R_1A, "mirror: starts in 1A");
+    CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_IDLE, "mirror: idle at start");
+    CHECK(!H.mod.isMirrorDone() && !H.mod.isMirrorDoorLit() && !H.mod.isMirrorCinematic(),
+          "mirror: not done/lit/cinematic at start");
+    CHECK(!H.mod.isMirrorInRange(), "mirror: spawn is outside interact range");
+    CHECK_EQ(H.mod.getOpenLocks() & ((1u << ch3::LB_PAIR_1) | (1u << ch3::LB_PAIR_2)), 0u,
+          "mirror: pair 1/2 start closed");
+    CHECK(H.mod.qaPrompt().empty(), "mirror: spawn shows no mirror prompt (controls strip)");
+
+    // Low idle reflection at spawn (front zone falloff), then far no-cannon Shift.
+    H.step(20);
+    double nearSpawn = H.mod.getMirrorNear();
+    CHECK(nearSpawn > 0.02 && nearSpawn < 0.35, "mirror: low idle reflection at spawn");
+    H.clearKeys(); H.keys[SDL_SCANCODE_LSHIFT] = 1; H.step(); H.clearKeys();
+    CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_IDLE, "mirror: far Shift at spawn does not start");
+    CHECK(H.ftHas("PRISM CANNON REQUIRED"), "mirror: far Shift without cannon shows PRISM CANNON REQUIRED");
+    H.ft.clear();
+
+    // Bump the sealed N door: hint + denied float, no unlock, still in 1A.
+    {
+        Pt p[] = { Pt(200, 430), Pt(200, 120) };
+        CHECK(H.walkPath(p, 2), "mirror: walk around to 1A north end");
+        bool sawHint = false, sawFloat = false;
+        for (int i = 0; i < 100 && !(sawHint && sawFloat); ++i) {
+            H.clearKeys();
+            if (H.mod.getPx() < 397.0) H.keys[SDL_SCANCODE_D] = 1;
+            else if (H.mod.getPx() > 403.0) H.keys[SDL_SCANCODE_A] = 1;
+            H.keys[SDL_SCANCODE_W] = 1;
+            H.step();
+            if (H.mod.qaPrompt() == "THE MIRROR HOLDS THE WAY") sawHint = true;
+            if (H.ftHas("WAKE THE MIRROR")) sawFloat = true;
+            if (H.mod.getRoomId() != ch3::R_1A) break;
+        }
+        H.clearKeys();
+        CHECK_EQ(H.mod.getRoomId(), ch3::R_1A, "mirror: 1A N door stays sealed before the mirror");
+        CHECK(sawHint, "mirror: locked 1A N door hint THE MIRROR HOLDS THE WAY");
+        CHECK(sawFloat, "mirror: locked 1A N door denied float WAKE THE MIRROR");
+        CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1), 0u, "mirror: door bump does not open pair 1");
+    }
+
+    // Walk around the mirror back to the interaction point (400,380).
+    {
+        Pt p[] = { Pt(200, 120), Pt(200, 400), Pt(400, 380) };
+        CHECK(H.walkPath(p, 3), "mirror: walk back to interact point");
+    }
+    CHECK(H.mod.isMirrorInRange(), "mirror: at interact point -> in range");
+    CHECK(H.mod.getMirrorNear() > 0.8, "mirror: near reflection > 0.8 at interact point");
+    CHECK(H.mod.getMirrorReflect() > 0.8, "mirror: reflect > 0.8 at interact point");
+    CHECK(H.mod.qaPrompt() == "[SHIFT] LOOK INTO THE MIRROR", "mirror: near idle prompt");
+    CHECK(!H.mod.isMirrorCinematic(), "mirror: still idle before Shift");
+    CHECK_EQ(H.autoSaveFrames.size(), 0u, "mirror: no AUTO before Shift");
+
+    // Grant Map for the map-freeze check (does not affect mirror logic/prompt).
+    H.mod.qaGiveMap();
+
+    // Trigger the cinematic with a clean Shift edge.
+    H.clearKeys();
+    H.keys[SDL_SCANCODE_LSHIFT] = 1;
+    H.step();
+    H.clearKeys();
+    int pressStepFrame = H.frame;
+    CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_APPROACH, "mirror: trigger step enters APPROACH");
+    CHECK(H.mod.isMirrorCinematic(), "mirror: cinematic active after trigger");
+    CHECK_EQ(H.mod.getMirrorTimer(), 0, "mirror: trigger step leaves state timer at 0");
+    CHECK_EQ(H.mod.getMirrorTotalTimer(), 0, "mirror: trigger step leaves total timer at 0");
+
+    int stateAt[8];
+    for (int i = 0; i < 8; ++i) stateAt[i] = -1;
+    stateAt[ch3::MIRROR_APPROACH] = pressStepFrame;
+    bool sawStartFt = false, sawPunchFt = false, sawWayFt = false;
+    bool midDarkOk = false, eyesMidOk = false, punchAt12Ok = false, punchAt20Ok = false, punchAt36Ok = false;
+    bool shadowCrackOk = false, shadowMidOk = false, energyStartOk = false, energyMidOk = false;
+    bool closedBeforeDone = true, viewPinned = true, noMoveDuring = true, noBulletsDuring = true;
+    bool mapBlockedOk = false, didInput = false, didMap = false;
+    int doneFrame = -1;
+
+    for (int i = 0; i < 700; ++i) {
+        int st0 = H.mod.getMirrorState();
+        // Input-lock probe during DARKEN: movement + fire must be ignored.
+        if (st0 == ch3::MIRROR_DARKEN && H.mod.getMirrorTimer() == 20 && !didInput) {
+            didInput = true;
+            double px0 = H.mod.getPx(), py0 = H.mod.getPy();
+            H.clearKeys(); H.keys[SDL_SCANCODE_D] = 1; H.keys[SDL_SCANCODE_SPACE] = 1;
+            for (int k = 0; k < 6; ++k) {
+                H.step();
+                if (H.mod.getActivePlayerBullets() != 0) noBulletsDuring = false;
+                if (std::fabs(H.mod.getPx() - px0) > 0.2 || std::fabs(H.mod.getPy() - py0) > 0.2)
+                    noMoveDuring = false;
+            }
+            H.clearKeys();
+            continue;
+        }
+        // Map-toggle probe during DARKEN: TAB must be ignored while the mirror is busy.
+        if (st0 == ch3::MIRROR_DARKEN && H.mod.getMirrorTimer() >= 80 && !didMap) {
+            didMap = true;
+            H.clearKeys(); H.keys[SDL_SCANCODE_TAB] = 1; H.step(); H.clearKeys();
+            mapBlockedOk = !H.mod.isMapOpen();
+            continue;
+        }
+        H.step();
+        int st = H.mod.getMirrorState();
+        int tm = H.mod.getMirrorTimer();
+        if (st >= 1 && st <= 7 && stateAt[st] < 0) stateAt[st] = H.frame;
+        if (H.ftHas("THE GLASS REMEMBERS")) sawStartFt = true;
+        if (H.ftHas("THE GLASS CRACKS")) sawPunchFt = true;
+        if (H.ftHas("THE WAY IS LIT")) sawWayFt = true;
+        if (st == ch3::MIRROR_DARKEN && tm == 150) {
+            midDarkOk = std::fabs(H.mod.getMirrorDarken() - 0.5) < 0.02 &&
+                        std::fabs(H.mod.getMirrorReflect() - 1.0) < 1e-6 &&
+                        H.mod.getMirrorEyes() < 1e-6 && H.mod.getMirrorCrack() < 1e-6;
+        }
+        if (st == ch3::MIRROR_DARKEN && tm == 10) {
+            closedBeforeDone = ((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) == 0u) &&
+                               !H.mod.isMirrorDoorLit();
+        }
+        if (st == ch3::MIRROR_EYES && tm == 6) {
+            eyesMidOk = H.mod.getMirrorDarken() > 0.999 && H.mod.getMirrorEyes() > 0.4 &&
+                        H.mod.getMirrorEyes() < 0.6 && H.mod.getMirrorPunch() < 1e-6;
+        }
+        if (st == ch3::MIRROR_PUNCH && tm == 12) {
+            punchAt12Ok = H.mod.getMirrorCrack() < 1e-6 && H.ftHas("THE GLASS CRACKS");
+        }
+        if (st == ch3::MIRROR_PUNCH && tm == 20) {
+            punchAt20Ok = H.mod.getMirrorCrack() > 0.2 && H.mod.getMirrorCrack() < 0.6;
+        }
+        if (st == ch3::MIRROR_PUNCH && tm == 36) {
+            punchAt36Ok = H.mod.getMirrorCrack() > 0.999;
+        }
+        if (st == ch3::MIRROR_SHADOW && tm == 1) {
+            shadowCrackOk = H.mod.getMirrorCrack() > 0.999;
+        }
+        if (st == ch3::MIRROR_SHADOW && tm == 42) {
+            shadowMidOk = H.mod.getMirrorShadow() > 0.4 && H.mod.getMirrorShadow() < 0.6;
+        }
+        if (st == ch3::MIRROR_ENERGY && tm == 1) {
+            energyStartOk = H.mod.getMirrorShadow() > 0.999 && H.mod.getMirrorCrack() > 0.999 &&
+                            H.mod.getMirrorEnergy() < 0.05;
+        }
+        if (st == ch3::MIRROR_ENERGY && tm == 42) {
+            energyMidOk = H.mod.getMirrorEnergy() > 0.4 && H.mod.getMirrorEnergy() < 0.6 &&
+                          (H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) == 0u && !H.mod.isMirrorDoorLit();
+        }
+        if (st >= ch3::MIRROR_DARKEN && st <= ch3::MIRROR_ENERGY) {
+            viewPinned = viewPinned && std::fabs(H.mod.getPx() - 400.0) < 0.6 &&
+                         std::fabs(H.mod.getPy() - 430.0) < 0.6;
+        }
+        if (st == ch3::MIRROR_DONE) { doneFrame = H.frame; break; }
+    }
+    CHECK(doneFrame > 0, "mirror: reaches DONE within 700 frames");
+    CHECK(noMoveDuring, "mirror: movement input is ignored during DARKEN");
+    CHECK(noBulletsDuring, "mirror: Space does not fire during DARKEN");
+    CHECK(mapBlockedOk, "mirror: TAB cannot open the map during the cinematic");
+    CHECK(midDarkOk, "mirror: DARKEN at 150f -> darken 0.5, reflect 1, no eyes/crack");
+    CHECK(closedBeforeDone, "mirror: pair 1 stays closed during DARKEN");
+    CHECK(eyesMidOk, "mirror: EYES at 6f -> darken 1, eyes ~0.5, punch 0");
+    CHECK(punchAt12Ok, "mirror: PUNCH timer 12 -> crack still 0 + THE GLASS CRACKS");
+    CHECK(punchAt20Ok, "mirror: PUNCH timer 20 -> crack ramps (0.2..0.6)");
+    CHECK(punchAt36Ok, "mirror: PUNCH timer 36 -> crack reaches 1.0");
+    CHECK(shadowCrackOk, "mirror: SHADOW keeps crack at 1.0");
+    CHECK(shadowMidOk, "mirror: SHADOW at 42f -> shadow ~0.5");
+    CHECK(energyStartOk, "mirror: ENERGY starts with shadow 1 / crack 1 / energy < 0.05");
+    CHECK(energyMidOk, "mirror: ENERGY at 42f -> energy ~0.5, pair 1 still closed");
+    CHECK(viewPinned, "mirror: player pinned at view spot (400,430) during DARKEN..ENERGY");
+    CHECK(sawStartFt, "mirror: START float THE GLASS REMEMBERS observed");
+    CHECK(sawPunchFt, "mirror: PUNCH float THE GLASS CRACKS observed");
+    CHECK(sawWayFt, "mirror: DONE float THE WAY IS LIT observed");
+
+    CHECK_EQ(stateAt[ch3::MIRROR_APPROACH], pressStepFrame, "mirror: APPROACH starts on trigger frame");
+    CHECK_EQ(stateAt[ch3::MIRROR_DARKEN] - stateAt[ch3::MIRROR_APPROACH], 30, "mirror: APPROACH lasts 30f");
+    CHECK_EQ(stateAt[ch3::MIRROR_EYES] - stateAt[ch3::MIRROR_DARKEN], 300, "mirror: DARKEN lasts 300f (5.0s)");
+    CHECK_EQ(stateAt[ch3::MIRROR_PUNCH] - stateAt[ch3::MIRROR_EYES], 40, "mirror: EYES lasts 40f");
+    CHECK_EQ(stateAt[ch3::MIRROR_SHADOW] - stateAt[ch3::MIRROR_PUNCH], 44, "mirror: PUNCH lasts 44f");
+    CHECK_EQ(stateAt[ch3::MIRROR_ENERGY] - stateAt[ch3::MIRROR_SHADOW], 84, "mirror: SHADOW lasts 84f");
+    CHECK_EQ(stateAt[ch3::MIRROR_DONE] - stateAt[ch3::MIRROR_ENERGY], 84, "mirror: ENERGY lasts 84f");
+    CHECK_EQ(stateAt[ch3::MIRROR_DONE] - stateAt[ch3::MIRROR_APPROACH], 582,
+             "mirror: trigger -> DONE = 582 frames total");
+    CHECK_EQ(H.mod.getMirrorTotalTimer(), ch3::MIRROR_TOTAL_FRAMES, "mirror: totalTimer == 582 at DONE");
+
+    CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_DONE, "mirror: state DONE");
+    CHECK(H.mod.isMirrorDone() && H.mod.isMirrorDoorLit(), "mirror: done + door lit");
+    CHECK(!H.mod.isMirrorCinematic(), "mirror: cinematic ended");
+    CHECK(!H.mod.isMirrorInRange(), "mirror: isMirrorInRange is false after DONE");
+    CHECK(H.mod.getMirrorDarken() > 0.999 && H.mod.getMirrorEyes() > 0.999 &&
+          H.mod.getMirrorPunch() > 0.999 && H.mod.getMirrorCrack() > 0.999 &&
+          H.mod.getMirrorShadow() > 0.999 && H.mod.getMirrorEnergy() > 0.999,
+          "mirror: all progress fields 1.0 at DONE");
+    CHECK((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) != 0, "mirror: DONE opens pair 1");
+    CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "mirror: DONE does not touch pair 2");
+    CHECK(H.mod.isRoomCleared(ch3::R_1A), "mirror: DONE marks 1A cleared");
+    CHECK_EQ(H.autoSaveFrames.size(), 1u, "mirror: exactly one AUTO event (DONE)");
+    if (!H.autoSaveFrames.empty())
+        CHECK_EQ(H.autoSaveFrames[0], stateAt[ch3::MIRROR_DONE] - 1, "mirror: AUTO frame is the DONE frame");
+    CHECK(H.mod.qaPrompt() == "THE MIRROR IS CRACKED", "mirror: near done prompt THE MIRROR IS CRACKED");
+    CHECK_NEAR(H.mod.getPx(), 400.0, 0.6, "mirror: view x after DONE");
+    CHECK_NEAR(H.mod.getPy(), 430.0, 0.6, "mirror: view y after DONE");
+
+    // Idempotence: Shift near the cracked mirror must not replay or re-save.
+    {
+        unsigned int locks0 = H.mod.getOpenLocks();
+        size_t autos0 = H.autoSaveFrames.size();
+        H.pressShift();
+        H.step(60);
+        CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_DONE, "mirror: Shift after DONE does not replay");
+        CHECK_EQ(H.mod.getOpenLocks(), locks0, "mirror: locks unchanged by post-DONE Shift");
+        CHECK_EQ(H.autoSaveFrames.size(), autos0, "mirror: no extra AUTO on post-DONE Shift");
+        CHECK(H.mod.qaPrompt() == "THE MIRROR IS CRACKED", "mirror: cracked prompt persists");
+        CHECK(H.mod.getMirrorCrack() > 0.999, "mirror: crack persists after DONE");
+        CHECK(H.mod.isMirrorDoorLit(), "mirror: lit door stays lit");
+    }
+
+    // Walk around the mirror and enter 1B through the newly lit pair-1 door.
+    CHECK(walkMirrorToNorthDoor(H), "mirror: walk around to lit N door -> 1B");
+    CHECK_EQ(H.mod.getRoomId(), ch3::R_1B, "mirror: entered 1B after DONE");
+    CHECK(H.mod.isRoomVisited(ch3::R_1B), "mirror: 1B visited");
+    CHECK_EQ(H.mod.getHpInt(), 6, "mirror: no damage through the whole 1A sequence");
+    H.trackAutoSave = false;
+
+    // QA hook: teleporting away from 1A during the cinematic cancels it to IDLE.
+    {
+        H.reset(); H.mod.qaSkipIntro(); g_mod = &H.mod;
+        CHECK_EQ(H.walkTo(400.0, 380.0, 900, 2.0), WR_REACHED, "mirror-cancel: at interact point");
+        H.pressShift();
+        H.step(15);
+        CHECK(H.mod.isMirrorCinematic(), "mirror-cancel: cinematic active before teleport");
+        H.mod.qaTeleportRoom(ch3::R_1B);
+        H.step(2);
+        CHECK_EQ(H.mod.getRoomId(), ch3::R_1B, "mirror-cancel: teleported to 1B");
+        CHECK(!H.mod.isMirrorCinematic(), "mirror-cancel: active cinematic cancelled by qaTeleportRoom");
+        CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_IDLE, "mirror-cancel: mirror back to IDLE");
+        CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1), 0u, "mirror-cancel: pair 1 not opened");
+    }
+
+    // ---- (new) prompt radius == trigger radius (96) + 1A freeze E-edge sync ----
+    {
+        H.reset(); H.mod.qaSkipIntro(); g_mod = &H.mod;
+        H.trackAutoSave = false;
+        CHECK_EQ(H.walkTo(400.0, 481.0, 900, 2.0), WR_REACHED,
+                 "radius: walk to (400,481) in the old 96..108 prompt ring");
+        double dRing = std::sqrt((H.mod.getPx() - 400.0) * (H.mod.getPx() - 400.0) +
+                                 (H.mod.getPy() - 380.0) * (H.mod.getPy() - 380.0));
+        CHECK(dRing > 96.0 && dRing < 108.0, "radius: (400,481) is at d~101 inside the old 96..108 ring");
+        CHECK(H.mod.qaPrompt().empty(), "radius: no mirror prompt at (400,481) (prompt radius == trigger 96)");
+        H.pressShift();
+        H.step(3);
+        CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_IDLE, "radius: Shift at (400,481) does not start the cinematic");
+        CHECK(!H.mod.isMirrorCinematic(), "radius: cinematic stays idle at (400,481)");
+        CHECK(!H.ftHas("THE GLASS REMEMBERS"), "radius: no mirror start float at (400,481)");
+
+        // (400,470) d=90: prompt and trigger agree.
+        H.ft.clear();
+        CHECK_EQ(H.walkTo(400.0, 470.0, 500, 2.0), WR_REACHED, "radius: walk to (400,470) (d~90)");
+        CHECK(H.mod.isMirrorInRange(), "radius: (400,470) is in interact range");
+        CHECK(H.mod.qaPrompt() == "[SHIFT] LOOK INTO THE MIRROR", "radius: (400,470) shows [SHIFT] LOOK INTO THE MIRROR");
+        H.pressShift();
+        CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_APPROACH, "radius: Shift at (400,470) starts APPROACH");
+        CHECK(H.mod.isMirrorCinematic(), "radius: cinematic active after trigger at (400,470)");
+
+        // E pressed/released while the 1A cinematic freezes exploration must stay in sync.
+        H.clearKeys(); H.keys[SDL_SCANCODE_E] = 1;
+        H.step(5);
+        CHECK(H.mod.qaInteractWas(), "edge: holding E during the 1A cinematic syncs interactWas while frozen");
+        H.clearKeys(); H.step(5);
+        CHECK(!H.mod.qaInteractWas(), "edge: releasing E during the 1A cinematic clears interactWas while frozen");
+        // Hold E from mid-cinematic through DONE: latched, so unfreeze cannot create a phantom edge.
+        H.clearKeys(); H.keys[SDL_SCANCODE_E] = 1;
+        int guard = 0;
+        while (H.mod.getMirrorState() != ch3::MIRROR_DONE && guard++ < 700) H.step();
+        CHECK_EQ(H.mod.getMirrorState(), (int)ch3::MIRROR_DONE, "radius: cinematic reaches DONE");
+        CHECK(H.mod.qaInteractWas(), "edge: E held through DONE ends latched (no phantom edge on unfreeze)");
+        H.clearKeys(); H.step(2);
+        CHECK(!H.mod.qaInteractWas(), "edge: releasing E after DONE clears interactWas");
+
+        // DONE: THE MIRROR IS CRACKED only within r96 of the interact point; not in the old ring.
+        CHECK(H.mod.qaPrompt() == "THE MIRROR IS CRACKED", "radius: DONE prompt at view spot (400,430)");
+        CHECK_EQ(H.walkTo(400.0, 481.0, 600, 2.0), WR_REACHED, "radius: walk back to (400,481) after DONE");
+        CHECK(H.mod.qaPrompt().empty(), "radius: no THE MIRROR IS CRACKED prompt at (400,481) after DONE");
+        CHECK_EQ(H.walkTo(400.0, 430.0, 600, 2.0), WR_REACHED, "radius: walk back to view spot (400,430)");
+        CHECK(H.mod.qaPrompt() == "THE MIRROR IS CRACKED", "radius: DONE prompt returns at view spot");
+    }
+    printf("  T13 checks: %d passed, %d failed\n", g_pass - pass0, g_fail - fail0);
+}
+
+// ===========================================================================
+// T14 — 1B crystal puzzle: 20-hit cap, partial decay/restart, switch/full
+//       rules, 50%->100%, door 2, slow/fast/split/recombine both directions,
+//       wall mirrors, leave/re-enter persistence, no damage
+// ===========================================================================
+static void test_crystals_1B(Harness& H) {
+    section("T14 1B crystals: 20-hit cap, decay/switch, heart/door2, ranges/split, wall mirrors, persistence");
+    int pass0 = g_pass, fail0 = g_fail;
+
+    // ================= Block A: enter, prompts, absorb, blocked, switch, partial, FULL A =================
+    {
+        H.reset(); H.mod.qaSkipIntro(); g_mod = &H.mod;
+        H.trackAutoSave = true;
+        CHECK(enter1BFrom1A(H), "1B-A: real 1A mirror -> 1B");
+        CHECK_EQ(H.mod.getRoomId(), ch3::R_1B, "1B-A: room 1B");
+        CHECK(H.mod.isMirrorDone() && H.mod.isMirrorDoorLit(), "1B-A: mirror done + door lit persisted");
+        CHECK_EQ(H.mod.qaActiveEnemyCount(), 0, "1B-A: no killable enemies");
+        CHECK_EQ(H.mod.getEnemyCount(), 0, "1B-A: enemy vector empty");
+        CHECK_EQ(H.mod.getCrystal8Progress(), 0.0, "1B-A: heart starts 0%");
+        CHECK(H.mod.isCrystal8Solid(), "1B-A: crystal8 solid at start");
+        CHECK(!H.mod.isCrystal8Full() && !H.mod.isCrystal8DoorLit(), "1B-A: heart not full / door not lit at start");
+        CHECK_EQ(H.mod.getCrystal8Spin(), 0.0, "1B-A: heart does not spin before full");
+        CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "1B-A: pair 2 closed at start");
+        CHECK(H.mod.qaPrompt().empty(), "1B-A: spawn prompt is controls strip");
+        CHECK_EQ(H.autoSaveFrames.size(), 1u, "1B-A: only mirror DONE AUTO before 1B work");
+
+        // Leave 1B with a partial charge and re-enter through the real S/N pair-1 doors:
+        // partials must reset, while the mirror/pair-1 state persists.
+        {
+            CHECK_EQ(H.walkTo(140.0, 500.0, 1000, 2.0), WR_REACHED, "1B-A: walk to A spot before leaving");
+            H.startFiringToward(140.0, 460.0);
+            CHECK(H.waitFor(300, [&]() { return H.mod.getCrystal20Hits(0) >= 5; }), "1B-A: 5 partial hits before leaving");
+            H.stopFiring();
+            int partialHits = H.mod.getCrystal20Hits(0);
+            CHECK(partialHits >= 5 && partialHits < 20, "1B-A: partial charge (<20) before leaving");
+            CHECK(H.walkThroughDoor(1, ch3::R_1A), "1B-A: S door pair 1 -> 1A with partial charge");
+            CHECK_EQ(H.mod.getRoomId(), ch3::R_1A, "1B-A: in 1A after leaving 1B");
+            CHECK_EQ(H.mod.getCrystal20Hits(0), 0, "1B-A: leaving 1B clears partial hits");
+            CHECK_EQ(H.mod.getCrystal20State(0), (int)ch3::CRYSTAL_NODE_IDLE, "1B-A: leaving 1B clears partial state");
+            CHECK_EQ(H.mod.getCrystalPhotonCount(), 0, "1B-A: leaving 1B clears in-flight photons");
+            CHECK_NEAR(H.mod.getCrystal8Progress(), 0.0, 1e-6, "1B-A: leaving 1B clears partial progress");
+            CHECK((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) != 0, "1B-A: pair 1 remains open on leaving");
+            CHECK(H.walkThroughDoor(1, ch3::R_1B), "1B-A: N door pair 1 -> 1B again");
+            CHECK_EQ(H.mod.getRoomId(), ch3::R_1B, "1B-A: re-entered 1B");
+            CHECK_EQ(H.mod.getCrystal20Hits(0), 0, "1B-A: entering 1B resets partial hits");
+            CHECK_EQ(H.mod.getCrystal20State(0), (int)ch3::CRYSTAL_NODE_IDLE, "1B-A: entering 1B resets partial state");
+            CHECK_EQ(H.mod.getCrystal8Progress(), 0.0, "1B-A: entering 1B resets partial progress");
+            CHECK_EQ(H.mod.getCrystal20Hits(1), 0, "1B-A: other crystal also 0");
+            CHECK_EQ(H.autoSaveFrames.size(), 1u, "1B-A: leaving/re-entering generates no AUTO");
+        }
+
+        // Locked N door hint + denied float (QA teleport to the north side; pair 2 closed).
+        H.mod.qaTeleportRoom(ch3::R_1B, 400.0, 112.0);
+        bool sawHint = false, sawFloat = false;
+        for (int i = 0; i < 80; ++i) {
+            H.clearKeys(); H.keys[SDL_SCANCODE_W] = 1; H.step();
+            if (H.mod.qaPrompt() == "FEED BOTH CRYSTALS TO WAKE THE SPAN") sawHint = true;
+            if (H.ftHas("FEED THE CRYSTALS")) sawFloat = true;
+            if (H.mod.getRoomId() != ch3::R_1B) break;
+        }
+        H.clearKeys();
+        CHECK_EQ(H.mod.getRoomId(), ch3::R_1B, "1B-A: N door stays sealed before crystals");
+        CHECK(sawHint, "1B-A: locked N door hint FEED BOTH CRYSTALS TO WAKE THE SPAN");
+        CHECK(sawFloat, "1B-A: locked N door denied float FEED THE CRYSTALS");
+        CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "1B-A: bumping N door does not open pair 2");
+        H.mod.qaTeleportRoom(ch3::R_1B, 400.0, 508.0); H.step(2);
+
+        // Crystal8 absorbs basic bullets before full and blocks the bridge.
+        CHECK_EQ(H.walkTo(400.0, 460.0, 900, 2.0), WR_REACHED, "1B-A: walk in front of crystal8");
+        CHECK(H.mod.qaPrompt() == "FEED BOTH CRYSTALS - THE HEART IS DIM", "1B-A: dim-heart prompt near crystal8");
+        H.startFiringToward(400.0, 320.0);
+        bool sawAbsorb = false;
+        for (int i = 0; i < 70; ++i) {
+            H.step();
+            if (H.ftHas("FEED THE OUTER CRYSTALS")) sawAbsorb = true;
+        }
+        H.stopFiring();
+        CHECK(sawAbsorb, "1B-A: crystal8 absorbs Space bullets before full");
+        CHECK_EQ(H.mod.getCrystal20Hits(0), 0, "1B-A: shooting crystal8 does not charge crystal20 A");
+        CHECK_EQ(H.mod.getCrystal20Hits(1), 0, "1B-A: shooting crystal8 does not charge crystal20 B");
+        CHECK_EQ(H.mod.getCrystal8Progress(), 0.0, "1B-A: shooting crystal8 does not fill the heart");
+        {
+            int r = H.walkTo(400.0, 320.0, 500, 2.0);
+            CHECK_EQ(r, WR_TIMEOUT, "1B-A: crystal8 blocks the bridge before heart full");
+            CHECK(H.mod.getPy() > 340.0, "1B-A: player stopped south of crystal8");
+        }
+
+        // Real switch test from the centre: charge A a little, then hit B -> A drains at once.
+        CHECK_EQ(H.walkTo(400.0, 460.0, 800, 2.0), WR_REACHED, "1B-A: walk to centre firing spot");
+        H.startFiringToward(140.0, 460.0);
+        CHECK(H.waitFor(400, [&]() { return H.mod.getCrystal20Hits(0) >= 4; }), "1B-A: 4 hits on A from centre");
+        H.stopFiring();
+        CHECK(H.waitFor(80, [&]() { return H.mod.getActivePlayerBullets() == 0; }), "1B-A: A bullets cleared");
+        int aHitsBeforeSwitch = H.mod.getCrystal20Hits(0);
+        CHECK(aHitsBeforeSwitch >= 4, "1B-A: A has partial hits before switch");
+        CHECK(!H.mod.isCrystal20Draining(0), "1B-A: A still CHARGING before switch");
+        H.startFiringToward(660.0, 460.0);
+        bool prevADrain = false, switchOk = false;
+        int bFirstHit = -1;
+        for (int i = 0; i < 120; ++i) {
+            prevADrain = H.mod.isCrystal20Draining(0);
+            H.step();
+            if (H.mod.getCrystal20Hits(1) > 0) {
+                bFirstHit = i;
+                switchOk = !prevADrain && H.mod.isCrystal20Draining(0) && H.mod.getCrystal20Hits(0) == 0;
+                break;
+            }
+        }
+        H.stopFiring();
+        CHECK(bFirstHit >= 0, "1B-A: B hit lands while A is still charging");
+        CHECK(switchOk, "1B-A: hitting B starts A DRAIN immediately (A hits=0, was not draining before)");
+        CHECK(H.waitFor(120, [&]() { return H.mod.getCrystal20State(0) == (int)ch3::CRYSTAL_NODE_IDLE; }),
+              "1B-A: A drains to IDLE");
+        CHECK(H.waitFor(180, [&]() {
+            return H.mod.getCrystal20State(1) == (int)ch3::CRYSTAL_NODE_IDLE && H.mod.getCrystal20Hits(1) == 0;
+        }), "1B-A: B partial idle-drains to IDLE");
+        CHECK(H.waitFor(60, [&]() { return H.mod.getCrystalRetreatPhotonCount() == 0; }), "1B-A: retreat photons clear");
+        CHECK_NEAR(H.mod.getCrystal8Progress(), 0.0, 1e-6, "1B-A: progress returns to 0 after switch resets");
+
+        // Partial decay: 8 hits -> pause 20f (<42f grace, still CHARGING) -> resume -> stop -> DRAIN.
+        CHECK_EQ(H.walkTo(140.0, 500.0, 1000, 2.0), WR_REACHED, "1B-A: walk to crystal20 A firing spot");
+        CHECK(H.mod.qaPrompt() == "[SPACE] SHOOT THE CRYSTAL - 0 / 20", "1B-A: crystal20 A prompt 0/20");
+        H.startFiringToward(140.0, 460.0);
+        CHECK(H.waitFor(400, [&]() { return H.mod.getCrystal20Hits(0) >= 8; }), "1B-A: 8 hits on A");
+        H.stopFiring();
+        CHECK_EQ(H.mod.getCrystal20Hits(0), 8, "1B-A: exactly 8 hits");
+        CHECK_EQ(H.mod.getCrystal20State(0), (int)ch3::CRYSTAL_NODE_CHARGING, "1B-A: A CHARGING at 8/20");
+        CHECK(H.mod.qaPrompt() == "[SPACE] SHOOT THE CRYSTAL - 8 / 20", "1B-A: prompt reflects 8 / 20");
+        for (int i = 0; i < 20; ++i) H.step();
+        CHECK_EQ(H.mod.getCrystal20IdleTimer(0), 20, "1B-A: idle timer 20 after 20f pause");
+        CHECK(!H.mod.isCrystal20Draining(0), "1B-A: still CHARGING inside the 42f idle grace");
+        CHECK_EQ(H.mod.getCrystal20Hits(0), 8, "1B-A: hits retained during grace");
+        // Resume with 1 more hit (facing is already up; no movement) -> 9 hits.
+        H.startFiringToward(140.0, 460.0);
+        CHECK(H.waitFor(120, [&]() { return H.mod.getCrystal20Hits(0) >= 9; }), "1B-A: resume hit #9");
+        H.stopFiring();
+        CHECK_EQ(H.mod.getCrystal20Hits(0), 9, "1B-A: resumed from 8 to 9");
+        CHECK_EQ(H.mod.getCrystal20IdleTimer(0), 0, "1B-A: hit resets idle timer");
+        CHECK(H.waitFor(90, [&]() { return H.mod.isCrystal20Draining(0); }), "1B-A: stop firing -> DRAIN starts");
+        CHECK_EQ(H.mod.getCrystal20Hits(0), 0, "1B-A: DRAIN resets hits to 0 immediately");
+        CHECK_EQ(H.mod.getCrystal20State(0), (int)ch3::CRYSTAL_NODE_DRAIN, "1B-A: state DRAIN");
+        CHECK(H.mod.getCrystalRetreatPhotonCount() > 0, "1B-A: DRAIN spawns retreat photons");
+        CHECK(H.mod.qaPrompt() == "ENERGY RECALLED - SHOOT TO REFILL", "1B-A: draining prompt ENERGY RECALLED - SHOOT TO REFILL");
+        CHECK(H.waitFor(70, [&]() { return H.mod.getCrystal20State(0) == (int)ch3::CRYSTAL_NODE_IDLE; }),
+              "1B-A: DRAIN ends in IDLE");
+        CHECK_NEAR(H.mod.getCrystal20Charge(0), 0.0, 1e-6, "1B-A: drained charge 0");
+        CHECK(H.waitFor(70, [&]() { return H.mod.getCrystalRetreatPhotonCount() == 0; }), "1B-A: retreat photons gone");
+        CHECK_NEAR(H.mod.getCrystal8Progress(), 0.0, 1e-6, "1B-A: progress 0 after drain");
+
+        // Re-charge to 6, let DRAIN start, then hit during DRAIN -> cancels and restarts from 1.
+        H.startFiringToward(140.0, 460.0);
+        CHECK(H.waitFor(400, [&]() { return H.mod.getCrystal20Hits(0) >= 6; }), "1B-A: re-charge A to 6");
+        H.stopFiring();
+        CHECK(H.waitFor(90, [&]() { return H.mod.isCrystal20Draining(0); }), "1B-A: second partial DRAIN starts");
+        H.startFiringToward(140.0, 460.0);
+        CHECK(H.waitFor(40, [&]() { return H.mod.getCrystal20Hits(0) >= 1; }), "1B-A: hit lands during DRAIN");
+        CHECK_EQ(H.mod.getCrystal20Hits(0), 1, "1B-A: hit during DRAIN restarts from 1");
+        CHECK_EQ(H.mod.getCrystal20State(0), (int)ch3::CRYSTAL_NODE_CHARGING, "1B-A: hit during DRAIN -> CHARGING");
+        CHECK(!H.mod.isCrystal20Draining(0), "1B-A: drain cancelled by the hit");
+        H.stopFiring();
+
+        // Continue from 1 -> 20: FULL immediately at hit 20; charge catches up ~14f later.
+        H.startFiringToward(140.0, 460.0);
+        CHECK(H.waitFor(700, [&]() { return H.mod.getCrystal20Hits(0) >= 20; }), "1B-A: A reaches 20 hits from restart");
+        H.stopFiring();
+        CHECK_EQ(H.mod.getCrystal20Hits(0), 20, "1B-A: A hits 20");
+        CHECK(H.mod.isCrystal20Full(0), "1B-A: A FULL at hit 20");
+        CHECK_EQ(H.mod.getCrystal20State(0), (int)ch3::CRYSTAL_NODE_FULL, "1B-A: A state FULL");
+        CHECK(H.mod.qaPrompt() == "CRYSTAL 20 IS FULL", "1B-A: full prompt CRYSTAL 20 IS FULL");
+        CHECK(H.mod.getCrystal20Charge(0) < 20.0, "1B-A: last photons still in flight at hit 20");
+        CHECK(H.waitFor(40, [&]() { return H.mod.getCrystal20Charge(0) >= 20.0 - 1e-6; }), "1B-A: A charge reaches 20");
+        CHECK_NEAR(H.mod.getCrystal8Progress(), 0.5, 0.001, "1B-A: one crystal20 FULL -> 50%");
+        CHECK_EQ(H.mod.getCrystal8TotalHits(), 20, "1B-A: total hits 20 at 50%");
+        CHECK_EQ(H.mod.getCrystal8TotalCharge(), 20, "1B-A: total charge 20 at 50%");
+        CHECK_EQ(H.mod.getCrystal8Spin(), 0.0, "1B-A: heart still does not spin at 50%");
+        CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "1B-A: pair 2 still closed at 50%");
+        CHECK_EQ(H.autoSaveFrames.size(), 2u, "1B-A: AUTO count 2 (mirror + A FULL)");
+
+        // 21st+ hits are locked: no change, no extra AUTO, ALREADY FULL float.
+        H.startFiringToward(140.0, 460.0);
+        bool sawAlreadyFull = false;
+        for (int i = 0; i < 80; ++i) {
+            H.step();
+            if (H.ftHas("ALREADY FULL")) sawAlreadyFull = true;
+        }
+        H.stopFiring();
+        CHECK(sawAlreadyFull, "1B-A: extra hits show ALREADY FULL");
+        CHECK_EQ(H.mod.getCrystal20Hits(0), 20, "1B-A: 20-hit cap holds after extra hits");
+        CHECK_EQ(H.mod.getCrystal20State(0), (int)ch3::CRYSTAL_NODE_FULL, "1B-A: A stays FULL");
+        CHECK_NEAR(H.mod.getCrystal20Charge(0), 20.0, 1e-6, "1B-A: A charge stays 20");
+        CHECK_NEAR(H.mod.getCrystal8Progress(), 0.5, 0.001, "1B-A: progress stays 50%");
+        // FULL crystals never decay when idle.
+        H.clearKeys();
+        for (int i = 0; i < 80; ++i) H.step();
+        CHECK_EQ(H.mod.getCrystal20Hits(0), 20, "1B-A: FULL A persists after idle");
+        CHECK(H.mod.isCrystal20Full(0), "1B-A: FULL A flag persists");
+        CHECK_NEAR(H.mod.getCrystal20Charge(0), 20.0, 1e-6, "1B-A: FULL A charge persists");
+        CHECK_NEAR(H.mod.getCrystal8Progress(), 0.5, 0.001, "1B-A: 50% persists");
+        CHECK_EQ(H.mod.getCrystal20State(1), (int)ch3::CRYSTAL_NODE_IDLE, "1B-A: B stays IDLE/0");
+        CHECK_EQ(H.mod.getCrystal20Hits(1), 0, "1B-A: B stays 0 hints");
+        CHECK_EQ(H.autoSaveFrames.size(), 2u, "1B-A: no AUTO from locked hits/idle");
+        CHECK_EQ(H.mod.getHpInt(), 6, "1B-A: no damage during charging/decay");
+        H.trackAutoSave = false;
+    }
+
+    // ================= Block B: FULL A + partial B rules, B full, heart/door, ranges, persistence =================
+    {
+        H.reset(); H.mod.qaSkipIntro(); g_mod = &H.mod;
+        H.trackAutoSave = true;
+        CHECK(enter1BFrom1A(H), "1B-B: real 1A mirror -> 1B");
+        CHECK(chargeCrystalFull(H, 0), "1B-B: charge A to 20 (real Space)");
+        CHECK(waitCrystal20Arrived(H, 0, 20), "1B-B: A charge reaches 20");
+        CHECK_NEAR(H.mod.getCrystal8Progress(), 0.5, 0.001, "1B-B: A full -> 50%");
+
+        // FULL A + partial B; stopping B resets only B, progress returns to 50%.
+        CHECK_EQ(H.walkTo(660.0, 500.0, 1000, 2.0), WR_REACHED, "1B-B: walk to B firing spot");
+        H.startFiringToward(660.0, 460.0);
+        CHECK(H.waitFor(400, [&]() { return H.mod.getCrystal20Hits(1) >= 6; }), "1B-B: 6 hits on B");
+        H.stopFiring();
+        CHECK(H.waitFor(80, [&]() { return H.mod.getActivePlayerBullets() == 0; }), "1B-B: B bullets cleared");
+        CHECK_EQ(H.mod.getCrystal20Hits(1), 6, "1B-B: B partial 6 hits");
+        CHECK(!H.mod.isCrystal20Draining(1), "1B-B: B CHARGING before stop");
+        CHECK(H.waitFor(90, [&]() { return H.mod.isCrystal20Draining(1); }), "1B-B: stop B -> DRAIN");
+        CHECK(H.mod.isCrystal20Full(0) && H.mod.getCrystal20Hits(0) == 20 && !H.mod.isCrystal20Draining(0),
+              "1B-B: FULL A unaffected by B drain");
+        CHECK(H.waitFor(120, [&]() {
+            return H.mod.getCrystal20State(1) == (int)ch3::CRYSTAL_NODE_IDLE && H.mod.getCrystal20Hits(1) == 0;
+        }), "1B-B: B drains to 0");
+        CHECK(H.waitFor(60, [&]() { return H.mod.getCrystalRetreatPhotonCount() == 0; }), "1B-B: B retreat photons clear");
+        CHECK_NEAR(H.mod.getCrystal8Progress(), 0.5, 0.001, "1B-B: partial B reset returns progress to 50% (not 0)");
+
+        // Hit FULL A while B is CHARGING: A stays full, B starts draining immediately.
+        CHECK_EQ(H.walkTo(400.0, 460.0, 900, 2.0), WR_REACHED, "1B-B: walk to centre");
+        H.startFiringToward(660.0, 460.0);
+        CHECK(H.waitFor(400, [&]() { return H.mod.getCrystal20Hits(1) >= 3; }), "1B-B: 3 hits on B from centre");
+        H.stopFiring();
+        CHECK(H.waitFor(80, [&]() { return H.mod.getActivePlayerBullets() == 0; }), "1B-B: B centre bullets cleared");
+        int bCentreHits = H.mod.getCrystal20Hits(1);
+        CHECK(bCentreHits >= 3 && bCentreHits < 20, "1B-B: B partial from centre");
+        CHECK(!H.mod.isCrystal20Draining(1), "1B-B: B CHARGING before hitting full A");
+        H.startFiringToward(140.0, 460.0);
+        bool prevBDrain = false, sawBDrain = false, aStillFull = false;
+        for (int i = 0; i < 120; ++i) {
+            prevBDrain = H.mod.isCrystal20Draining(1);
+            H.step();
+            if (H.mod.isCrystal20Draining(1)) {
+                sawBDrain = true;
+                aStillFull = !prevBDrain && H.mod.isCrystal20Full(0) &&
+                             H.mod.getCrystal20Hits(0) == 20 && !H.mod.isCrystal20Draining(0) &&
+                             H.mod.getCrystal20Hits(1) == 0;
+                break;
+            }
+        }
+        H.stopFiring();
+        CHECK(sawBDrain, "1B-B: hitting FULL A while B charging starts B DRAIN");
+        CHECK(aStillFull, "1B-B: FULL A stays full and B was not draining before the A hit");
+        CHECK(H.waitFor(120, [&]() {
+            return H.mod.getCrystal20State(1) == (int)ch3::CRYSTAL_NODE_IDLE && H.mod.getCrystal20Hits(1) == 0;
+        }), "1B-B: B drains to 0 after full-A hit");
+        CHECK(H.waitFor(60, [&]() { return H.mod.getCrystalRetreatPhotonCount() == 0; }), "1B-B: retreat photons clear");
+        CHECK_NEAR(H.mod.getCrystal8Progress(), 0.5, 0.001, "1B-B: progress back to 50% after B drain");
+        CHECK(H.mod.isCrystal20Full(0), "1B-B: A still FULL after hitting it");
+
+        // Charge B to 20 from centre: heart prompt transitions + door conduit.
+        H.startFiringToward(660.0, 460.0);
+        CHECK(H.waitFor(800, [&]() { return H.mod.getCrystal20Hits(1) >= 20; }), "1B-B: B reaches 20 hits from centre");
+        H.stopFiring();
+        CHECK_EQ(H.mod.getCrystal20Hits(1), 20, "1B-B: B hits 20");
+        CHECK(H.mod.isCrystal20Full(1), "1B-B: B FULL");
+        CHECK(H.mod.qaPrompt() == "FEED BOTH CRYSTALS - THE HEART IS DIM", "1B-B: dim prompt until last photons arrive");
+        CHECK(H.waitFor(40, [&]() { return H.mod.isCrystal8Full(); }), "1B-B: last photons arrive -> heart full");
+        CHECK_NEAR(H.mod.getCrystal8Progress(), 1.0, 0.001, "1B-B: heart progress 100%");
+        CHECK(H.mod.isRoomCleared(ch3::R_1B), "1B-B: 1B cleared at heart full");
+        CHECK(!H.mod.isCrystal8DoorLit(), "1B-B: door not lit at heart-full frame");
+        CHECK_EQ(H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2), 0u, "1B-B: pair 2 closed during conduit");
+        CHECK(H.mod.qaPrompt() == "THE HEART FEEDS THE SPAN", "1B-B: prompt THE HEART FEEDS THE SPAN during conduit");
+
+        // Three-state hit feedback on the un-split heart while it is awake and feeding the span:
+        // heart.full && !doorLit -> THE HEART FEEDS THE SPAN (never SEALED).
+        H.ft.clear();
+        H.startFiringToward(400.0, 320.0);
+        bool sawFeedsSpan = false, sawSealedMid = false;
+        for (int i = 0; i < 40; ++i) {
+            H.step();
+            if (H.ftHas("THE HEART FEEDS THE SPAN")) sawFeedsSpan = true;
+            if (H.ftHas("SEALED")) sawSealedMid = true;
+        }
+        H.stopFiring();
+        CHECK(sawFeedsSpan, "1B-B: hitting the un-split heart during conduit floats THE HEART FEEDS THE SPAN");
+        CHECK(!sawSealedMid, "1B-B: conduit heart hit never floats SEALED");
+        CHECK(!H.mod.isCrystal8DoorLit(), "1B-B: door still unlit after conduit hit probe");
+
+        CHECK(H.waitFor(90, [&]() { return H.mod.isCrystal8DoorLit(); }), "1B-B: door conduit completes");
+        CHECK(H.mod.isCrystal8DoorLit(), "1B-B: door 2 lit");
+        CHECK((H.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2)) != 0, "1B-B: pair 2 open after conduit");
+        CHECK_NEAR(H.mod.getCrystal8DoorEnergy(), 1.0, 1e-9, "1B-B: door energy 1.0");
+        CHECK(H.mod.qaPrompt() == "THE HEART IS AWAKE - THE SPAN IS LIT", "1B-B: awake/span-lit prompt after door");
+
+        // heart.full && doorLit -> THE HEART IS AWAKE (never SEALED / FEED THE OUTER CRYSTALS).
+        H.ft.clear();
+        H.startFiringToward(400.0, 320.0);
+        bool sawHeartAwake = false, sawSealedAfter = false, sawFeedOuter = false;
+        for (int i = 0; i < 40; ++i) {
+            H.step();
+            if (H.ftHas("THE HEART IS AWAKE")) sawHeartAwake = true;
+            if (H.ftHas("SEALED")) sawSealedAfter = true;
+            if (H.ftHas("FEED THE OUTER CRYSTALS")) sawFeedOuter = true;
+        }
+        H.stopFiring();
+        CHECK(sawHeartAwake, "1B-B: hitting the un-split heart after door-lit floats THE HEART IS AWAKE");
+        CHECK(!sawSealedAfter, "1B-B: awake heart hit never floats SEALED");
+        CHECK(!sawFeedOuter, "1B-B: awake heart hit does not contradict with FEED THE OUTER CRYSTALS");
+        CHECK(H.mod.isCrystal8DoorLit() && H.mod.isCrystal8Full(), "1B-B: heart stays full + door lit after hit probes");
+        CHECK(H.mod.qaPrompt() == "THE HEART IS AWAKE - THE SPAN IS LIT", "1B-B: awake prompt persists after hit probes");
+
+        CHECK_EQ(H.autoSaveFrames.size(), 5u, "1B-B: AUTO count 5 (mirror + A FULL + B FULL + HEART_FULL + DOOR_LIT)");
+
+        // ---- Spin modes: slow (outside R1) -> fast (R1) -> split (R2) -> pass north -> recombine ----
+        CHECK_EQ(H.walkTo(400.0, 490.0, 900, 2.0), WR_REACHED, "1B-B: walk outside R1 (400,490, d=170)");
+        H.step(5);
+        CHECK_EQ(H.mod.getCrystal8SpinMode(), (int)ch3::CRYSTAL_SPIN_SLOW, "1B-B: outside R1 -> slow spin");
+        CHECK(H.mod.qaPrompt().empty(), "1B-B: no heart prompt at d=170");
+        double slowSpins[120];
+        for (int i = 0; i < 120; ++i) { H.step(); slowSpins[i] = H.mod.getCrystal8Spin(); }
+        double slowMin = 1e9, slowMax = 0.0, slowSum = 0.0;
+        for (int i = 1; i < 120; ++i) {
+            double d = slowSpins[i] - slowSpins[i - 1];
+            if (d < 0.0) d += 2.0 * ch3::PI * 4.0;
+            if (d < slowMin) slowMin = d;
+            if (d > slowMax) slowMax = d;
+            slowSum += d;
+        }
+        double slowAvg = slowSum / 119.0;
+        CHECK_EQ(H.mod.getCrystal8SpinMode(), (int)ch3::CRYSTAL_SPIN_SLOW, "1B-B: slow spin mode stays 0 outside R1");
+        CHECK(slowMin > 0.0, "1B-B: slow Bezier spin always advances");
+        CHECK(slowMax > slowMin * 2.0, "1B-B: slow Bezier spin is non-uniform (max delta > 2x min)");
+        CHECK(slowAvg > 0.008 && slowAvg < 0.020, "1B-B: slow Bezier average ~1/480 rad/frame");
+        CHECK(!H.mod.isCrystal8SplitTarget(), "1B-B: no split outside R1");
+        CHECK(H.mod.isCrystal8Solid(), "1B-B: crystal8 solid outside R2");
+
+        CHECK_EQ(H.walkTo(400.0, 430.0, 500, 2.0), WR_REACHED, "1B-B: walk into R1 (400,430, d=110)");
+        CHECK_EQ(H.mod.getCrystal8SpinMode(), (int)ch3::CRYSTAL_SPIN_FAST, "1B-B: inside R1 -> fast spin");
+        CHECK(!H.mod.isCrystal8SplitTarget(), "1B-B: no split in R1 only");
+        CHECK(H.mod.qaPrompt() == "THE HEART IS AWAKE - THE SPAN IS LIT", "1B-B: awake/span-lit prompt in R1");
+        {
+            double f0 = H.mod.getCrystal8Spin();
+            H.step(20);
+            double f1 = H.mod.getCrystal8Spin();
+            double dd = f1 - f0;
+            if (dd < 0.0) dd += 2.0 * ch3::PI * 4.0;
+            double fastAvg = dd / 20.0;
+            CHECK_NEAR(fastAvg, 2.0 * ch3::PI / 96.0, 0.002, "1B-B: fast spin ~2pi/96 rad/frame");
+            CHECK(fastAvg > slowAvg * 2.0, "1B-B: fast spin clearly faster than slow");
+        }
+
+        CHECK_EQ(H.walkTo(400.0, 400.0, 500, 2.0), WR_REACHED, "1B-B: walk into R2 (400,400, d=80)");
+        CHECK(H.mod.isCrystal8SplitTarget(), "1B-B: inside R2 -> splitTarget");
+        CHECK_EQ(H.mod.getCrystal8SpinMode(), (int)ch3::CRYSTAL_SPIN_SPLIT, "1B-B: inside R2 -> spin mode SPLIT");
+        CHECK(!H.mod.isCrystal8Solid(), "1B-B: crystal8 collision off inside R2");
+        CHECK(H.mod.qaPrompt() == "THE HEART MAKES WAY", "1B-B: split prompt THE HEART MAKES WAY");
+        H.step(24);
+        CHECK(H.mod.getCrystal8Split() > 0.99, "1B-B: split ramps to 1.0 in 22f");
+
+        CHECK_EQ(H.walkTo(400.0, 210.0, 800, 2.0), WR_REACHED, "1B-B: cross bridge to north (400,210, d=110)");
+        CHECK(!H.mod.isCrystal8SplitTarget(), "1B-B: leaving R2 clears splitTarget");
+        CHECK(H.mod.getCrystal8SpinMode() == (int)ch3::CRYSTAL_SPIN_FAST ||
+              H.mod.getCrystal8SpinMode() == (int)ch3::CRYSTAL_SPIN_SPLIT,
+              "1B-B: north side (R1) keeps fast/split spin during recombine");
+        H.step(30);
+        CHECK(H.mod.getCrystal8SpinMode() == (int)ch3::CRYSTAL_SPIN_FAST, "1B-B: after recombine inside R1 -> fast spin");
+        CHECK(H.mod.getCrystal8Split() <= 0.01, "1B-B: recombined after 26f");
+        CHECK(H.mod.isCrystal8Solid(), "1B-B: crystal8 solid again after recombine");
+        CHECK(H.mod.qaPrompt() == "THE HEART IS AWAKE - THE SPAN IS LIT", "1B-B: awake prompt after recombine");
+
+        CHECK_EQ(H.walkTo(400.0, 160.0, 500, 2.0), WR_REACHED, "1B-B: walk outside R1 north (400,160, d=160)");
+        H.step(5);
+        CHECK_EQ(H.mod.getCrystal8SpinMode(), (int)ch3::CRYSTAL_SPIN_SLOW, "1B-B: leaving R1 -> slow spin restored");
+
+        // ---- 1B upper wall mirrors: reflection appears near, fades away ----
+        CHECK_EQ(H.walkTo(220.0, 180.0, 500, 2.0), WR_REACHED, "1B-B: walk to left wall mirror");
+        H.step(30);
+        CHECK(H.mod.getWallMirrorNear(0) > 0.5, "1B-B: left wall mirror reflection near > 0.5");
+        CHECK(H.mod.getWallMirrorNear(1) < 0.2, "1B-B: right wall mirror stays dark near left");
+        CHECK_EQ(H.walkTo(580.0, 180.0, 700, 2.0), WR_REACHED, "1B-B: walk to right wall mirror");
+        H.step(40);
+        CHECK(H.mod.getWallMirrorNear(1) > 0.5, "1B-B: right wall mirror reflection near > 0.5");
+        CHECK(H.mod.getWallMirrorNear(0) < 0.1, "1B-B: left wall mirror reflection fades when far");
+
+        // ---- North -> south traversal through the heart (same logic in reverse) ----
+        CHECK_EQ(H.walkTo(400.0, 180.0, 500, 2.0), WR_REACHED, "1B-B: walk to bridge north approach");
+        CHECK_EQ(H.walkTo(400.0, 360.0, 600, 2.0), WR_REACHED, "1B-B: north->south approach into R2 (400,360, d=40)");
+        CHECK(H.mod.isCrystal8SplitTarget(), "1B-B: north->south enters R2 -> splitTarget");
+        CHECK_EQ(H.mod.getCrystal8SpinMode(), (int)ch3::CRYSTAL_SPIN_SPLIT, "1B-B: north->south split spin mode");
+        CHECK(!H.mod.isCrystal8Solid(), "1B-B: north->south crystal8 collision off while split");
+        CHECK(H.mod.qaPrompt() == "THE HEART MAKES WAY", "1B-B: north->south split prompt");
+        H.step(24);
+        CHECK_EQ(H.walkTo(400.0, 430.0, 500, 2.0), WR_REACHED, "1B-B: north->south leave R2 (400,430, d=110)");
+        CHECK(!H.mod.isCrystal8SplitTarget(), "1B-B: north->south leaving R2 clears splitTarget");
+        H.step(30);
+        CHECK(H.mod.getCrystal8Split() <= 0.01, "1B-B: north->south recombines");
+        CHECK(H.mod.isCrystal8Solid(), "1B-B: north->south crystal8 solid again");
+        CHECK_EQ(H.mod.getCrystal8SpinMode(), (int)ch3::CRYSTAL_SPIN_FAST, "1B-B: south of R2 (R1) -> fast spin");
+        CHECK_EQ(H.walkTo(400.0, 500.0, 400, 2.0), WR_REACHED, "1B-B: walk south outside R1");
+        H.step(5);
+        CHECK_EQ(H.mod.getCrystal8SpinMode(), (int)ch3::CRYSTAL_SPIN_SLOW, "1B-B: south outside R1 -> slow spin");
+        CHECK(H.mod.qaPrompt().empty(), "1B-B: no prompt at south outside R1");
+
+        // ---- Leave 1B via pair 1 and re-enter: FULL/heart/door persist, spin resets to slow ----
+        CHECK(H.walkThroughDoor(1, ch3::R_1A), "1B-B: S door pair 1 -> 1A");
+        CHECK_EQ(H.mod.getRoomId(), ch3::R_1A, "1B-B: in 1A after leaving");
+        CHECK(H.mod.isCrystal20Full(0) && H.mod.isCrystal20Full(1), "1B-B: FULL crystals persist on leaving 1B");
+        CHECK(H.mod.isCrystal8Full() && H.mod.isCrystal8DoorLit(), "1B-B: heart/door persist on leaving 1B");
+        CHECK_EQ(H.mod.getOpenLocks() & ((1u << ch3::LB_PAIR_1) | (1u << ch3::LB_PAIR_2)),
+                 ((1u << ch3::LB_PAIR_1) | (1u << ch3::LB_PAIR_2)), "1B-B: pair 1/2 locks persist");
+        CHECK(H.walkThroughDoor(1, ch3::R_1B), "1B-B: N door pair 1 -> 1B again");
+        CHECK_EQ(H.mod.getRoomId(), ch3::R_1B, "1B-B: re-entered 1B");
+        CHECK(H.mod.isCrystal20Full(0) && H.mod.isCrystal20Full(1), "1B-B: FULL crystals persist on re-entry");
+        CHECK_EQ(H.mod.getCrystal20Hits(0), 20, "1B-B: A hits 20 persist");
+        CHECK_EQ(H.mod.getCrystal20Hits(1), 20, "1B-B: B hits 20 persist");
+        CHECK(H.mod.isCrystal8Full() && H.mod.isCrystal8DoorLit(), "1B-B: heart/door persist on re-entry");
+        CHECK_EQ(H.mod.getCrystal8SpinMode(), (int)ch3::CRYSTAL_SPIN_SLOW, "1B-B: re-entry resets spin to slow");
+        CHECK(H.mod.isCrystal8Solid(), "1B-B: re-entry crystal8 solid (player at spawn, outside R2)");
+        CHECK_EQ(H.autoSaveFrames.size(), 5u, "1B-B: still 5 AUTO events after leave/re-enter");
+        CHECK_EQ(H.mod.getHpInt(), 6, "1B-B: no damage through the whole 1B sequence");
+        H.trackAutoSave = false;
+    }
+    printf("  T14 checks: %d passed, %d failed\n", g_pass - pass0, g_fail - fail0);
 }
 
 // ===========================================================================
@@ -3149,6 +4487,8 @@ int main(int argc, char** argv) {
     test_boss_and_cutscene(H);
     test_boss_clone_chain(H);
     test_map_compass(H);
+    test_mirror_1A(H);
+    test_crystals_1B(H);
     test_save_roundtrips(H);
     test_full_route(H);
 

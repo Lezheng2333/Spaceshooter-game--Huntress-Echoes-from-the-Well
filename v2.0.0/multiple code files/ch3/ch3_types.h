@@ -99,8 +99,8 @@ enum DoorLock {
 // 说明：pairId 同时用作共享锁位；同一对门共用同一个 pairId。
 // 只有机关门/锁门需要检查；常开门与单向门另判。
 enum LockBit {
-    LB_PAIR_1  = 1,   // 1A N <-> 1B S : 1A 中间罐下按钮
-    LB_PAIR_2  = 2,   // 1B N <-> 1C S : 1B 桥面暗砖
+    LB_PAIR_1  = 1,   // 1A N <-> 1B S : 1A 中央巨镜演出完成 → 能量管线点亮北门
+    LB_PAIR_2  = 2,   // 1B N <-> 1C S : 1B 双水晶20 充满 → 水晶8 能量管线点亮北门
     LB_PAIR_3  = 3,   // 1C N <-> 1D S : 常开（保留位）
     LB_PAIR_4  = 4,   // 1C W <-> 1N E : 常开（保留位）
     LB_PAIR_5  = 5,   // 1C E <-> 1L W : 小钥匙门 1
@@ -180,7 +180,10 @@ enum PropType {
     PROP_STATUE_KNIGHT = 18, // 2E/2F 甲胄像
     PROP_PEDESTAL = 19,      // 碎片基座
     PROP_CHAIN = 20,         // 垂链 / 吊索
-    PROP_LEDGE_GAP = 21      // 1A 两侧通向深渊的断崖门洞（死路观景台）
+    PROP_LEDGE_GAP = 21,     // 旧 1A 两侧断崖门洞（现 1A 改版后不再使用；保留枚举兼容）
+    PROP_MIRROR_EVENT = 22,  // 1A 中央剧情巨镜（Ch3MirrorSystem MIRROR_MODE_EVENT）
+    PROP_CRYSTAL20 = 23,     // 1B 能量水晶20（正二十面体；左右各一）
+    PROP_CRYSTAL8 = 24       // 1B 心脏水晶8（正八面体；桥面中央）
 };
 
 // 机关地板类型
@@ -526,6 +529,9 @@ struct Ch3RoomState {
     }
 };
 
+class Ch3MirrorSystem;
+class Ch3CrystalPuzzle;
+
 // ---- 渲染视图（主逻辑每帧组装；art / cinema 只读） --------------------------
 struct Ch3LockView {
     int active;          // 已锁定目标
@@ -605,6 +611,8 @@ struct Ch3View {
     const std::vector<Ch3Clone>* clones;
     const Ch3BossState* boss;
     const Ch3CutsceneState* cutscene;
+    const Ch3MirrorSystem* mirrors;      // 1A 巨镜 + 1B 墙镜（只读；可空）
+    const Ch3CrystalPuzzle* crystals;    // 1B 双水晶 / 心脏水晶（只读；可空）
     Ch3LockView lock;
     Ch3BeamView beam;
 
@@ -635,7 +643,7 @@ struct Ch3View {
           shardCount(0), shardMask(0),
           openLocks(0), room(nullptr), roomState(nullptr), enemies(nullptr), pBullets(nullptr),
           eBullets(nullptr), pickups(nullptr), hazards(nullptr), clones(nullptr), boss(nullptr),
-          cutscene(nullptr), nearChest(0), chestShake(0), interactFlash(0), prompt(nullptr),
+          cutscene(nullptr), mirrors(nullptr), crystals(nullptr), nearChest(0), chestShake(0), interactFlash(0), prompt(nullptr),
           promptTimer(0), dialogueBlocked(0), deadFade(0), keyFlash(0), itemFlash(0),
           ambushFlash(0), darkLevel(0), litCount(0), telepathyPulse(0),
           cutsceneSpeaker(nullptr), cutsceneText(nullptr), cutsceneChars(-1) {}
@@ -732,12 +740,12 @@ inline void lineThick(SDL_Renderer* r, double x0, double y0, double x1, double y
     p[1].x = (int)(x1 + nx * half); p[1].y = (int)(y1 + ny * half);
     p[2].x = (int)(x1 - nx * half); p[2].y = (int)(y1 - ny * half);
     p[3].x = (int)(x0 - nx * half); p[3].y = (int)(y0 - ny * half);
-    ArtFX::fillPoly(r, p, 4, clampi(cr, 0, 255), clampi(cg, 0, 255), clampi(cb, 0, 255), clampi(ca, 0, 255));
+    ArtFX::fillPolyFast(r, p, 4, clampi(cr, 0, 255), clampi(cg, 0, 255), clampi(cb, 0, 255), clampi(ca, 0, 255));
 }
 
 inline void fillPoly(SDL_Renderer* r, const SDL_Point* pts, int n, int cr, int cg, int cb, int ca = 255) {
     if (!r || !pts || n < 3 || ca <= 0) return;
-    ArtFX::fillPoly(r, pts, n, clampi(cr, 0, 255), clampi(cg, 0, 255), clampi(cb, 0, 255), clampi(ca, 0, 255));
+    ArtFX::fillPolyFast(r, pts, n, clampi(cr, 0, 255), clampi(cg, 0, 255), clampi(cb, 0, 255), clampi(ca, 0, 255));
 }
 
 inline void polyOutline(SDL_Renderer* r, const SDL_Point* pts, int n, int cr, int cg, int cb, int ca = 255) {
@@ -758,7 +766,7 @@ inline void fillDiamond(SDL_Renderer* r, double cx, double cy, double hw, double
     p[1].x = (int)(cx + hw);   p[1].y = (int)(cy);
     p[2].x = (int)(cx);        p[2].y = (int)(cy + hh);
     p[3].x = (int)(cx - hw);   p[3].y = (int)(cy);
-    ArtFX::fillPoly(r, p, 4, clampi(cr, 0, 255), clampi(cg, 0, 255), clampi(cb, 0, 255), clampi(ca, 0, 255));
+    ArtFX::fillPolyFast(r, p, 4, clampi(cr, 0, 255), clampi(cg, 0, 255), clampi(cb, 0, 255), clampi(ca, 0, 255));
 }
 
 inline void diamondOutline(SDL_Renderer* r, double cx, double cy, double hw, double hh, int cr, int cg, int cb, int ca = 255) {
@@ -795,7 +803,7 @@ inline void fillArc(SDL_Renderer* r, double cx, double cy, double rad, double a0
         p[i + 1].x = (int)(cx + rad * std::cos(a));
         p[i + 1].y = (int)(cy + rad * std::sin(a));
     }
-    ArtFX::fillPoly(r, p, steps + 2, clampi(cr, 0, 255), clampi(cg, 0, 255), clampi(cb, 0, 255), clampi(ca, 0, 255));
+    ArtFX::fillPolyFast(r, p, steps + 2, clampi(cr, 0, 255), clampi(cg, 0, 255), clampi(cb, 0, 255), clampi(ca, 0, 255));
 }
 
 // 点到线段距离平方（Boss 激光命中）

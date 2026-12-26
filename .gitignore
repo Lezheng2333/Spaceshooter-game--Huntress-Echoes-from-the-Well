@@ -37,3 +37,6 @@ v2.0.0/multiple code files/voice/
 saves/
 */saves/
 v2.0.0/multiple code files/shooter_test
+
+# Release artifacts & companion save folder (uploaded to GitHub Releases, not git)
+v2.0.0/Release Version/

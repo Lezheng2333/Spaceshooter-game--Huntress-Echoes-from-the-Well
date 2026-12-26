@@ -10,6 +10,10 @@
 
 // ============== AudioEngine 类 ==============
 class AudioEngine {
+    // 仅 tests/audio_sfx_variation.cpp 的离线探针（不依赖真实音频设备）需要访问内部状态；
+    // 游戏逻辑不接触它，正常构建行为不受影响。
+    friend struct AudioSfxTestAccess;
+
     // 注意：MUSIC_CH1..MUSIC_BOSS 的枚举值被 runSynthesisSelfTest 的 mode 巡检依赖，
     // 新风格一律追加在末尾（MUSIC_CH3）。
     enum MusicMode { MUSIC_SILENT, MUSIC_CH1, MUSIC_CH2, MUSIC_BOSS, MUSIC_TITLE, MUSIC_UPGRADE, MUSIC_CUTSCENE, MUSIC_CH3 };
@@ -56,6 +60,63 @@ class AudioEngine {
     int shardIndex;
     int ch3PrismTickIndex;   // 2 秒棱镜充能的上升 tick 阶梯
     int ch3DarkTalkIndex;    // 暗布丽莎语音 blip 的音高轮换
+
+    // ==================== 确定性 SFX 参数变体（A2） ====================
+    // 纯合成器"多 take" = 确定性参数变体：主线程私有计数器 + 确定性 hash；
+    // 不读 noiseState、不用 rand()、不入档、不改任何公开 snd* 签名。
+    // 白名单（只作用于 gameplay 快速重复音）：
+    //   sndShoot / sndEnemyShoot / sndHit / sndBossHit / sndCrystalLocked /
+    //   sndPrismImpact / sndPrismChain / sndLockBreak / sndPhotonArrive /
+    //   sndCrystalHit（后两者保留既有音高语义，只叠 ±0.3 半音微差）
+    // 明确排除全部过场用到的 snd*：sndExplosionSmall / sndCutsceneBlast /
+    //   sndDebrisRumble / sndMetalGroan / sndGlassBlowout / sndDebrisRain /
+    //   sndDebrisLand / sndSystemTalk / sndSignalLock / sndCommsBeam / sndBell /
+    //   sndGravityBirth / sndGravityPulse / sndGravityStrain / sndGravityRiser /
+    //   sndAlarmPulse / sndHullCrack / sndThrusterBurst / sndWingmanLock /
+    //   sndFireCrackle / sndHeartbeat / sndBlackHoleCollapse / sndImplosion /
+    //   sndMagLock / sndTransitionSwell
+    // → renderCutsceneToWav() 走自己的参数镜像 + pushSfxNoLock，不经过本机制，
+    //   --cutscene-audio WAV 保持逐字节一致。
+    // 变体幅度：音高 ±0.5 半音（≈±2.93%）、音量 ±1.5 dB。
+    // 3 个 take 轮转（take0/1/2）：基准音高 −0.5 / 0 / +0.5 半音，基准音量 −1.5 / 0 / −0.5 dB，
+    // 再叠 ≤0.1 半音 / ≤0.3 dB 的确定性 hash 微扰（始终不越过 ±0.5 半音 / ±1.5 dB）。
+    // take 序号按每类 SFX 的调用顺序轮转：连续 3 次调用必落在 3 个不同 take 上
+    // （如 Ch2 三炮同帧 3 次 → 低/中/高三档，避免同参数同相叠峰）；连续两次参数必不相同。
+    // sndPhotonArrive / sndCrystalHit 只做 ±0.3 半音、±1.0 dB 微差（保留既有音高语义）。
+    enum SfxVarId {
+        SVAR_SHOOT = 0,
+        SVAR_ENEMY_SHOOT,
+        SVAR_HIT,
+        SVAR_BOSS_HIT,
+        SVAR_CRYSTAL_LOCKED,
+        SVAR_PRISM_IMPACT,
+        SVAR_PRISM_CHAIN,
+        SVAR_LOCK_BREAK,
+        SVAR_PHOTON_ARRIVE,
+        SVAR_CRYSTAL_HIT,
+        SVAR_COUNT
+    };
+    static const int SFX_VAR_TAKES = 3;
+    uint32_t sfxVarCounter = 0;                      // 全局调用序号（hash 种子；仅主线程递增）
+    uint32_t sfxVarSeq[SVAR_COUNT] = {};             // 每类 SFX 的 take 轮转序号
+    float sfxVarLastPitch[SVAR_COUNT] = {};          // 上次音高偏移（半音）；连续去重
+    float sfxVarLastVol[SVAR_COUNT] = {};            // 上次音量偏移（dB）；连续去重
+
+    // ==================== 对白 ducking 平滑（A1 voice 部分） ====================
+    // 旧实现：audioCB 每块用 voiceClips.empty() 直接选 0.38 / 1.0（硬切、块量化）。
+    // 新实现：逐采样一阶包络 duckEnv（attack 时间常数 10 ms；release 90% 恢复 ≈380 ms），
+    // 与可选事件 duck（duckBgm 接口，默认不动）相乘后统一作用于 mono / cutscene / Ch3 BGM；
+    // 只乘 BGM 总线，不碰玩家音量滑块、SFX 与 voice 本身。
+    float duckEnv = 1.0f;                            // voice duck 包络（1.0 ↔ 0.38）
+    float eventDuckEnv = 1.0f;                       // 事件 duck 包络（默认 1.0）
+    float eventDuckDepth = 1.0f;                     // 事件 duck 目标（0..1，如 0.62 = −4.2 dB）
+    int eventDuckHoldSamples = 0;                    // 事件 duck 剩余保持采样
+    float eventDuckReleaseAlpha = 0.0f;              // 事件 duck release 系数（由 releaseMs 决定）
+    std::vector<float> bgmDuckFrames;                // 每帧 BGM duck 系数（3 条 BGM 总线共用）
+
+    // 供离线测试（tests/audio_sfx_variation.cpp）绕过音频设备直接驱动合成器；
+    // 正常游戏恒为 false，playSound/playEvents 行为不变。
+    bool offlineRenderMode = false;
 
     // Voice channel (narration / dialogue WAV clips, normalized mono 44.1k)
     struct VoiceClip {
@@ -470,6 +531,81 @@ class AudioEngine {
         return renderDemoMusic(mode == MUSIC_BOSS, intensity);
     }
 
+    // ---- 确定性 SFX 变体：hash / take 计算（仅主线程；不触碰 noiseState / rand）----
+    static uint32_t sfxMix32(uint32_t x) {
+        x ^= x >> 16; x *= 0x7feb352dU;
+        x ^= x >> 15; x *= 0x846ca68bU;
+        x ^= x >> 16;
+        return x;
+    }
+    struct SfxVariant {
+        float pitchSemis;   // 音高偏移（半音），|·| ≤ 0.5
+        float volDb;        // 音量偏移（dB），|·| ≤ 1.5
+    };
+    SfxVariant nextSfxVariant(int id) {
+        const uint32_t n = sfxVarCounter++;
+        uint32_t h = sfxMix32(n * 0x9E3779B9u ^ ((uint32_t)id + 1u) * 0x85EBCA6Bu);
+        h = sfxMix32(h + 0x7F4A7C15u);
+        const float u1 = (float)(h & 0xFFFFu) / 65535.0f;
+        const float u2 = (float)((h >> 16) & 0xFFFFu) / 65535.0f;
+        float pitch = 0.0f, vol = 0.0f;
+        if (id == SVAR_PHOTON_ARRIVE || id == SVAR_CRYSTAL_HIT) {
+            // 音高语义已由调用参数承载（photon 左右管线 2 音高；crystal step 20 级爬升），
+            // 这里只叠 ±0.3 半音 / ±1.0 dB 微差，保持 20 级爬升与双管音高清晰可辨。
+            pitch = (u1 * 2.0f - 1.0f) * 0.30f;
+            vol = (u2 * 2.0f - 1.0f) * 1.00f;
+        } else {
+            const int slot = (int)(sfxVarSeq[id] % (uint32_t)SFX_VAR_TAKES);
+            if (slot == 0) {            // 音高 [-0.5, -0.4] 半音；音量 [-1.5, -1.2] dB
+                pitch = -0.5f + 0.10f * u1;
+                vol = -1.5f + 0.30f * u2;
+            } else if (slot == 2) {     // 音高 [+0.4, +0.5] 半音；音量 [-0.8, -0.2] dB
+                pitch = 0.5f - 0.10f * u1;
+                vol = -0.5f + 0.30f * (u2 * 2.0f - 1.0f);
+            } else {                    // 音高 [-0.1, +0.1] 半音；音量 [-0.3, +0.3] dB
+                pitch = 0.20f * (u1 - 0.5f);
+                vol = 0.60f * (u2 - 0.5f);
+            }
+        }
+        // 连续两次参数不得全同：轮转本身已保证不同；这里兜底 photon/crystal 的 hash 撞车。
+        if (pitch == sfxVarLastPitch[id] && vol == sfxVarLastVol[id]) {
+            const bool microOnly = (id == SVAR_PHOTON_ARRIVE || id == SVAR_CRYSTAL_HIT);
+            const float pLim = microOnly ? 0.30f : 0.50f;
+            const float vLim = microOnly ? 1.00f : 1.50f;
+            pitch += (pitch >= 0.0f) ? -0.137f : 0.137f;
+            vol += (vol > 0.0f) ? -0.37f : 0.37f;
+            if (pitch > pLim) pitch = pLim;
+            if (pitch < -pLim) pitch = -pLim;
+            if (vol > vLim) vol = vLim;
+            if (vol < -vLim) vol = -vLim;
+        }
+        sfxVarLastPitch[id] = pitch;
+        sfxVarLastVol[id] = vol;
+        sfxVarSeq[id]++;
+        SfxVariant v;
+        v.pitchSemis = pitch;
+        v.volDb = vol;
+        return v;
+    }
+    static float sfxPitchRatio(const SfxVariant& v) {
+        return std::pow(2.0f, v.pitchSemis / 12.0f);
+    }
+    static float sfxVolGain(const SfxVariant& v) {
+        return std::pow(10.0f, v.volDb / 20.0f);
+    }
+
+    // ---- ducking 包络系数（一阶平滑）----
+    // attack：时间常数 10 ms → 10–90% 约 22 ms（audit A1 要求 [15, 40] ms）。
+    static float duckAttackAlpha() {
+        return 1.0f - std::exp(-1.0f / (44100.0f * 0.010f));
+    }
+    // release：参数为"90% 恢复所需时间"（秒）；τ = sec / ln(10)。
+    // voice：sec = 0.380 s → 90% 恢复 380 ms（audit A1 要求 [250, 600] ms），99% 约 760 ms。
+    static float duckReleaseAlphaFor90(float releaseSec) {
+        if (releaseSec < 0.01f) releaseSec = 0.01f;
+        return 1.0f - std::exp(-std::log(10.0f) / (44100.0f * releaseSec));
+    }
+
     void audioCB(Uint8* stream, int len) {
         // 输出为立体声；内部仍以单声道总线混合其余所有系统，最后再与过场 BGM 的 L/R 合并。
         int frames = len / (2 * (int)sizeof(float));
@@ -501,8 +637,20 @@ class AudioEngine {
                         : (startBgm.load() ? MUSIC_TITLE : MUSIC_CH1)))));
         int intensity = musicIntensity.load();
         int bgmVol = bgmVolume.load();
-        float voiceDuck = voiceClips.empty() ? 1.0f : 0.38f;
-        float bgmScale = bgmVol * bgmVol / 60.0f * voiceDuck;
+        // A1：voice duck 由整块硬切（0.38/1.0）改为逐采样一阶平滑包络；目标值只在
+        // "本块内仍有 voice 采样未播完" 时取 0.38，voice 结束当块即开始 release。
+        // 可选事件 duck（duckBgm）独立成第二条包络，二者相乘后统一作用于 3 条 BGM 总线。
+        int voiceRemain = 0;
+        for (const auto& v : voiceClips) {
+            if (!v.active) continue;
+            const int rem = (int)v.samples.size() - (int)v.pos;
+            if (rem > voiceRemain) voiceRemain = rem;
+        }
+        if (voiceRemain > frames) voiceRemain = frames;
+        const float duckAttack = duckAttackAlpha();
+        const float duckRelease = duckReleaseAlphaFor90(0.380f);
+        if (bgmDuckFrames.size() < (size_t)frames) bgmDuckFrames.resize((size_t)frames, 1.0f);
+        float bgmScale = bgmVol * bgmVol / 60.0f;
         const float fadeStep = 1.0f / 8820.0f; // 200 ms fade, avoids pause/phase hard cuts
         for (int i = 0; i < frames; ++i) {
             if (desiredMode != currentMusicMode) {
@@ -518,10 +666,20 @@ class AudioEngine {
                 musicGain += fadeStep;
                 if (musicGain > 1.0f) musicGain = 1.0f;
             }
+            // 一阶平滑：voice duck（1.0 ↔ 0.38）+ 可选事件 duck（1.0 ↔ depth）
+            const float voiceTarget = (i < voiceRemain) ? 0.38f : 1.0f;
+            duckEnv += (voiceTarget - duckEnv) *
+                       ((voiceTarget < duckEnv) ? duckAttack : duckRelease);
+            float eventTarget = 1.0f;
+            if (eventDuckHoldSamples > 0) { eventTarget = eventDuckDepth; eventDuckHoldSamples--; }
+            eventDuckEnv += (eventTarget - eventDuckEnv) *
+                            ((eventTarget < eventDuckEnv) ? duckAttack : eventDuckReleaseAlpha);
+            const float duck = duckEnv * eventDuckEnv;
+            bgmDuckFrames[i] = duck;
             if (currentMusicMode != MUSIC_SILENT && currentMusicMode != MUSIC_CUTSCENE &&
                 currentMusicMode != MUSIC_CH3 &&
                 musicGain > 0.0f)
-                buf[i] = renderMusicSample(currentMusicMode, intensity) * bgmScale * musicGain;
+                buf[i] = renderMusicSample(currentMusicMode, intensity) * bgmScale * musicGain * duck;
         }
 
         // ---- 第二章结尾过场：可循环 BGM（独立时钟；ESC 暂停时冻结，自动播放时持续循环）----
@@ -529,7 +687,7 @@ class AudioEngine {
             cutAudio.setScene(cutsceneScene.load());
             cutAudio.renderStereo(cutL.data(), cutR.data(), frames);
             float g = bgmScale * musicGain;
-            for (int i = 0; i < frames; ++i) { cutL[i] *= g; cutR[i] *= g; }
+            for (int i = 0; i < frames; ++i) { cutL[i] *= g * bgmDuckFrames[i]; cutR[i] *= g * bgmDuckFrames[i]; }
         }
 
         // ---- 第三章镜宫：5 场景无缝循环 BGM（独立时钟；立体声总线复用 cutL/cutR）----
@@ -537,7 +695,7 @@ class AudioEngine {
             ch3Audio.setScene(ch3Scene.load());
             ch3Audio.renderStereo(cutL.data(), cutR.data(), frames);
             float g = bgmScale * musicGain;
-            for (int i = 0; i < frames; ++i) { cutL[i] *= g; cutR[i] *= g; }
+            for (int i = 0; i < frames; ++i) { cutL[i] *= g * bgmDuckFrames[i]; cutR[i] *= g * bgmDuckFrames[i]; }
         }
 
         float eqGain[3];
@@ -642,6 +800,8 @@ public:
         monoMix.resize(4096);
         cutL.resize(4096);
         cutR.resize(4096);
+        bgmDuckFrames.resize(4096, 1.0f);
+        eventDuckReleaseAlpha = duckReleaseAlphaFor90(0.380f);
         SDL_AudioSpec want;
         SDL_memset(&want, 0, sizeof(want));
         want.freq = 44100;
@@ -793,6 +953,12 @@ public:
         int oi = musicIntensity.load(), osc = cutsceneScene.load();
         std::vector<ActiveSound> sndBackup = activeSnd;
         std::vector<PendingSfx> pendingBackup = pendingSnd;
+        // 离线过场渲染没有 voice / 事件 duck：把包络钉在 1.0，保证 WAV 与基线逐字节一致。
+        const float oldDuckEnv = duckEnv, oldEventDuckEnv = eventDuckEnv;
+        const float oldEventDuckDepth = eventDuckDepth, oldEventDuckRel = eventDuckReleaseAlpha;
+        const int oldEventDuckHold = eventDuckHoldSamples;
+        duckEnv = 1.0f; eventDuckEnv = 1.0f; eventDuckDepth = 1.0f;
+        eventDuckHoldSamples = 0; eventDuckReleaseAlpha = 0.0f;
         activeSnd.clear();
         pendingSnd.clear();
         bossMusicOn = false; ch2Bgm = false; startBgm = false; upgradeMusicOn = false; ch3Bgm = false;
@@ -1091,6 +1257,9 @@ public:
         resetMusicState(MUSIC_CH1); musicGain = 0.0f;
         activeSnd = sndBackup;
         pendingSnd = pendingBackup;
+        duckEnv = oldDuckEnv; eventDuckEnv = oldEventDuckEnv;
+        eventDuckDepth = oldEventDuckDepth; eventDuckReleaseAlpha = oldEventDuckRel;
+        eventDuckHoldSamples = oldEventDuckHold;
         bossMusicOn = ob; ch2Bgm = oc; bgmOff = oof; startBgm = os; upgradeMusicOn = ou;
         ch3Bgm = o3; ch3Scene = o3s;
         musicIntensity = oi; cutsceneScene = osc;
@@ -1167,6 +1336,23 @@ public:
     void setStartBgm(bool on) { startBgm = on; }
     void setUpgradeMusic(bool on) { upgradeMusicOn = on; }
 
+    // ---- 可选事件 duck 接口（A1，供后续接入；当前不接 Ch2 过场 / 1A）----
+    // 在 holdMs 内把 BGM 压到 depth（0..1 线性系数，如 0.62 ≈ −4.2 dB），随后按 releaseMs
+    // （= 90% 恢复时间）平滑回到 1.0；attack 固定 10 ms。与 voice duck 相乘，只作用于
+    // mono / cutscene / Ch3 三条 BGM 总线，不碰 SFX、voice 或玩家音量滑块；不存档。
+    // 未调用时 eventDuckEnv 恒为 1.0，对 --cutscene-audio / --selftest 零影响。
+    void duckBgm(float depth, int holdMs, int releaseMs) {
+        if (depth < 0.0f) depth = 0.0f;
+        if (depth > 1.0f) depth = 1.0f;
+        if (holdMs < 0) holdMs = 0;
+        if (releaseMs < 10) releaseMs = 10;
+        if (audioDev) SDL_LockAudioDevice(audioDev);
+        eventDuckDepth = depth;
+        eventDuckHoldSamples = holdMs * 44100 / 1000;
+        eventDuckReleaseAlpha = duckReleaseAlphaFor90((float)releaseMs / 1000.0f);
+        if (audioDev) SDL_UnlockAudioDevice(audioDev);
+    }
+
     // 只入队、不加锁：供已持有音频设备锁的离线渲染路径调用。
     void pushSfxNoLock(float freq, float sweepEnd, int durMs, float vol, int type, int band) {
         ActiveSound s;
@@ -1186,10 +1372,10 @@ public:
         }
     }
     void playSound(float freq, float sweepEnd, int durMs, float vol, int type, int band) {
-        if (!audioDev) return;
-        SDL_LockAudioDevice(audioDev);
+        if (!audioDev && !offlineRenderMode) return;
+        if (audioDev) SDL_LockAudioDevice(audioDev);
         pushSfxNoLock(freq, sweepEnd, durMs, vol, type, band);
-        SDL_UnlockAudioDevice(audioDev);
+        if (audioDev) SDL_UnlockAudioDevice(audioDev);
     }
 
     // 序列音效事件：delayMs = 0 立即入队；> 0 进入延迟队列（供 fanfare / 上行双 ping 等
@@ -1210,15 +1396,15 @@ public:
         pendingSnd.push_back(p);
     }
     void playEvents(const SfxEvent* ev, int n) {
-        if (!audioDev) return;
-        SDL_LockAudioDevice(audioDev);
+        if (!audioDev && !offlineRenderMode) return;
+        if (audioDev) SDL_LockAudioDevice(audioDev);
         for (int i = 0; i < n; ++i) {
             if (ev[i].delayMs <= 0)
                 pushSfxNoLock(ev[i].freq, ev[i].sweepEnd, ev[i].durMs, ev[i].vol, ev[i].type, ev[i].band);
             else
                 queuePendingNoLock(ev[i]);
         }
-        SDL_UnlockAudioDevice(audioDev);
+        if (audioDev) SDL_UnlockAudioDevice(audioDev);
     }
 
     // 预定义 SFX
@@ -1235,18 +1421,25 @@ public:
     void sndMenuDenied() {
         playSound(220, 180, 42, 0.055f, 5, 1);
     }
+    // 以下 10 个 gameplay 快速重复音走确定性变体白名单（见 nextSfxVariant）。
     void sndShoot()     {
-        playSound(1500, 760, 26, 0.15f, 3, 2);
-        playSound(3100, 1700, 11, 0.038f, 4, 2);
-        playSound(180, 90, 18, 0.025f, 0, 1);
+        SfxVariant v = nextSfxVariant(SVAR_SHOOT);
+        const float r = sfxPitchRatio(v), g = sfxVolGain(v);
+        playSound(1500 * r, 760 * r, 26, 0.15f * g, 3, 2);
+        playSound(3100 * r, 1700 * r, 11, 0.038f * g, 4, 2);
+        playSound(180 * r, 90 * r, 18, 0.025f * g, 0, 1);
     }
     void sndEnemyShoot(){
-        playSound(620, 280, 38, 0.075f, 3, 1);
-        playSound(230, 160, 26, 0.028f, 5, 1);
+        SfxVariant v = nextSfxVariant(SVAR_ENEMY_SHOOT);
+        const float r = sfxPitchRatio(v), g = sfxVolGain(v);
+        playSound(620 * r, 280 * r, 38, 0.075f * g, 3, 1);
+        playSound(230 * r, 160 * r, 26, 0.028f * g, 5, 1);
     }
     void sndHit()       {
-        playSound(420, 260, 30, 0.15f, 1, 1);
-        playSound(2400, 900, 13, 0.045f, 2, 2);
+        SfxVariant v = nextSfxVariant(SVAR_HIT);
+        const float r = sfxPitchRatio(v), g = sfxVolGain(v);
+        playSound(420 * r, 260 * r, 30, 0.15f * g, 1, 1);
+        playSound(2400 * r, 900 * r, 13, 0.045f * g, 2, 2);
     }
     void sndExplosionSmall() {
         playSound(2400, 380, 30, 0.10f, 6, 2);
@@ -1289,9 +1482,11 @@ public:
     }
     void sndBaseDamage() { playSound(45, 0, 150, 0.28f, 2, 0); }
     void sndBossHit() {
-        playSound(340, 230, 28, 0.13f, 1, 2);
-        playSound(2900, 900, 14, 0.045f, 2, 2);
-        playSound(82, 0, 38, 0.24f, 0, 0);
+        SfxVariant v = nextSfxVariant(SVAR_BOSS_HIT);
+        const float r = sfxPitchRatio(v), g = sfxVolGain(v);
+        playSound(340 * r, 230 * r, 28, 0.13f * g, 1, 2);
+        playSound(2900 * r, 900 * r, 14, 0.045f * g, 2, 2);
+        playSound(82 * r, 0.0f, 38, 0.24f * g, 0, 0);
     }
     void sndShake()   {
         playSound(46.0f, 32.0f, 105, 0.11f, 0, 0);
@@ -1667,6 +1862,8 @@ public:
     // 自动锁转移（击杀后锁定下一个目标）：上行双 ping（D6→A6→D7）；重置 tick 阶梯。
     void sndPrismChain() {
         ch3PrismTickIndex = 0;
+        SfxVariant v = nextSfxVariant(SVAR_PRISM_CHAIN);
+        const float r = sfxPitchRatio(v), g = sfxVolGain(v);
         static const SfxEvent E[] = {
             {0,   1174.66f, 1760.00f, 110, 0.046f, 4, 2},
             {85,  1760.00f, 2349.32f, 140, 0.050f, 4, 2},
@@ -1674,11 +1871,20 @@ public:
             {85,   880.00f, 1174.66f, 120, 0.028f, 0, 1},
             {0,   4200.00f, 2600.00f,  40, 0.008f, 2, 2},
         };
-        playEvents(E, 5);
+        SfxEvent adj[5];
+        for (int i = 0; i < 5; ++i) {
+            adj[i] = E[i];
+            adj[i].freq = E[i].freq * r;
+            adj[i].sweepEnd = E[i].sweepEnd * r;
+            adj[i].vol = E[i].vol * g;
+        }
+        playEvents(adj, 5);
     }
 
     // 充能炮命中爆发：冲击 + 玻璃碎裂环 + 高频余辉。
     void sndPrismImpact() {
+        SfxVariant v = nextSfxVariant(SVAR_PRISM_IMPACT);
+        const float r = sfxPitchRatio(v), g = sfxVolGain(v);
         static const SfxEvent E[] = {
             {0,    180.00f,   56.00f, 210, 0.150f, 0, 0},
             {0,   2600.00f,  700.00f, 190, 0.085f, 6, 2},
@@ -1687,15 +1893,24 @@ public:
             {55,  1760.00f, 1174.66f, 200, 0.036f, 0, 2},
             {110, 2637.02f, 1760.00f, 230, 0.022f, 0, 2},
         };
-        playEvents(E, 6);
+        SfxEvent adj[6];
+        for (int i = 0; i < 6; ++i) {
+            adj[i] = E[i];
+            adj[i].freq = E[i].freq * r;
+            adj[i].sweepEnd = E[i].sweepEnd * r;
+            adj[i].vol = E[i].vol * g;
+        }
+        playEvents(adj, 6);
     }
 
     // 锁定取消/丢失：柔和下行 blip。
     void sndLockBreak() {
         ch3PrismTickIndex = 0;
-        playSound(880.00f, 440.00f, 140, 0.040f, 4, 2);
-        playSound(587.33f, 293.66f, 170, 0.036f, 0, 1);
-        playSound(1760.00f, 880.00f, 100, 0.018f, 0, 2);
+        SfxVariant v = nextSfxVariant(SVAR_LOCK_BREAK);
+        const float r = sfxPitchRatio(v), g = sfxVolGain(v);
+        playSound(880.00f * r, 440.00f * r, 140, 0.040f * g, 4, 2);
+        playSound(587.33f * r, 293.66f * r, 170, 0.036f * g, 0, 1);
+        playSound(1760.00f * r, 880.00f * r, 100, 0.018f * g, 0, 2);
     }
 
     // 小钥匙：两音上行玻璃铃（D6→A6→D7）+ 金属钥匙轻响。
@@ -1877,6 +2092,183 @@ public:
         playEvents(E, 7);
     }
 
+    // ========================================================================
+    // 第三章 1A 巨镜 / 1B 水晶机关（2026-12 改版）
+    //   镜：激活 → 红眼 → 猛击/裂纹 → 黑影遁入 → 能量管线 → 门点亮
+    //   水晶：命中（音高随 20 发爬升）→ 打满 → 已满无效 → 能量消散回收
+    //         光子抵达 → 心脏觉醒 → 加速旋转 → 分裂 / 聚合 → 北门点亮
+    // ========================================================================
+    void sndMirrorActivate() {
+        static const SfxEvent E[] = {
+            {0,    55.00f,   62.00f, 700, 0.080f, 0, 0},   // 深镜暗涌
+            {0,   220.00f,  330.00f, 500, 0.032f, 4, 1},
+            {40,  440.00f,  660.00f, 380, 0.026f, 0, 2},
+            {120, 660.00f,  990.00f, 420, 0.020f, 0, 2},
+            {220, 880.00f, 1320.00f, 500, 0.016f, 0, 2},
+        };
+        playEvents(E, 5);
+    }
+
+    // 红眼睁开：低频下坠 + 金属/玻璃锐响（与普通镜面涟漪明显区分）。
+    void sndMirrorEyes() {
+        static const SfxEvent E[] = {
+            {0,    92.00f,   46.00f, 420, 0.160f, 0, 0},
+            {0,   146.83f,  110.00f, 300, 0.080f, 5, 1},
+            {0,  1760.00f, 2349.32f, 220, 0.052f, 1, 2},
+            {60, 1174.66f,  880.00f, 280, 0.036f, 0, 2},
+            {120, 587.33f,  440.00f, 320, 0.028f, 4, 1},
+        };
+        playEvents(E, 5);
+    }
+
+    // 黑影猛击：闷响冲击 + 玻璃开裂（比 sndMirrorShatter 短、不表现整面碎开）。
+    void sndMirrorPunch() {
+        static const SfxEvent E[] = {
+            {0,     70.00f,   28.00f, 520, 0.230f, 0, 0},
+            {0,    160.00f,   60.00f, 300, 0.110f, 5, 0},
+            {8,   1400.00f,  500.00f, 420, 0.090f, 2, 2},
+            {8,   2400.00f,  900.00f, 300, 0.060f, 6, 2},
+            {30,   900.00f,  600.00f, 160, 0.040f, 4, 2},
+            {55,  3200.00f, 2400.00f, 220, 0.028f, 0, 2},
+            {80,  1800.00f, 1400.00f, 240, 0.020f, 0, 2},
+            {120, 1200.00f,  900.00f, 300, 0.020f, 4, 2},
+        };
+        playEvents(E, 8);
+    }
+
+    // 黑影往镜子深处跑去（渐远、被玻璃吞没）。
+    void sndMirrorShadow() {
+        static const SfxEvent E[] = {
+            {0,    700.00f,  180.00f, 420, 0.050f, 6, 1},
+            {0,    320.00f,   90.00f, 500, 0.060f, 5, 0},
+            {80,   500.00f,  160.00f, 360, 0.030f, 6, 2},
+            {200,  220.00f,   80.00f, 420, 0.035f, 0, 0},
+        };
+        playEvents(E, 4);
+    }
+
+    // 能量管线开始充能（镜子 → 北门）。
+    void sndMirrorConduitStart() {
+        static const SfxEvent E[] = {
+            {0,   110.00f,  220.00f, 400, 0.105f, 0, 0},
+            {0,   220.00f,  440.00f, 360, 0.060f, 4, 1},
+            {0,   440.00f,  660.00f, 320, 0.030f, 4, 2},
+            {80,  880.00f, 1320.00f, 280, 0.022f, 0, 2},
+        };
+        playEvents(E, 4);
+    }
+
+    // 能量抵达北门：门被点亮。
+    void sndConduitDone() {
+        static const SfxEvent E[] = {
+            {0,    220.00f,  440.00f, 240, 0.100f, 4, 1},
+            {0,    440.00f,  880.00f, 220, 0.070f, 4, 2},
+            {70,   880.00f, 1320.00f, 260, 0.055f, 0, 2},
+            {140, 1320.00f, 1760.00f, 320, 0.040f, 0, 2},
+            {0,    120.00f,  180.00f, 300, 0.080f, 0, 0},
+        };
+        playEvents(E, 5);
+    }
+
+    // 命中未满的水晶20：step=1..20，音高逐发爬升，越打越亮（20 发后转 sndCrystalFull）。
+    void sndCrystalHit(int step) {
+        if (step < 1) step = 1;
+        if (step > 20) step = 20;
+        SfxVariant v = nextSfxVariant(SVAR_CRYSTAL_HIT);
+        const float r = sfxPitchRatio(v), g = sfxVolGain(v);
+        float f = 329.63f * std::pow(2.0f, 0.75f * (float)(step - 1) / 19.0f) * r;
+        playSound(f, f * 1.03f, 26, 0.070f * g, 4, 2);
+        playSound(f * 2.0f, f * 1.70f, 16, 0.024f * g, 0, 2);
+        playSound(110.0f * r, 90.0f * r, 18, 0.030f * g, 0, 1);
+    }
+
+    // 水晶20 打满 20/20：上行三连音 + 玻璃余辉。
+    void sndCrystalFull() {
+        static const SfxEvent E[] = {
+            {0,    587.33f,  587.33f, 160, 0.060f, 4, 2},
+            {60,   739.99f,  739.99f, 160, 0.060f, 4, 2},
+            {120,  880.00f,  880.00f, 240, 0.070f, 4, 2},
+            {180, 1174.66f, 1760.00f, 320, 0.050f, 0, 2},
+            {0,    220.00f,  330.00f, 260, 0.060f, 0, 1},
+        };
+        playEvents(E, 5);
+    }
+
+    // 攻击已打满的水晶20：无效 / 锁定（闷、短、不爬升）。
+    void sndCrystalLocked() {
+        SfxVariant v = nextSfxVariant(SVAR_CRYSTAL_LOCKED);
+        const float r = sfxPitchRatio(v), g = sfxVolGain(v);
+        playSound(180.0f * r, 130.0f * r, 70, 0.070f * g, 5, 1);
+        playSound(420.0f * r, 320.0f * r, 45, 0.035f * g, 2, 1);
+        playSound(140.0f * r, 110.0f * r, 60, 0.035f * g, 0, 1);
+    }
+
+    // 停火 / 改打另一枚 → 能量消散、光子退回（快速下行）。
+    void sndCrystalDrain() {
+        static const SfxEvent E[] = {
+            {0,    880.00f,  220.00f, 340, 0.055f, 0, 2},
+            {0,    660.00f,  160.00f, 380, 0.040f, 6, 2},
+            {60,   587.33f,  146.83f, 320, 0.036f, 4, 1},
+            {120,  220.00f,   90.00f, 300, 0.035f, 0, 0},
+        };
+        playEvents(E, 4);
+    }
+
+    // 一颗光子抵达水晶8（轻、亮；左右管线略分音高）。
+    void sndPhotonArrive(int pipe) {
+        SfxVariant v = nextSfxVariant(SVAR_PHOTON_ARRIVE);
+        const float r = sfxPitchRatio(v), g = sfxVolGain(v);
+        float f = ((pipe == 1) ? 987.77f : 880.00f) * r;
+        playSound(f, f * 1.02f, 22, 0.038f * g, 0, 2);
+        playSound(f * 2.0f, f * 2.0f, 12, 0.014f * g, 0, 2);
+    }
+
+    // 两枚水晶20 充满、水晶8 觉醒（大和弦 + 低频展开）。
+    void sndCrystalAwaken() {
+        static const SfxEvent E[] = {
+            {0,     73.42f,  110.00f, 600, 0.160f, 0, 0},
+            {0,    146.83f,  220.00f, 450, 0.070f, 0, 1},
+            {0,    293.66f,  440.00f, 420, 0.050f, 4, 1},
+            {60,   587.33f,  880.00f, 420, 0.055f, 0, 2},
+            {140,  880.00f, 1174.66f, 500, 0.045f, 0, 2},
+            {240, 1174.66f, 1760.00f, 600, 0.036f, 0, 2},
+            {0,   1800.00f,  900.00f, 400, 0.035f, 6, 2},
+        };
+        playEvents(E, 7);
+    }
+
+    // 进入范围1：水晶8 加速旋转。
+    void sndCrystalSpinUp() {
+        static const SfxEvent E[] = {
+            {0,   300.00f,  900.00f, 260, 0.060f, 6, 1},
+            {0,   220.00f,  440.00f, 300, 0.060f, 0, 1},
+            {80,  660.00f, 1320.00f, 200, 0.030f, 4, 2},
+        };
+        playEvents(E, 3);
+    }
+
+    // 进入范围2：分裂成 8 个三棱锥。
+    void sndCrystalSplit() {
+        static const SfxEvent E[] = {
+            {0,   1174.66f, 2349.32f, 260, 0.060f, 0, 2},
+            {0,    180.00f,  420.00f, 280, 0.070f, 4, 1},
+            {40,  1760.00f, 2637.02f, 220, 0.035f, 0, 2},
+            {90,  2349.32f, 3520.00f, 240, 0.024f, 0, 2},
+        };
+        playEvents(E, 4);
+    }
+
+    // 离开范围2：8 个三棱锥重新聚合。
+    void sndCrystalReform() {
+        static const SfxEvent E[] = {
+            {0,   2637.02f, 1174.66f, 260, 0.036f, 0, 2},
+            {50,  1760.00f,  880.00f, 240, 0.036f, 0, 2},
+            {120,  293.66f,  587.33f, 280, 0.055f, 4, 1},
+            {160,  587.33f,  587.33f, 240, 0.030f, 0, 2},
+        };
+        playEvents(E, 4);
+    }
+
     // 暗布丽莎语音 blip：低、空、微失真（方波 + 锯齿 + 低八度正弦），与 sndBryssaTalk 明显区分。
     void sndDarkBryssaTalk() {
         static const float BASE[4] = {146.83f, 138.59f, 155.56f, 130.81f};  // D3 / C#3 / Eb3 / C3
@@ -2002,6 +2394,12 @@ public:
         activeSnd.clear();
         std::vector<PendingSfx> pendingBackup = pendingSnd;
         pendingSnd.clear();
+        // 自检无 voice / 无事件 duck：包络归一为 1.0，保证各模式 RMS/峰值与改造前一致。
+        const float oldDuckEnv = duckEnv, oldEventDuckEnv = eventDuckEnv;
+        const float oldEventDuckDepth = eventDuckDepth, oldEventDuckRel = eventDuckReleaseAlpha;
+        const int oldEventDuckHold = eventDuckHoldSamples;
+        duckEnv = 1.0f; eventDuckEnv = 1.0f; eventDuckDepth = 1.0f;
+        eventDuckHoldSamples = 0; eventDuckReleaseAlpha = 0.0f;
         ch3Bgm = false;
         ch3Scene = 0;
         bgmOff = false;
@@ -2228,6 +2626,9 @@ public:
 
         activeSnd.clear();
         pendingSnd = pendingBackup;
+        duckEnv = oldDuckEnv; eventDuckEnv = oldEventDuckEnv;
+        eventDuckDepth = oldEventDuckDepth; eventDuckReleaseAlpha = oldEventDuckRel;
+        eventDuckHoldSamples = oldEventDuckHold;
         bossMusicOn = oldBoss; ch2Bgm = oldCh2; bgmOff = oldOff; startBgm = oldStart;
         upgradeMusicOn = oldUpgrade;
         ch3Bgm = oldCh3; ch3Scene = oldCh3Scene;

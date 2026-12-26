@@ -1,8 +1,8 @@
-# Chapter 3 — Palace Map & Compass (v1.3.1, D35)
+# Chapter 3 — Palace Map & Compass (v1.3.1 release, D35; logic unchanged in v1.3.2 — Cold Glass restyle in §12.7)
 
-> **Status**: design + audit record for the Map/Compass round of the v1.3.0/v1.3.1 Ch3 remake (2026-12-15). Restores ALttP Eastern Palace's **Map (1G)** and **Compass (1K)** as functional items while preserving the rebuild's 4-shard economy via **dual reward (D35)**.
+> **Status**: design + audit record for the Map/Compass round of the v1.3.0/v1.3.1 Ch3 remake (2026-12-15). **v1.3.2 (released 2026-12-26; 1A/1B redesign 2026-12-17)**: 1A/1B redesigned (great mirror / crystal puzzle) — **Map/Compass layout, priority, neutrality and 1G/1K dual reward are unchanged**; the save format moves to **v10** (appends `mirrors`/`crystals`) and pair 1/2 sealed hints changed; the final 2026-12-26 Cold Glass round re-palettes the overlay only (cold tactical glass, 3-row scale-2 legend, `[YOU]` chip in the tile header row) — see **§12** (final state §12.7). Restores ALttP Eastern Palace's **Map (1G)** and **Compass (1K)** as functional items while preserving the rebuild's 4-shard economy via **dual reward (D35)**.
 > **Owner**: implementation by lead + map-compass + art-palace; logic/data/UI audited by ch3-verifier; QA coverage by qa-ch3; QA artifacts under `art/readme/v1.3.1_ch3/`.
-> **Companion documents**: `docs/CH3_EASTERN_PALACE_REMAKE.md` (overall remake design + audit), `docs/CH3_EASTERN_PALACE_REFERENCE.md` (ALttP fidelity matrix; D35 in §9), `docs/CH3_ART_UPGRADE.md` (art round; chest emblems, HUD safe zones, cue language).
+> **Companion documents**: `docs/CH3_EASTERN_PALACE_REMAKE.md` (overall remake design + audit; §11.7 = v1.3.2), `docs/CH3_EASTERN_PALACE_REFERENCE.md` (ALttP fidelity matrix; D35/D36 in §9), `docs/CH3_ART_UPGRADE.md` (art round; chest emblems, HUD safe zones, cue language; §11 = v1.3.2 1A/1B), `docs/CH3_1A_1B_REDESIGN.md` (v1.3.2 1A/1B).
 > **中文摘要**：本文档说明第三章最终版恢复的 **宫殿地图（1G）** 与 **罗盘（1K）**：双奖励（D35，道具+碎片，4 碎片体系不变）、TAB/M 地图覆盖层（21 房/门锁/已访问/当前房）、罗盘目标优先级与 HUD/世界指引/进房提示、2B/2C 中立性保证、HUD 安全区、存档 v9、测试与审计证据。
 
 ---
@@ -14,8 +14,8 @@
 - **Map**: **TAB / M** opens a full-screen 21-room overlay (1F 1A–1P, no 1I + 2F 2A–2F) showing visited/current rooms, every door and its lock state, a legend, and — once the Compass is held — the current objective, target marker, suggested path and compass rose. `E` also closes. Exploration only; gameplay is frozen while open.
 - **Compass**: objective guidance layer — top-band HUD chips, room-level in-world wayfinder, room-entry ping toast, plus the map's objective/path/target/rose layer. Priority: 1G Map → 1K Compass → key sources **only** while `smallKeys` < unopened key doors (pairs 5, 22) → 1N Big Key → 1D Prism Cannon → 1C Shard 0 → 1P Shard 3 → 2F boss (no optional remaining-key target step; 1M/1O marks stay on the map until picked).
 - **Neutrality**: the compass and map **never** inspect or mark 2B/2C candidate plates (D33 preserved). Targets are rooms/doors/objective coordinates only.
-- **Save**: `SAVE_FORMAT_VERSION = 9`, `SAVE_GAME_VERSION = 10301`; `hasMap`, `hasCompass`, `mapOpen` added to `Ch3GlassPalace::visit()`; v8 and older rejected.
-- **Evidence (final)**: `--selftest` **71 PASS**; `tests/ch3_smoke.cpp` **3201 passed / 0 failed** (map/compass contract, dual reward, TAB/E/M, freeze, gating, save v9 round-trip); `tests/ch3_qa.cpp` **196 shots, 180/180 checks, exit 0** (`map_contact.png` + 12 `map_*` shots); independent matrix **48/48 PASS** (`/tmp/ch3_audit2/map_audit.cpp`); `make` 0 warnings; details §9.4.
+- **Save**: `SAVE_FORMAT_VERSION = 9`, `SAVE_GAME_VERSION = 10301` in the **v1.3.1 release**; `hasMap`, `hasCompass`, `mapOpen` added to `Ch3GlassPalace::visit()`; v8 and older rejected. **v1.3.2: v10 / 10302** (adds `mirrors`, `crystals` after `rooms`; v9 and older rejected — §12).
+- **Evidence (v1.3.1 release; v1.3.2 re-verification in §12.5 — all green on frozen tree)**: `--selftest` **71 PASS**; `tests/ch3_smoke.cpp` **3201 passed / 0 failed** (map/compass contract, dual reward, TAB/E/M, freeze, gating, save v9 round-trip); `tests/ch3_qa.cpp` **196 shots, 180/180 checks, exit 0** (`map_contact.png` + 12 `map_*` shots); independent matrix **48/48 PASS** (`/tmp/ch3_audit2/map_audit.cpp`); `make` 0 warnings; details §9.4.
 
 ---
 
@@ -197,21 +197,21 @@ Guarantees of the Map/Compass round:
 
 ---
 
-## 8. Save v9
+## 8. Save v9 (v1.3.1 release) — v1.3.2 v10 in §12
 
-- `save_system.h`: `SAVE_FORMAT_VERSION = 9`, `SAVE_GAME_VERSION = 10301`.
+- `save_system.h`: **v1.3.1 release** `SAVE_FORMAT_VERSION = 9`, `SAVE_GAME_VERSION = 10301`; **v1.3.2 = 10 / 10302** (see §12.2; `mirrors`/`crystals` appended after `rooms`).
 - `Ch3GlassPalace::visit()` order begins: `px, py, facing, walkPhase, invFrames, hp, maxHp, smallKeys, bigKey, hasCannon, **hasMap, hasCompass, mapOpen**, shardMask, shardCount, openLocks, phase, ...`; v8 saves are rejected (`SAVE FORMAT v8 UNSUPPORTED`).
 - Transient UI state not saved: `mapKeyPrev/mapMPrev/mapEPrev`, `mapDeniedCooldown`, `mapPingTimer`, `mapPingRoom`; on load: edges reset, `mapPingTimer=0`, `mapPingRoom=-1`, `lastPingRoom=roomId`, `if (phase != PH_EXPLORE) mapOpen=false`.
 - Auto-save triggers added: 1G/1K chest opens (`autoSaveRequest = true`, after `collectShard`); existing AUTO points (key/chest/clear/ambush/boss room) unchanged.
 - QA hooks: `qaGiveMap`, `qaGiveCompass`, `qaSetMapOpen(bool)`, `qaSetMapFlags(m,c)`, `qaSetCompassPing(frames)`, `qaResetPingRoom`, getters `hasMapItem()`, `hasCompassItem()`, `isMapOpen()`, `getMapPingTimer()`, `getMapPingRoom()`; `qaSkipToBoss()` sets Map+Compass so boss staging has full item state.
-- `--mknodes`: still 34 Ch1/Ch2 nodes (Ch3 nodes not generated).
-- `--selftest` / `tests/ch3_smoke.cpp`: round-trip of `hasMap/hasCompass/mapOpen` (and `mapOpen` re-open on load in exploration; closed outside exploration), 1G/1K dual-reward flags + shard counters, no-map toast cooldown, TAB/E/M toggles, map freeze, 2F/dialogue gating, ping countdown.
+- `--mknodes`: **35 nodes (Ch1–Ch3)**; post-release `n35_ch3_start.sav` = Chapter III entrance at 1A (see `docs/第三章镜宫流程_大白话.txt` / `NODES_README.txt`). **v1.3.2**: node 35 verify extended to `MIRROR_IDLE` + crystals 0/0 + not full/lit; **regenerate all nodes under v10** (old v9 node saves invalid).
+- `--selftest` / `tests/ch3_smoke.cpp`: round-trip of `hasMap/hasCompass/mapOpen` (and `mapOpen` re-open on load in exploration; closed outside exploration), 1G/1K dual-reward flags + shard counters, no-map toast cooldown, TAB/E/M toggles, map freeze, 2F/dialo [v1.3.1 evidence; v1.3.2 re-run on frozen tree — §12.5]gue gating, ping countdown.
 
 ---
 
 ## 9. Tests, evidence & audit results
 
-### 9.1 Automated gates
+### 9.1 Automated gates (v1.3.1 release values — historical; 2026-12-26 v1.3.2 values in §12.5/§12.7)
 
 | Gate | Expected / final |
 |---|---|
@@ -221,7 +221,7 @@ Guarantees of the Map/Compass round:
 | `tests/ch3_smoke.cpp` | **3201 passed / 0 failed** (T0–T12 + map/compass contract/round-trip) |
 | `tests/ch4_smoke.cpp` | PASS (0 failures) |
 | `tests/ch3_qa.cpp` | **196 shots, 180/180 checks, exit 0** (`map_contact.png`, 12 map shots) |
-| `--mknodes` | 34 ok, 0 failed (Ch1/Ch2) |
+| `--mknodes` | 35 ok, 0 failed (Ch1–Ch3; n35 = Ch3 entrance, post-release) |
 
 ### 9.2 QA coverage (qa-ch3)
 
@@ -241,7 +241,7 @@ Guarantees of the Map/Compass round:
 
 **Final tree (2026-12-15, frozen):** `ch3_map.h` **14:34** (2628 lines, sha256 `465c642241ce4d30…`); art 14:22; cinema 14:22; rooms 14:17; logic 14:25; game 14:14; tests 14:29; smoke 14:27; QA final artifacts **14:35–14:36** (`perf_after.txt` 14:35, `perf_compare.txt` 14:36, `README.txt` 14:36).
 
-- **Build/gates**: `make -B` **0 warnings**; `-Wall -Wextra` **10** (ch3: 3 pre-existing logic; art 0; cinema 0; ch2 5 + game 2); `--selftest` **71 PASS**; `ch3_smoke` **3201 / 0**; `ch4_smoke` PASS; `--mknodes` 34 ok.
+- **Build/gates**: `make -B` **0 warnings**; `-Wall -Wextra` **10** (ch3: 3 pre-existing logic; art 0; cinema 0; ch2 5 + game 2); `--selftest` **71 PASS**; `ch3_smoke` **3201 / 0**; `ch4_smoke` PASS; `--mknodes` 34 ok at release (post-release n35 → 35 ok).
 - **QA tour**: **196 shots (103 tour + 93 affordance; rooms 40 / boss 9 / cutscene 18 / lock 9 / ui 15 / affordance 93 / map 12), 180/180 checks, exit 0**; `map_contact.png` (12); `shot_manifest.txt` (196); refreshed 10 curated README images + `contact_all_rooms.png`; `before_after_rooms.png` (28 pairs) / `before_after_affordance.png` (23 pairs); `before_upgrade/` 180-shot baseline.
 - **Independent logic audit**: `map_audit.cpp` **48/48 PASS** — fresh → 1G/MK_MAP; compass-only → 1G; map-only → 1K/MK_COMPASS; both+0 keys+2 key doors → key source (1M/1O); 1 key+2 doors+1M picked → 1O; 1 key+1 door open → 1N; Big Key → 1D; cannon → 1C → 1P → 2F; DYING → GM_CLEAR/no target; 1N tile(400,370)→chest(400,300); in-room 1G `PALACE MAP` (560,168), 1K `COMPASS` (400,164), 1M `SMALL KEY` (580,220), 1O (400,170); 2B/2C never marked/targeted in all modes; late 2B → target 2F, door-level guide, room-hop path; static grep: no plate/correct/trap reads.
 - **QA real-state assertions** (same run): map-only next target 1K; opened 1G no longer marked; after 1N → 1D; after 1D → 2F; late (real 1G/1K/1C/1P/1M/1O/1N/1D opens) → target 2F, 4/4 shards, 2 keys+Big Key+Cannon; 2A wayfinder on W door labelled 2F; 2F boss ignores TAB; no-map toast; ping on real 1O→1P; freeze checks (player position/bullets unchanged for 20 f with D+SPACE held under overlay); `qaPrompt` assertions; 1O dark<lit luminance; neutral plates.
@@ -253,7 +253,7 @@ Guarantees of the Map/Compass round:
 
 - `compass_hud_2A` ≈ 6.4–7.1 ms; `1G_chart` ≈ 6.2–6.6; `1K_compass` ≈ 6.0–6.4 — the HUD/wayfinder layer is negligible.
 - `map_overlay_2B` (overlay open, gameplay frozen): final **11.07 ms avg / 11.35 p95 / 12.85 max → PASS** at the 12 ms line (`perf_after.txt` 14:35 / `perf_compare.txt` 14:36; 2B base 6.49 + overlay ≈4.6 ms; was 15.40 before the final trim of backdrop glows/opaque panel fills). The overlay is a **non-gameplay static screen** (simulation frozen; ~90 fps software). If ever needed: cache the static chart (backdrop+panel+rooms+connectors+legend) to an `SDL_Texture` and redraw only target/path/needle/timers.
-- Cutscene residual: `2F_cutscene_500` ≈ **13.93 ms** avg (13.5–14.2 across runs; p95 14.06; non-action beat-3/4 hand/reach; SLOW in `perf_compare.txt`) — see `CH3_ART_UPGRADE.md` §7/§9.
+- Cutscene residual: `2F_cutscene_500` ≈ **13.93 ms** avg (13.5–14.2 across runs; p95 14.06; non-action beat-3/4 hand/reach; SLOW in `perf_compare.txt`) — see `CH3_ART_UPGRADE.md` §7/§9. *(Resolved 2026-12-26: P1–P4 bring it to 10.95–11.92 ms avg (mean 11.31) / p95 11.12–12.66, PASS; `map_overlay_2B` then 10.43–11.39 avg / p95 10.60–12.05, PASS; all 22 scenarios avg 6.06–11.92 <12 ms. Main table = 3 clean `-O1` runs; paired `-O1` 14.12/17.25→10.99/11.17.)*
 
 ---
 
@@ -278,12 +278,12 @@ Guarantees of the Map/Compass round:
 
 | Area | Files |
 |---|---|
-| Map/Compass UI | `ch3/ch3_map.h` (compute/drawMap/drawHud) |
+| Map/Compass UI | `ch3/ch3_map.h` (compute/drawMap/drawHud) — **logic unchanged in v1.3.2**; Cold Glass restyle in §12.7 |
 | Logic / state | `ch3/ch3_types.h` (`CHEST_MAP/CHEST_COMPASS`, `Ch3View.hasMap/hasCompass`), `ch3/ch3_glass_palace.h` (fields, TAB/M/E, visit v9, getters, QA hooks, prompts), `ch3/ch3_glass_palace_explore.inc` (1G/1K dual reward, dialogues, floats, autosave) |
-| Save | `save_system.h` (v9, 10301) |
+| Save | `save_system.h` (v1.3.1: v9, 10301; **v1.3.2: v10, 10302**) |
 | Integration | `game.h` (map/compass draw + ping wiring, selftest round-trip), `ch3/ch3_art.h` (1G/1K chest emblems, reserve band, prompts/cues) |
 | Tests | `tests/ch3_smoke.cpp` (T0/T4/T12 + save round-trip), `tests/ch3_qa.cpp` (map_* shots/aff checks/bench) |
-| QA artifacts | `art/readme/v1.3.1_ch3/` (`map_contact.png`, `shots/map_*`, `perf_after.txt`, `shot_manifest.txt`) |
+| QA artifacts | `art/readme/v1.3.1_ch3/` (`map_contact.png`, `shots/map_*`, `perf_after.txt`, `shot_manifest.txt`) — historical; **`art/readme/v1.3.2_ch3/` frozen-tree set**: 235 shots / 513 checks / 0 failed, 12 `map_*` shots, map contact sheet, `perf_after` 22 (incl. `map_overlay_2B` 11.47 PASS); `v1.3.1_ch3/` untouched |
 | Docs | this file, `CH3_EASTERN_PALACE_REMAKE.md` §7.3/§11.6, `CH3_EASTERN_PALACE_REFERENCE.md` §6/D35, `CH3_ART_UPGRADE.md`, README, DEVELOPMENT_LOG, CLAUDE |
 
 ### Changelog
@@ -292,3 +292,72 @@ Guarantees of the Map/Compass round:
 - 2026-12-15 (14:20): prompt refinements — `[E] OPEN CHEST - PALACE MAP + SHARD` / `- COMPASS + SHARD`, 1D `BIG KEY REQUIRED - PRISM CANNON`, 1D `DEFEAT THE SKULLS - N LEFT`; QA fixes stale assertions; smoke 3163/0.
 - 2026-12-15 (14:23–14:25): `ch3_map.h` landed (header-only compute/drawMap/drawHud); lead wired `Ch3GlassPalace::fillMapModel` + `draw()` overlay/HUD + ping-on-entry + `qaMap*` getters; `enterRoom` resets `lastPingRoom`; `qaTeleportRoom` keeps staged shots quiet.
 - 2026-12-15 (14:24–14:31): verifier found & reported mark bug (`CHEST_MAP/CHEST_COMPASS` not handled); map-compass fixed marks + ownership gating, shard mini-glyph (removed giant glow), clearer lock badges, footer/legend layout, optional-key target removed; QA adapted mid overlay to real-state (1M key-source target) and added map checks; independent `map_audit` 48/48; QA 196 shots/180 checks exit 0; final map captures + perf; `docs/CH3_MAP_COMPASS.md` finalized; README/DEVLOG/CLAUDE/REMake/Reference updated.
+- 2026-12-17 (v1.3.2, save **v10**): 1A/1B redesigned (great mirror / crystal puzzle); Map/Compass layout, priority, D33 neutrality, D35 dual reward and pair 1/2 `openLocks` semantics unchanged; save v10 appends `mirrors`/`crystals` (v9 rejected → regenerate 35 nodes); TAB refused during 1A mirror cinematic; pair 1/2 sealed hints updated; art frozen 16:27; QA 235 shots / 513 checks (incl. 12 map shots); perf `map_overlay_2B` 11.47 PASS; `map_audit` 48/48; mknodes 35/35 → §12.5.
+
+---
+
+## 12. v1.3.2 addendum — 1A/1B redesign (Map/Compass unchanged; Cold Glass restyle)
+
+> **Status (v1.3.2, released 2026-12-26 — snapshot at the pre-Cold-Glass robustness pass; final state in §12.7)**: 1A/1B logic is implemented and **art frozen** (`ch3_scenes_1a1b.h` 2,602 lines; 12-17 16:27 freeze sha256 `a6ec11fb…6d171`; 12-26 1A cue fix → **134,942 bytes, sha256 `79d5d465…ddd0a9`**; braided cables + restored v1.3.1 void abyss with optimized sawtooth; see `docs/CH3_1A_1B_REDESIGN.md`); **verifier audit PASS** for 1A + 1B crystals/cables/cues + restored void (`CH3_ART_UPGRADE.md` §11.6); **QA recaptured `art/readme/v1.3.2_ch3/` on the frozen tree** — 235 shots / 513 checks passed / 0 failed (incl. 12 `map_*` shots); 2026-12-26 re-run: 222/235 frames identical + 13 2F cut_* ≤1 LSB; **`map_audit` (external audit script, historical) 48/48 PASS on the frozen tree**; **new in-repo gate `tests/ch3_lock_graph.cpp` 1,295/0** (lock graph/softlock; 39,600 states / 91 goals / 0 dead ends; 9/9 mutations); smoke **6076/0**; selftest **94/0**; perf `map_overlay_2B` **10.43–11.39 PASS** (compass HUD 6.60–6.91, 1G 6.23–6.67, 1K 6.11–6.50), `2F_cutscene_500` **10.95–11.92 PASS** (`-O1` ×3 clean main table); mknodes 35/35 (no `.bak`). Map/Compass itself was **not modified**.
+
+### 12.1 What does NOT change
+- **Graph & layout**: 21 rooms, 27 pairs and the map's 1F/2F panels are unchanged; `ch3_map.h` untouched since 14:34 (v1.3.1).
+- **Pair 1/2 remain `DL_SEALED` + `openLocks` bits**: pair 1 opens when the 1A great-mirror cinematic reaches `DONE` (`MIRROR_EV_DONE` → `openLocks |= 1<<1`); pair 2 opens when 1B's crystal-8 heart awakens **and** its 72f conduit finishes (`CRYSTAL_EV_DOOR_LIT` → `openLocks |= 1<<2`). Map badges therefore read `ST_SEAL` before and `ST_OPEN` after exactly as before; no map data/sealed logic changed.
+- **Target priority** (`compute()`): 1G Map → 1K Compass → key sources only while `smallKeys <` unopened key doors (5, 22) → 1N Big Key → 1D Prism Cannon → 1C Shard 0 → 1P Shard 3 → 2F boss. Unchanged. From 1A the compass still points at 1G; 1B is still never marked/targeted; from 1B the route is still 1B→1C (once pair 2 is open) and late 2B still targets 2F at door level.
+- **2B/2C neutrality (D33)**: unchanged — `compute()` never reads plates/`correct`/`trap`; 1A/1B introduce no plate/solution concepts the map could leak.
+- **1G/1K dual reward (D35)**: unchanged (Map + Shard 1; Compass + Shard 2); shard 0/3 and 1D cannon/1N big key unchanged.
+- **HUD/overlay safe zones, no-map toast, ping, freeze**: unchanged. The map overlay still covers HUD/cues/floats and freezes gameplay.
+- **1B 虚空**：恢复 v1.3.1 外观（星点/雾光/漂浮碎镜片/抬升边沿/断裂玻璃锯齿，仅优化锯齿排布；桥面/水晶/编织缆线为新版）——不影响地图/罗盘（地图只画 21 房/门锁/目标）。
+
+### 12.2 Save v10
+- `save_system.h`: `SAVE_FORMAT_VERSION = 10`, `SAVE_GAME_VERSION = 10302` (display `Ver 1.3.2`).
+- `Ch3GlassPalace::visit()` order: `px…openLocks → phase/timers/… → rooms → **mirrors → crystals** → enemies → pBullets → … → boss → cutscene` (mirrors/crystals appended after `rooms`, before `enemies`).
+- **v9 and older saves are incompatible** (`SAVE FORMAT v9 UNSUPPORTED`); old v9 node saves too → regenerate with `--mknodes` (35 nodes). `n35_ch3_start.sav` verify now also requires mirror `MIRROR_IDLE`, crystals 0/0, not full/lit, `openLocks=0`.
+- Map/Compass state remains in the same place (`hasMap/hasCompass/mapOpen` after `hasCannon`), so no map/compass migration is needed beyond the version bump.
+
+### 12.3 1A/1B `cleared` semantics (map reads it only as a room flag)
+- **1A**: `rooms[1A].cleared = true` + `extras |= 1` at `MIRROR_EV_DONE` (same moment pair 1 opens; autosave).
+- **1B**: `rooms[1B].cleared = true` + `extras |= 1` at `CRYSTAL_EV_HEART_FULL` (heart awakens); `extras |= 2` at `CRYSTAL_EV_DOOR_LIT` (pair 2). `cleared` is set **before** the door is lit (during the 72f conduit), matching the design.
+- Neither flag is read by `compute()` for targeting; 1A/1B remain on the normal 1F track (1A → 1B → 1C).
+
+### 12.4 New interaction with map/mirror
+- **TAB/M is refused during the 1A mirror cinematic**: `mirrorBusy = (phase==PH_EXPLORE && roomId==R_1A && mirrors.cinematicActive())`; `mapOpen` is forced closed and the toggle edge is ignored while the 582f sequence runs (`ch3_glass_palace.h`). Everything else (no-map toast, map ping, etc.) is unaffected.
+- **Sealed-door hints changed for pair 1/2** (shown in prompts; the map itself only shows lock state): 1A prompt/label `THE MIRROR HOLDS THE WAY` (deny float `WAKE THE MIRROR`); 1B prompt/label `FEED BOTH CRYSTALS TO WAKE THE SPAN` → **`THE SPAN IS WAKING`** while `heart.full && !doorLit` (72f fill; logic 16:17 + art label match), deny float `FEED THE CRYSTALS`; 1B→1A (pair 1 back side) prompt/label/float `THE WAY BACK IS DARK` (S closed only in staged/teleport states — unreachable in real play); 2F hint `THE MIRROR HOLDS THE DOOR` unchanged. No old 1A pot / 1B bridge-tile hints remain. Overhead labels slide aside when the player stands on them (art 16:22).
+- **1A prompt/cue radius (2026-12-26)**: prompt, world cue and trigger all unified on **r96** (`mirrorPromptVisible()`; `(400,481)` shows nothing, `(400,470)` shows cue + triggers); DONE prompt `THE MIRROR IS CRACKED` uses r96 + front zone. Hitting 1B's un-split heart shows the tri-state `FEED THE OUTER CRYSTALS` / `THE HEART FEEDS THE SPAN` / `THE HEART IS AWAKE` (`THE HEART IS SEALED` removed). Map data/targeting untouched.
+- 1B autosave triggers now include crystal-20 FULL, heart full, and door lit (in addition to 1G/1K etc.); map/compass state is written with them.
+
+### 12.5 Final verification
+
+> **Artifact note:** the counts/names in this sub-section (`README 620 lines`, 8 contact sheets, `before_after_1a1b`, `perf_after`, `perf_v1.3.1`) are the pre-Cold-Glass frozen-tree set. Final: 235 final-art shots, **9 contact sheets**, 16 curated (15 + `before_after_art.png`), **`perf_v1.3.2_run1/2/3` + `perf_compare.txt`**, README **198 lines**; map shots re-run in the final capture; new UI/Ch4 set `art/readme/v1.3.2_ui/` — see §12.7.
+
+**2026-12-26 robustness snapshot (pre-Cold-Glass)**
+- **QA**: `tests/ch3_qa.cpp --all` **235 shots / 513 checks passed / 0 failed** (exit 0); frame-by-frame **222/235 identical** to the 2026-12-17 baseline, and 13 2F `cut_*` frames differ only by ≤1 LSB in the vignette zone (the 1A cue fix affects no captured frame); map family 12 shots unchanged — 1A/1B carry no marks, pair 1/2 stay sealed until solved; 1A path to 1G runs 1A→1B→1C→…; 1A door guide = N door, label 1G; map overlay visits 1A/1B.
+- **Smoke**: `tests/ch3_smoke.cpp` **6076 passed / 0 failed, PASS** (exit 0; full route **13,553 frames** / budget 43,200; **17 AUTO**; T13 102 / T14 219; T10 +11) — T4/T12 map/compass assertions re-run under v10; `ch4_smoke` **15/0 PASS**.
+- **Lock graph**: `tests/ch3_lock_graph.cpp` **1,295 checks / 0 errors** (static 734 + geometry 550 + state 11; 39,600 states / 91 goals / 0 dead ends / shortest 25; 9/9 mutations; `WARN` 2D-no-Cannon 299 reversible, non-softlock) — replaces neither the real-input smoke route nor the map/compass assertions; it is the in-repo, reproducible softlock gate (`map_audit` script is not in the repo — treat 48/48 as historical, external audit).
+- **Selftest**: **94 checks / 0 failed PASS** (includes node-35 `MIRROR_IDLE` / crystals 0/0 / not-full / not-lit verify; save robustness; BGM continuity; accessibility round-trip).
+- **Perf (QA, 22 scenarios, 2026-12-26 re-run)**: `map_overlay_2B` **10.43–11.39 PASS** (p95 10.60–12.05; paired `-O1` 10.74→10.64); `compass_hud_2A` 6.60–6.91; `1G_chart` 6.23–6.67; `1K_compass` 6.11–6.50; 1A 6.62–7.64; 1B 8.66–10.42; **`2F_cutscene_500` 10.95–11.92 PASS** (mean 11.31; p95 11.12–12.66; was 14.98 SLOW); all 22 scenarios avg 6.06–11.92 <12 ms (main table = 3 clean `-O1` runs, load 3.3–4.4).
+- **mknodes**: **35/35 ok, 0 failed; reload 35 ok** (v10; no `.bak` left in `saves/`); `saves/` = n01–n35 + `NODES_README.txt` (pre-existing `auto.sav` / `slot1.sav` / `save_20261107_160507.sav` / `settings.dat` untouched); release save dir only `auto.sav` + `settings.dat`.
+- **Build/warnings**: `make -B` exit 0, **0 warnings**; `-Wall -Wextra` **10** total (art 0, cinema 0; Ch3 logic 3, Ch2 5, `game.h` 2); `ch3_map.h` unchanged at this snapshot (2,628 lines, sha `465c6422…`; final Cold Glass: 2,633 lines, sha `86033b6c…`).
+- **Walkthrough**: DOCX rebuilt 2026-12-26 and then **frozen read-only** before the Cold Glass round (chmod 444; sha256 `b4754570…ba54ec`; do not rebuild) — stats in README / `art/readme/ch3_walkthrough/README.txt`; 1A/1B figures from `v1.3.2_ch3/shots` (pre-Cold-Glass).
+
+**2026-12-17 16:27 frozen tree (historical)**
+- **QA**: `tests/ch3_qa.cpp --all --tag=after` **235 shots / 513 checks passed / 0 failed** (exit 0); `art/readme/v1.3.2_ch3/` refreshed (235 PNG, manifest 235, README 620 lines, 8 contact sheets + `contact_all_rooms` + `before_after_1a1b` 11 pairs + 16 curated, `perf_after` 22 / `perf_compare` / `perf_v1.3.1`).
+- **Smoke**: **6036 passed / 0 failed** (T13 81 / T14 211; 13,553 frames / 17 AUTO); `ch4_smoke` PASS; **selftest 71/0**.
+- **Perf**: `map_overlay_2B` 11.47 PASS (p95 11.78); `compass_hud_2A` 7.22; `1G_chart` 7.06; `1K_compass` 6.71; 1A 7.68–8.03; 1B 9.83–11.26; `2F_cutscene_500` 14.98 SLOW; unchanged rooms +0.14–0.65 ms vs v1.3.1.
+- **Independent `map_audit`**: recompiled against the frozen tree → 48/48 PASS (external script, not in repo).
+- **Walkthrough**: DOCX 51 pages / 36 numbered figures + cover strip / 8 numbered tables / 25,556 chars.
+
+### 12.6 Factual consistency notes
+- `map_audit.cpp` fixture from v1.3.1 sets `openLocks`/items directly; under v10 it must also zero `mirrors`/`crystals` (default reset is fine) — no logic change expected.
+- `map_audit.cpp` is **not in the repo** (`tests/` has no `map_audit.cpp`); its 48/48 is a historical external audit. Reproducible in-repo gates: `tests/ch3_smoke.cpp` T4/T12 (map/compass assertions) + `tests/ch3_lock_graph.cpp` (lock graph / softlock; 2026-12-26) + QA `map_*` 12 shots.
+- `1A cleared` now happens at mirror DONE (not a pot), and `1B cleared` at heart full (not a bridge slab); any doc/QA text still describing "1A pot" or "1B bridge tile" is historical (v1.3.1).
+
+### 12.7 Final v1.3.2 after the Cold Glass round (released 2026-12-26)
+
+- **Map/Compass logic, data, priority, D33 neutrality and D35 dual reward: unchanged.** The 2026-12-26 “Cold Glass, Quiet Signal” art round re-palettes the overlay only (`ch3_map.h` 2,633 lines / 124,264 bytes / sha256 `86033b6cf946…`): cold tactical glass, steel/ice room tiles and doors, amber target/current/path, crimson locks, mint cleared, violet one-way — with a **3-row scale-2 legend** and the **`[YOU]` chip moved into the room-tile header row** (fixes the P1 overlap); `1J`/`1N` room toasts are suppressed. Layout/geometry, all 21 room labels, priority, marks, 2F gating, freeze and the no-map toast are unchanged.
+- **QA recaptured on final art**: `ch3_qa --all` **235 shots / 513 checks / 0 failed**; the 12 `map_*` shots re-run → `art/readme/v1.3.2_ch3/` (final-art contact sheets, `before_after_art.png`); new UI/Ch4 set → `art/readme/v1.3.2_ui/`. Map metrics before→after: warm **5.29→0.93%**, hiSat **63.62→40.21**, edge **11.66→8.99**, hiEdge **14.43→10.78**; in-room UI warm **7.24→1.34%**, edge **12.28→8.05**.
+- **Final perf** (clean `-O1` ×3, 22 scenarios): all avg **4.41–9.81 ms**, all p95 **4.64–10.09 ms**; `map_overlay_2B` **8.92 / 8.91 / 9.09**; `2F_cutscene_500` 9.53 / 9.56 / 9.81; 1A 5.68–5.79; 1B heart 8.26–8.61.
+- **Final gates**: `--selftest` 94/0; `ch3_smoke` 6076/0; `ch3_lock_graph` 1,295/0; `ch4_smoke` 15/0; `save_system_test` 122/0; `audio_sfx_variation` 69/0; `accessibility_test` 78/0; `--cutscene-qa` 62/62 byte-identical; `--cutscene-audio` WAV sha unchanged; `--mknodes` 35/35 + reload 35.
+- **Frozen walkthrough**: `docs/第三章镜宫流程_大白话.docx` was frozen after the pre-Cold-Glass rebuild (chmod 444; sha256 `b4754570…ba54ec`) — do not rebuild; flow/content valid.
+
+- 2026-12-26 (v1.3.2 released; “Cold Glass, Quiet Signal” art/UI round): map overlay re-paletted (cold tactical glass; 3-row scale-2 legend; `[YOU]` chip moved to the room-tile header row; 1J/1N toasts suppressed) with layout/priority/marks/neutrality/1G-1K dual reward unchanged; `ch3_map.h` 2,633 lines (sha `86033b6c…`); QA recaptured on final art **235/513/0**; map warm 5.29→0.93%, hiSat 63.62→40.21, edge 11.66→8.99; perf `map_overlay_2B` 8.92/8.91/9.09, all 22 avg 4.41–9.81 ms; final gates 94/0, 6076/0, 1,295/0, 15/0, 122/0, 69/0, 78/0.

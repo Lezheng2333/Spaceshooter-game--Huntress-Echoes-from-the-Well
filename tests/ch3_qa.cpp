@@ -1,25 +1,44 @@
 // ============================================================================
 // tests/ch3_qa.cpp — Chapter 3《THE GLASS PALACE / 镜宫》screenshot tour harness
+// (v1.3.2: 1A giant-mirror cinematic + 1B dual-crystal bridge redesign)
 //
 // Renders real in-engine frames (module draw + floating texts + dialogue, same
 // composition as Game::drawCh3GameplayFrame) at 800x600 with the SDL software
 // renderer, writes BMPs, and prints a shot manifest. Convert BMP -> PNG and
 // build contact sheets with:
-//   python3 art/readme/v1.3.1_ch3/make_contact_sheets.py
+//   python3 art/readme/v1.3.2_ch3/make_contact_sheets.py --final
 //
 // Coverage:
-//   · 21 rooms at representative gameplay/puzzle states (incl. 1D before/after
-//     switches, 1D skull ambush, 1D Prism Cannon pickup, 1N guard/fight/clear/
-//     drop/Big Key, 1O dark/half/lit/key, 2B/2C neutral plates & solved,
-//     2D crimson Eyegore + IMMUNE)
+//   · 1A THE THRESHOLD (redesign): new wake-up intro (no wreck), empty hall +
+//     giant mirror (288x200 at 400,238; solid), colored reflection + SHIFT cue,
+//     real Shift cinematic (30f auto-retreat -> 300f darken -> 40f red eyes ->
+//     44f punch/radial cracks -> 84f shadow exit -> 84f green conduit -> DONE:
+//     pair1 opens, door lit, cracks persist, THE WAY IS LIT), locked N door
+//     hint/deny float, TAB blocked during cinematic, leaving cancels cleanly.
+//   · 1B THE GLASS BRIDGE (redesign): zero enemies, restored deep violet/cyan
+//     void (stars/mist/floating shards, raised rim + optimised broken-glass
+//     teeth along the pit rims, clear of the bridge opening), wall mirrors with
+//     reflections, dim Crystal-20s + blocking Crystal-8,
+//     real Space shots (20 hits each), photons along cables, 42f idle grace ->
+//     DRAIN + retreat photons + ENERGY RECALLED, full-locked (ALREADY FULL),
+//     1 full = 50%, both full -> heart full -> slow Bezier spin -> conduit 72f
+//     -> pair2/door lit, R1=150 fast, R2=88 split into 8 pyramids (passable),
+//     recombine + fast, leave R1 -> slow; real door entry 1A->1B->1C.
+//     (The 1B abyss was restored to the v1.3.1 void look per user feedback; only
+//     the sawtooth placement was optimised. Cables are curving braided wires.)
+//   · 20 other rooms at representative gameplay/puzzle states (1C..2E incl.
+//     1D before/after switches, 1D skull ambush, 1D Prism Cannon pickup, 1N
+//     guard/fight/clear/drop/Big Key, 1O dark/half/lit/key, 2B/2C neutral
+//     plates & solved, 2D crimson Eyegore + IMMUNE)
 //   · 2F Mirror Bryssa: intro, phase I/II/III, lock-on, laser warn/active,
 //     stagger, defeat
 //   · cutscene beats 0..6: dissolve, mirror clear, white line, hand, reach,
 //     shatter, whiteout, fade
 //   · Prism Cannon lock-on reticle at 0/30/60/90/119 frames, beam fire,
 //     impact, chain lock, chain beam
-//   · UI: prompts (big/small key, chests, braziers, echo tile, sealed doors,
-//     ledge, traps), HUD, shard/key pickups, resonance 4/4
+//   · UI: prompts (1A mirror/locked door, 1B crystal/heart/locked door, keys,
+//     chests, braziers, echo tile, sealed doors, traps), HUD, shard/key pickups,
+//     resonance 4/4; map/compass overlay, HUD, wayfinder, ping, 2F gating.
 //
 // Build (from repo root):
 //   clang++ -std=c++11 -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
@@ -27,13 +46,16 @@
 //     -L/opt/homebrew/lib -lSDL2
 // Run:
 //   SDL_VIDEODRIVER=dummy /tmp/ch3_qa [outdir]
-//   default outdir = art/readme/v1.3.1_ch3/_bmp   (BMPs; script converts)
+//   default outdir = art/readme/v1.3.2_ch3/_bmp   (BMPs; script converts)
+//   modes: default = tour + affordance; --tour; --affordance; --bench [--tag=...];
+//          --all = tour + affordance + bench
 //
 // Staging uses the QA hooks (qaTeleportRoom/qaGive*/qaSet*/qaKillAllEnemies/
-// qaMarkRoomCleared) and fast-forwards dialogue with ENTER edges for capture.
-// No game logic is bypassed for the states being depicted: switches are shot
-// and stepped, chests opened with E, plates walked onto, the boss shot with
-// Shift+120f locks, and the cutscene is driven by the real defeat sequence.
+// qaMarkRoomCleared/qaStageMirror/qaSetCrystalProgress) and fast-forwards
+// dialogue with ENTER edges for capture. 1A/1B states are driven by REAL input
+// in the tour (Shift edge + stepped frames; Space held in place for every
+// Crystal-20 hit). Map/affordance blocks additionally use qaStageMirror /
+// qaSetCrystalProgress for steady-state screenshots and bench.
 // ============================================================================
 
 #include <SDL.h>
@@ -87,6 +109,12 @@ struct QA {
         else { checksFail++; printf("  [FAIL] %s  (room=%s frame=%d pos=(%.1f,%.1f))\n",
                                    what, mod.getRoomCode(), frame, mod.getPx(), mod.getPy()); }
         fflush(stdout);
+    }
+
+    void checkRange(double got, double lo, double hi, const char* what) {
+        char buf[320];
+        snprintf(buf, sizeof(buf), "%s (got %.2f; want %.2f..%.2f)", what, got, lo, hi);
+        check(got >= lo && got <= hi, buf);
     }
 
     bool hasPromptGetter() const { return HasQaPrompt<Ch3GlassPalace>::value; }
@@ -234,6 +262,117 @@ struct QA {
         clearKeys(); step();
     }
 
+    // ---- 1A/1B input helpers ------------------------------------------------
+    void pressShift() {
+        clearKeys(); keys[SDL_SCANCODE_LSHIFT] = 1; step();
+        clearKeys();
+    }
+    // Face a direction with a 1-frame tap (0 down, 1 up, 2 left, 3 right = Ch3 facing).
+    void face(int dir) {
+        clearKeys();
+        switch (dir) {
+            case 1: keys[SDL_SCANCODE_W] = 1; break;
+            case 2: keys[SDL_SCANCODE_A] = 1; break;
+            case 3: keys[SDL_SCANCODE_D] = 1; break;
+            default: keys[SDL_SCANCODE_S] = 1; break;
+        }
+        step();
+        clearKeys();
+    }
+    // Hold Space in place (no movement keys) for `frames` ticks.
+    void holdFire(int frames) {
+        clearKeys(); keys[SDL_SCANCODE_SPACE] = 1;
+        for (int i = 0; i < frames; ++i) step();
+        clearKeys();
+    }
+    // Hold Space in place until a Crystal-20 reaches `target` hits (or timeout).
+    bool shootUntilCrystal20(int idx, int target, int maxFrames = 460) {
+        clearKeys(); keys[SDL_SCANCODE_SPACE] = 1;
+        bool ok = false;
+        for (int i = 0; i < maxFrames; ++i) {
+            step();
+            if (mod.getCrystal20Hits(idx) >= target) { ok = true; break; }
+        }
+        clearKeys();
+        return ok;
+    }
+    // Hold W until the player reaches y <= targetY (for real door triggers).
+    bool pressWUntilY(double targetY, int maxFrames = 24) {
+        clearKeys(); keys[SDL_SCANCODE_W] = 1;
+        bool ok = false;
+        for (int i = 0; i < maxFrames; ++i) {
+            step();
+            if (mod.getPy() <= targetY) { ok = true; break; }
+        }
+        clearKeys();
+        return ok;
+    }
+    // Walk to a north door and push through it; stops on room change (walkTo keeps
+    // walking after a room change, which is wrong for door transitions).
+    bool enterDoorNorth(double x) {
+        if (!walkTo(x, 104.0, 500)) return false;
+        clearKeys(); keys[SDL_SCANCODE_W] = 1;
+        int room0 = mod.getRoomId();
+        for (int i = 0; i < 120; ++i) {
+            step();
+            if (mod.getRoomId() != room0) { clearKeys(); step(2); return true; }
+        }
+        clearKeys();
+        return false;
+    }
+
+    // ---- region colour statistics (after a full composite draw) --------------
+    struct RGBStat { double r, g, b, lum; };
+    RGBStat regionStat(int x0, int y0, int x1, int y1) {
+        RGBStat st = {0.0, 0.0, 0.0, 0.0};
+        drawFull();
+        SDL_Surface* s = SDL_CreateRGBSurface(0, SHOT_W, SHOT_H, 32,
+                                              0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+        if (!s) return st;
+        SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+        if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
+        if (x1 > SHOT_W) x1 = SHOT_W; if (y1 > SHOT_H) y1 = SHOT_H;
+        double r = 0.0, g = 0.0, b = 0.0; int n = 0;
+        for (int y = y0; y < y1; ++y) {
+            const Uint32* row = (const Uint32*)((const unsigned char*)s->pixels + y * s->pitch);
+            for (int x = x0; x < x1; ++x) {
+                Uint32 c = row[x];
+                r += (double)((c >> 16) & 0xFF);
+                g += (double)((c >> 8) & 0xFF);
+                b += (double)(c & 0xFF);
+                n++;
+            }
+        }
+        SDL_FreeSurface(s);
+        if (n > 0) {
+            st.r = r / n; st.g = g / n; st.b = b / n;
+            st.lum = 0.299 * st.r + 0.587 * st.g + 0.114 * st.b;
+        }
+        return st;
+    }
+    double meanLumRect(int x0, int y0, int x1, int y1) { return regionStat(x0, y0, x1, y1).lum; }
+    // Count pixels brighter than `th` (luma) inside a rect — used to assert cracks persist.
+    int brightPixels(int x0, int y0, int x1, int y1, double th = 140.0) {
+        drawFull();
+        int n = 0;
+        SDL_Surface* s = SDL_CreateRGBSurface(0, SHOT_W, SHOT_H, 32,
+                                              0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+        if (!s) return 0;
+        SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+        if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
+        if (x1 > SHOT_W) x1 = SHOT_W; if (y1 > SHOT_H) y1 = SHOT_H;
+        for (int y = y0; y < y1; ++y) {
+            const Uint32* row = (const Uint32*)((const unsigned char*)s->pixels + y * s->pitch);
+            for (int x = x0; x < x1; ++x) {
+                Uint32 c = row[x];
+                double l = 0.299 * ((c >> 16) & 0xFF) + 0.587 * ((c >> 8) & 0xFF) + 0.114 * (c & 0xFF);
+                if (l > th) n++;
+            }
+        }
+        SDL_FreeSurface(s);
+        return n;
+    }
+
     // ---- capture -----------------------------------------------------------
     // Composite exactly like Game::drawCh3GameplayFrame: black clear, module
     // draw, floating texts (5x7 font @3x, fade by life), dialogue overlay.
@@ -290,37 +429,612 @@ struct QA {
 };
 
 // ===========================================================================
+// 1A THE THRESHOLD (giant mirror) -> 1B THE GLASS BRIDGE (dual crystal puzzle)
+// Runs as one continuous real playthrough: intro -> walk to the mirror -> real
+// Shift cinematic (582 frames) -> lit N door -> real entry into 1B -> real
+// Space shots on both Crystal-20s -> heart full -> conduit -> spin/split/
+// recombine -> wall mirrors -> lit N door -> real entry into 1C.
+// ===========================================================================
+static void tour_1A_1B(QA& Q) {
+    const unsigned int B1 = (1u << ch3::LB_PAIR_1);
+    const unsigned int B2 = (1u << ch3::LB_PAIR_2);
+    // Region rects (calibrated on the v1.3.2 cable art, 800x600; curving/sagging cables -> envelope boxes):
+    //   1A mirror glass (272,156)-(528,320); eyes (380,224)-(420,252); conduit envelope (436,96)-(612,190);
+    //      N door (366,58)-(434,96)
+    //   1B void sample L (90,260)-(190,360) R (600,260)-(700,360); bridge deck (370,396)-(430,414);
+    //      rim/teeth bands: top L (70,230)-(330,250) R (470,230)-(730,250); bottom L (70,378)-(330,398)
+    //      R (470,378)-(730,398); bridge-opening gaps (372,230)-(428,250) / (372,378)-(428,398);
+    //      wall mirrors L(140,112)-(200,198) R(600,112)-(660,198);
+    //   C20 L(118,430)-(162,474) R(638,430)-(682,474); C8 centre (378,292)-(422,336);
+    //   cable A envelope (150,480)-(380,516); cable B envelope (440,480)-(660,516);
+    //   heart->door cable envelope (386,108)-(436,300); 1B door (366,58)-(434,96)
+    QA::RGBStat glassIdle = {0,0,0,0}, glassNear = {0,0,0,0}, glassDarken = {0,0,0,0}, glassEyes = {0,0,0,0};
+    QA::RGBStat eyeNear = {0,0,0,0}, eyeEyes = {0,0,0,0};
+    QA::RGBStat conduitShadow = {0,0,0,0}, doorShadow = {0,0,0,0}, conduitMid = {0,0,0,0}, doorMid = {0,0,0,0};
+    QA::RGBStat conduitDone = {0,0,0,0}, doorDone = {0,0,0,0};
+    int brightCrack = 0, brightShadow = 0;
+    QA::RGBStat pitIdle = {0,0,0,0}, floorIdle = {0,0,0,0};
+    QA::RGBStat wmIdleL = {0,0,0,0}, wmIdleR = {0,0,0,0};
+    QA::RGBStat c20IdleL = {0,0,0,0}, c20IdleR = {0,0,0,0}, c8Idle = {0,0,0,0};
+    QA::RGBStat pipeAIdle = {0,0,0,0}, pipeBIdle = {0,0,0,0}, heartPipeIdle = {0,0,0,0}, doorIdle = {0,0,0,0};
+    QA::RGBStat c20FullL = {0,0,0,0}, pipeAFull = {0,0,0,0}, c8Half = {0,0,0,0}, c20ChargedL = {0,0,0,0};
+    QA::RGBStat c20RecallL = {0,0,0,0};
+    QA::RGBStat pipeBSecond = {0,0,0,0}, c20RSecond = {0,0,0,0};
+    QA::RGBStat c20RFull = {0,0,0,0}, c8Full = {0,0,0,0}, pipeBFull = {0,0,0,0}, heartPipeFull = {0,0,0,0}, doorFull = {0,0,0,0};
+    QA::RGBStat doorLit = {0,0,0,0}, heartPipeLit = {0,0,0,0}, c8Done = {0,0,0,0};
+    QA::RGBStat c8Split = {0,0,0,0}, c8Recombine = {0,0,0,0}, c8Recombined = {0,0,0,0};
+    QA::RGBStat wmLNear = {0,0,0,0}, wmRNear = {0,0,0,0}, wmRInLeft = {0,0,0,0}, wmLInRight = {0,0,0,0};
+    printf("\n== 1A THE THRESHOLD (giant mirror) ==\n");
+
+    // ---- intro + wake ----
+    {
+        Q.reset();
+        Q.step(86);                      // wake glare faded; title card + line 1 + waking Bryssa
+        Q.shot("room_1A_intro", "1A THE THRESHOLD — new wake-up intro: CHAPTER 3 / THE GLASS PALACE title card over the giant-mirror hall (no wreck, no shards); Bryssa wakes at the bottom; opening dialogue");
+        Q.check(Q.mod.getPhase() == Ch3GlassPalace::INTRO, "1A intro: PH_INTRO active");
+        Q.check(Q.dlg.isActive(), "1A intro: wake-up dialogue active (line 1)");
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_IDLE, "1A intro: mirror still IDLE");
+        Q.autoDlg();
+        for (int i = 0; i < 180 && Q.mod.getPhase() != Ch3GlassPalace::EXPLORE; ++i) Q.step();
+        Q.step(46);
+        Q.shot("room_1A_wake", "1A wake — title card THE THRESHOLD, giant mirror glow, empty hall (no wreck); spawn (400,508)");
+        Q.check(Q.mod.getPhase() == Ch3GlassPalace::EXPLORE, "1A wake: intro ends in PH_EXPLORE");
+        Q.check(Q.mod.getRoomId() == ch3::R_1A, "1A wake: room 1A");
+        Q.check(std::fabs(Q.mod.getPx() - 400.0) < 1.0 && std::fabs(Q.mod.getPy() - 508.0) < 2.0, "1A wake: spawn at (400,508)");
+        Q.check(Q.mod.qaActiveEnemyCount() == 0, "1A: zero enemies (empty hall)");
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_IDLE && Q.mod.getMirrorCrack() == 0.0, "1A: mirror IDLE, uncracked");
+        Q.check((Q.mod.getOpenLocks() & B1) == 0 && !Q.mod.isMirrorDoorLit(), "1A: pair1 sealed / N door unlit at start");
+    }
+
+    // ---- idle hall: mirror solid, side corridors open, nothing else in the room ----
+    {
+        Q.step(86);                      // let the room title toast fade
+        Q.shot("room_1A_idle", "1A idle — empty hall, giant mirror (288x200 at 400,238) with glow, dark/sealed N door; no pots, no wreck, no enemies");
+        glassIdle = Q.regionStat(272, 156, 528, 320);
+        Q.checkPrompt("", "1A idle at spawn: no prompt");
+        Q.check(!Q.mod.isMirrorInRange(), "1A spawn (400,508): outside mirror interact range (r96)");
+        Q.check(Q.mod.getMirrorNear() < 0.25, "1A spawn: only faint reflection (near < 0.25)");
+        bool intoMirror = Q.walkTo(400.0, 300.0, 260);
+        Q.check(!intoMirror && Q.mod.getPy() > 330.0 && Q.mod.getPy() < 350.0, "1A: giant mirror solid — walking north into it is blocked at the frame base (y>330)");
+        Q.walkTo(600.0, 508.0);
+        bool side = Q.walkTo(600.0, 300.0);
+        Q.check(side && std::fabs(Q.mod.getPx() - 600.0) < 2.0 && std::fabs(Q.mod.getPy() - 300.0) < 2.0, "1A: right side corridor around the mirror is walkable");
+    }
+
+    // ---- near mirror: colored reflection + SHIFT cue ----
+    {
+        Q.walkTo(400.0, 430.0);
+        Q.step(24);
+        Q.shot("room_1A_mirror_near", "1A mirror near — colored Bryssa reflection in the giant mirror + SHIFT cue; prompt [SHIFT] LOOK INTO THE MIRROR (player at 400,430)");
+        glassNear = Q.regionStat(272, 156, 528, 320);
+        eyeNear = Q.regionStat(380, 224, 420, 252);
+        Q.checkRange(glassNear.lum, glassIdle.lum + 5.0, 999.0, "1A mirror lum: colored reflection brightens the glass vs idle");
+        Q.checkRange(eyeNear.r, 0.0, eyeNear.g * 1.30, "1A near mirror: eye zone not red-dominant yet (near.r <= near.g*1.3)");
+        Q.checkPrompt("[SHIFT] LOOK INTO THE MIRROR", "1A near mirror: prompt [SHIFT] LOOK INTO THE MIRROR");
+        Q.check(Q.mod.isMirrorInRange(), "1A near mirror: in interact range");
+        Q.check(Q.mod.getMirrorNear() > 0.7 && Q.mod.getMirrorReflect() > 0.7, "1A near mirror: reflection strength > 0.7");
+        Q.check((Q.mod.getOpenLocks() & B1) == 0, "1A near mirror: pair1 still sealed");
+    }
+
+    // ---- trigger: Shift edge -> 30f auto-retreat to (400,430) ----
+    int fTrigger = 0;
+    {
+        Q.walkTo(400.0, 470.0);
+        Q.step(8);
+        Q.check(Q.mod.isMirrorInRange(), "1A trigger spot (400,470): in interact range (dist 90)");
+        Q.pressShift();                  // edge
+        fTrigger = Q.frame;
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_APPROACH && Q.mod.getMirrorTimer() == 0, "1A Shift edge -> APPROACH (timer 0)");
+        Q.check(Q.mod.isMirrorCinematic(), "1A: mirror cinematic active");
+        Q.checkPrompt("", "1A trigger: prompt cleared during cinematic");
+        Q.step(12);
+        Q.shot("room_1A_mirror_trigger", "1A mirror trigger — APPROACH: player auto-retreats from (400,470) toward the view spot (400,430); full reflection, no prompt");
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_APPROACH, "1A trigger: APPROACH at +12f");
+        Q.check(Q.mod.getPy() > 445.0 && Q.mod.getPy() < 465.0, "1A trigger: auto-retreat in progress at +12f (y between 445 and 465)");
+        // movement/fire keys are ignored during the cinematic
+        double yAt12 = Q.mod.getPy();
+        Q.clearKeys(); Q.keys[SDL_SCANCODE_W] = 1; Q.keys[SDL_SCANCODE_SPACE] = 1;
+        Q.step(6);
+        Q.clearKeys();
+        Q.check(Q.mod.getPy() < yAt12 && Q.mod.getPy() > 435.0, "1A trigger: holding W during APPROACH does not override the auto-retreat path");
+        Q.check(Q.mod.getActivePlayerBullets() == 0, "1A trigger: SPACE during cinematic fires nothing");
+        for (int i = 0; i < 40 && Q.mod.getMirrorState() != ch3::MIRROR_DARKEN; ++i) Q.step();
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_DARKEN && Q.mod.getMirrorTimer() == 0, "1A: APPROACH ends -> DARKEN at timer 0");
+        Q.check(Q.frame - fTrigger == 30, "1A: APPROACH lasted exactly 30 frames");
+        Q.check(std::fabs(Q.mod.getPx() - 400.0) < 0.5 && std::fabs(Q.mod.getPy() - 430.0) < 0.5, "1A: auto-retreat lands exactly on view spot (400,430)");
+    }
+
+    // ---- DARKEN: 300f (5.0s) colored -> black; half-black at ~2.5s ----
+    {
+        for (int i = 0; i < 200 && !(Q.mod.getMirrorState() == ch3::MIRROR_DARKEN && Q.mod.getMirrorTimer() == 150); ++i) Q.step();
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_DARKEN && Q.mod.getMirrorTimer() == 150, "1A: DARKEN timer 150 (2.5s) reached");
+        Q.check(std::fabs(Q.mod.getMirrorDarken() - 0.5) < 0.02, "1A: darken = 0.50 at 2.5s (half-black reflection)");
+        Q.check(Q.frame - fTrigger == 180, "1A: DARKEN 2.5s at +180f from trigger");
+        Q.shot("room_1A_darken_mid", "1A darken mid (~2.5s) — reflection half faded from color to black; player pinned at (400,430); no prompt");
+        glassDarken = Q.regionStat(272, 156, 528, 320);
+        Q.checkRange(glassNear.lum - glassDarken.lum, 2.0, 999.0, "1A mirror lum: reflection darkens at 2.5s (near lum - darken lum > 2)");
+        Q.checkRange(glassDarken.lum, glassIdle.lum, 999.0, "1A mirror lum: half-black reflection still brighter than empty idle glass");
+        Q.checkPrompt("", "1A DARKEN: no prompt during cinematic");
+        Q.check((Q.mod.getOpenLocks() & B1) == 0 && !Q.mod.isMirrorDoorLit(), "1A DARKEN: pair1 still sealed, door unlit");
+        // frozen gameplay: W + SPACE do nothing; state keeps advancing
+        double fx = Q.mod.getPx(), fy = Q.mod.getPy();
+        int t0 = Q.mod.getMirrorTotalTimer();
+        Q.clearKeys(); Q.keys[SDL_SCANCODE_W] = 1; Q.keys[SDL_SCANCODE_SPACE] = 1;
+        Q.step(10);
+        Q.clearKeys();
+        Q.check(std::fabs(Q.mod.getPx() - fx) < 0.001 && std::fabs(Q.mod.getPy() - fy) < 0.001, "1A cinematic: player frozen (W ignored)");
+        Q.check(Q.mod.getActivePlayerBullets() == 0, "1A cinematic: firing frozen (SPACE ignored)");
+        Q.check(Q.mod.getMirrorTotalTimer() > t0, "1A cinematic: timers keep running while gameplay is frozen");
+        for (int i = 0; i < 200 && Q.mod.getMirrorState() != ch3::MIRROR_EYES; ++i) Q.step();
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_EYES, "1A: DARKEN ends -> EYES");
+        Q.check(Q.frame - fTrigger == 330, "1A: DARKEN lasted exactly 300 frames");
+        Q.check(Q.mod.getMirrorDarken() >= 0.999, "1A: reflection fully black at EYES");
+    }
+
+    // ---- EYES: 40f, red eyes open ----
+    {
+        Q.step(20);
+        Q.shot("room_1A_mirror_eyes", "1A mirror eyes — the shadow reflection opens red eyes; reflection fully black; player pinned at view spot");
+        glassEyes = Q.regionStat(272, 156, 528, 320);
+        eyeEyes = Q.regionStat(380, 224, 420, 252);
+        Q.checkRange(glassEyes.r, glassEyes.g * 1.4, 999.0, "1A eyes: mirror region red-dominant (r > g*1.4)");
+        Q.checkRange(eyeEyes.r, eyeEyes.g * 1.9, 999.0, "1A eyes: red eyes at the reflection's head (eye-zone r > g*1.9)");
+        Q.checkRange(eyeEyes.r, eyeEyes.b * 1.5, 999.0, "1A eyes: red eyes (eye-zone r > b*1.5)");
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_EYES, "1A: EYES state at +20f");
+        Q.check(Q.mod.getMirrorEyes() > 0.9, "1A: eyes fully open (>0.9)");
+        Q.check(Q.mod.getMirrorCrack() == 0.0 && (Q.mod.getOpenLocks() & B1) == 0, "1A EYES: no crack yet, pair1 sealed");
+        for (int i = 0; i < 60 && Q.mod.getMirrorState() != ch3::MIRROR_PUNCH; ++i) Q.step();
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_PUNCH, "1A: EYES ends -> PUNCH");
+        Q.check(Q.frame - fTrigger == 370, "1A: EYES lasted exactly 40 frames");
+    }
+
+    // ---- PUNCH: 44f, impact at timer 12, radial cracks 12..36, no shatter ----
+    {
+        for (int i = 0; i < 20 && Q.mod.getMirrorTimer() != 12; ++i) Q.step();
+        Q.check(Q.mod.getMirrorTimer() == 12, "1A: PUNCH impact at timer 12");
+        Q.check(Q.ftHas("THE GLASS CRACKS"), "1A PUNCH: `THE GLASS CRACKS` float at impact");
+        Q.check(Q.mod.getMirrorCrack() == 0.0, "1A PUNCH t=12: cracks not yet visible (0)");
+        Q.check((Q.mod.getOpenLocks() & B1) == 0 && !Q.mod.isMirrorDoorLit(), "1A PUNCH: pair1 still sealed, door unlit");
+        Q.check(Q.frame - fTrigger == 382, "1A: PUNCH event at +382f from trigger (370+12)");
+        Q.step(6);
+        Q.shot("room_1A_mirror_punch", "1A mirror punch — shadow fist strikes the glass at (400,250); radial cracks begin to spread; `THE GLASS CRACKS`");
+        Q.check(Q.mod.getMirrorCrack() > 0.15 && Q.mod.getMirrorCrack() < 0.6, "1A PUNCH t=18: cracks partially spread (0.15..0.6)");
+        for (int i = 0; i < 30 && Q.mod.getMirrorTimer() != 32; ++i) Q.step();
+        Q.shot("room_1A_mirror_crack", "1A mirror crack — radial cracks opened from the impact point (400,250) across the glass; mirror NOT shattered");
+        brightCrack = Q.brightPixels(272, 156, 528, 320, 140.0);
+        Q.check(brightCrack > 800, "1A crack: bright radial crack pixels visible in the glass (bright-pixel count > 800)");
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_PUNCH && Q.mod.getMirrorCrack() > 0.7, "1A PUNCH t=32: cracks > 0.7");
+        Q.check(Q.mod.getMirrorCrack() < 1.0, "1A PUNCH: crack still ramping (not fully settled yet)");
+        for (int i = 0; i < 30 && Q.mod.getMirrorState() != ch3::MIRROR_SHADOW; ++i) Q.step();
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_SHADOW, "1A: PUNCH ends -> SHADOW");
+        Q.check(Q.frame - fTrigger == 414, "1A: PUNCH lasted exactly 44 frames");
+        Q.check(Q.mod.getMirrorCrack() >= 0.999, "1A: cracks fully spread when the shadow leaves");
+    }
+
+    // ---- SHADOW: 84f, shadow runs into the mirror depths; cracks stay; no shatter ----
+    {
+        Q.step(42);
+        Q.shot("room_1A_mirror_shadow", "1A mirror shadow — the dark reflection withdraws into the mirror depths; cracks persist, glass never shatters; pair1 still sealed");
+        brightShadow = Q.brightPixels(272, 156, 528, 320, 140.0);
+        Q.check(brightShadow > 800, "1A shadow: radial cracks still lit (bright pixels > 800) — mirror did not shatter/clear");
+        Q.check(brightCrack > brightShadow, "1A shadow: cracks slightly calmer than at impact peak (crack bright > shadow bright)");
+        conduitShadow = Q.regionStat(436, 96, 612, 190);
+        doorShadow = Q.regionStat(366, 58, 434, 96);
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_SHADOW, "1A: SHADOW state at +42f");
+        Q.check(std::fabs(Q.mod.getMirrorShadow() - 0.5) < 0.05, "1A: shadow exit ~50% at +42f");
+        Q.check(Q.mod.getMirrorCrack() >= 0.999, "1A SHADOW: cracks persist (1.0)");
+        Q.check((Q.mod.getOpenLocks() & B1) == 0 && !Q.mod.isMirrorDoorLit(), "1A SHADOW: pair1 still sealed, door unlit");
+        Q.checkPrompt("", "1A SHADOW: no prompt during cinematic");
+        for (int i = 0; i < 60 && Q.mod.getMirrorState() != ch3::MIRROR_ENERGY; ++i) Q.step();
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_ENERGY, "1A: SHADOW ends -> ENERGY");
+        Q.check(Q.frame - fTrigger == 498, "1A: SHADOW lasted exactly 84 frames");
+    }
+
+    // ---- ENERGY: 84f, green conduit fills mirror -> N door; pair1 opens only at DONE ----
+    {
+        Q.step(42);
+        Q.shot("room_1A_conduit_mid", "1A conduit mid — green energy fills the conduit from the mirror's back toward the N door (~50%); door still dark, pair1 still sealed");
+        conduitMid = Q.regionStat(436, 96, 612, 190);
+        doorMid = Q.regionStat(366, 58, 434, 96);
+        Q.checkRange(conduitMid.g - conduitMid.r, 10.0, 999.0, "1A conduit mid: conduit band green (g - r > 10)");
+        Q.checkRange(conduitMid.lum, conduitShadow.lum + 15.0, 999.0, "1A conduit mid: cable envelope lights up vs pre-energy (lum > pre+15)");
+        Q.checkRange(doorMid.g - doorMid.r, 0.0, 55.0, "1A conduit mid: N door not yet emerald (door g-r < 55; energy only reaching it)");
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_ENERGY, "1A: ENERGY state at +42f");
+        Q.check(std::fabs(Q.mod.getMirrorEnergy() - 0.5) < 0.03, "1A: energy conduit ~50% at +42f");
+        Q.check(Q.mod.getMirrorCrack() >= 0.999, "1A ENERGY: cracks persist (1.0)");
+        Q.check((Q.mod.getOpenLocks() & B1) == 0 && !Q.mod.isMirrorDoorLit(), "1A ENERGY: pair1 STILL sealed at 50% energy (opens only on DONE)");
+        Q.check(!Q.ftHas("THE WAY IS LIT"), "1A ENERGY: `THE WAY IS LIT` not shown before DONE");
+        for (int i = 0; i < 60 && Q.mod.getMirrorState() != ch3::MIRROR_DONE; ++i) Q.step();
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_DONE, "1A: ENERGY ends -> DONE");
+        Q.check(Q.frame - fTrigger == 582, "1A: total cinematic exactly 582 frames (30+300+40+44+84+84)");
+        Q.check(Q.mod.getMirrorTotalTimer() == ch3::MIRROR_TOTAL_FRAMES, "1A: totalTimer == MIRROR_TOTAL_FRAMES (582)");
+    }
+
+    // ---- DONE: door lit/open, cracks persist, THE WAY IS LIT, prompt THE MIRROR IS CRACKED ----
+    {
+        Q.step(6);
+        Q.shot("room_1A_mirror_done", "1A mirror done — cracked mirror (no shatter), green conduit complete, N door lit/open (pair1), `THE WAY IS LIT`, prompt THE MIRROR IS CRACKED");
+        conduitDone = Q.regionStat(436, 96, 612, 190);
+        doorDone = Q.regionStat(366, 58, 434, 96);
+        int brightDone = Q.brightPixels(272, 156, 528, 320, 140.0);
+        Q.checkRange(doorDone.lum, doorShadow.lum + 60.0, 999.0, "1A DONE: N door lights emerald vs pre-energy");
+        Q.checkRange(doorDone.g - doorDone.r, 50.0, 999.0, "1A DONE: lit N door emerald (g - r > 50)");
+        Q.checkRange(doorDone.g - doorDone.b, 8.0, 999.0, "1A DONE: lit N door emerald (g - b > 8)");
+        Q.checkRange(doorDone.lum - doorMid.lum, 35.0, 999.0, "1A DONE: door lights only when conduit completes (done lum - mid lum > 35)");
+        Q.checkRange(doorDone.g - doorDone.r, doorMid.g - doorMid.r + 30.0, 999.0, "1A DONE: door turns emerald vs conduit-mid (g-r jump > 30)");
+        Q.checkRange(conduitDone.g - conduitDone.r, 10.0, 999.0, "1A DONE: conduit envelope green (g - r > 10)");
+        Q.checkRange(conduitDone.lum, conduitShadow.lum + 15.0, 999.0, "1A DONE: conduit envelope lit vs pre-energy (lum > pre+15)");
+        Q.check(brightDone > 800, "1A DONE: cracks persist after completion (bright pixels > 800)");
+        Q.check(std::abs(brightDone - brightShadow) < 900, "1A DONE: crack pixel count matches shadow state (no shatter / no regression)");
+        Q.check(Q.mod.isMirrorDone() && Q.mod.getMirrorState() == ch3::MIRROR_DONE, "1A DONE: mirror done");
+        Q.check(Q.mod.isMirrorDoorLit(), "1A DONE: N door lit");
+        Q.check((Q.mod.getOpenLocks() & B1) != 0, "1A DONE: pair1 opens exactly at DONE");
+        Q.check(Q.mod.getMirrorCrack() >= 0.999 && Q.mod.getMirrorCrack() <= 1.0, "1A DONE: radial cracks persist (never shatter)");
+        Q.check(Q.mod.getMirrorEnergy() >= 0.999, "1A DONE: conduit fully filled");
+        Q.check(Q.ftHas("THE WAY IS LIT"), "1A DONE: `THE WAY IS LIT` feedback");
+        Q.checkPrompt("THE MIRROR IS CRACKED", "1A DONE: prompt THE MIRROR IS CRACKED");
+        Q.check(Q.mod.getRoomId() == ch3::R_1A, "1A DONE: still in 1A");
+    }
+    {
+        // persistence: walk away (prompt clears), come back: cracks + door stay
+        Q.walkTo(600.0, 430.0);
+        Q.step(10);
+        Q.shot("room_1A_done_far", "1A done (far) — cracked mirror and lit conduit/door persist; prompt clears outside mirror range");
+        Q.checkPrompt("", "1A done far: prompt cleared outside mirror range");
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_DONE && Q.mod.getMirrorCrack() >= 0.999, "1A done far: cracks persist");
+        Q.check((Q.mod.getOpenLocks() & B1) != 0 && Q.mod.isMirrorDoorLit(), "1A done far: pair1 stays open, door stays lit");
+    }
+
+    // ---- TAB is blocked during the mirror cinematic; leaving 1A cancels without opening pair1 ----
+    {
+        Q.fresh();
+        Q.mod.qaSetMapFlags(true, true);
+        Q.mod.qaTeleportRoom(ch3::R_1A, 400.0, 470.0);
+        Q.step(12);
+        Q.pressShift();
+        Q.step(8);
+        Q.check(Q.mod.isMirrorCinematic(), "1A map guard: cinematic active");
+        Q.clearKeys(); Q.keys[SDL_SCANCODE_TAB] = 1; Q.step(); Q.clearKeys(); Q.step(2);
+        Q.check(!Q.mod.isMapOpen(), "1A map guard: TAB cannot open the map overlay during the mirror cinematic");
+        Q.mod.qaTeleportRoom(ch3::R_1C, -1.0, -1.0);
+        Q.step(4);
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_IDLE && Q.mod.getMirrorCrack() == 0.0, "1A cancel: leaving during cinematic resets mirror to IDLE");
+        Q.check((Q.mod.getOpenLocks() & B1) == 0 && !Q.mod.isMirrorDoorLit(), "1A cancel: pair1 stays sealed, door stays unlit");
+    }
+
+    // =======================================================================
+    // 1B THE GLASS BRIDGE — enter from the lit 1A N door
+    // =======================================================================
+    printf("\n== 1B THE GLASS BRIDGE (dual crystals) ==\n");
+    {
+        // We are in the cancelled run's 1C state -> restart 1A and run the real cinematic (fast step-to-DONE)
+        Q.fresh();
+        Q.mod.qaTeleportRoom(ch3::R_1A, 400.0, 470.0);
+        Q.step(10);
+        Q.pressShift();
+        for (int i = 0; i < 700 && Q.mod.getMirrorState() != ch3::MIRROR_DONE; ++i) Q.step();
+        Q.check(Q.mod.isMirrorDone() && (Q.mod.getOpenLocks() & B1) != 0, "1B entry setup: 1A mirror DONE (real Shift cinematic, 582f)");
+        Q.walkTo(590.0, 430.0);
+        Q.walkTo(590.0, 120.0);
+        bool entered = Q.enterDoorNorth(400.0);
+        Q.check(entered && Q.mod.getRoomId() == ch3::R_1B, "1B: real N-door entry from 1A (pair1 open) -> room 1B");
+        Q.step(4);
+        Q.shot("room_1B_enter", "1B enter — walked through 1A's lit N door; title card THE GLASS BRIDGE, spawn (400,508)");
+        Q.check(std::fabs(Q.mod.getPx() - 400.0) < 2.0 && std::fabs(Q.mod.getPy() - 508.0) < 3.0, "1B: spawn from 1A at (400,508)");
+        Q.check(Q.mod.qaActiveEnemyCount() == 0, "1B: zero enemies (all Popos removed)");
+        Q.check((Q.mod.getOpenLocks() & B2) == 0, "1B: pair2 (N door) sealed on entry");
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_DONE, "1B: 1A mirror state persists (DONE)");
+        Q.checkPrompt("", "1B spawn: no prompt");
+
+        Q.step(100);                     // let the title toast fade
+        Q.shot("room_1B_crystals_idle", "1B idle — restored deep violet/cyan void both sides (mist + stars + floating shards, raised rim, evenly spaced broken-glass teeth on the top/bottom pit rims, clear of the bridge opening), wall mirrors L/R, dim Crystal-20s on their sockets, curving cables, dim Crystal-8 blocking the bridge; no enemies");
+        pitIdle = Q.regionStat(90, 260, 190, 360);
+        floorIdle = Q.regionStat(370, 396, 430, 414);
+        int starsL = Q.brightPixels(90, 260, 190, 360, 90.0);
+        int starsR = Q.brightPixels(600, 260, 700, 360, 90.0);
+        int teethTopL = Q.brightPixels(70, 230, 330, 250, 140.0);
+        int teethTopR = Q.brightPixels(470, 230, 730, 250, 140.0);
+        int teethBotL = Q.brightPixels(70, 378, 330, 398, 140.0);
+        int teethBotR = Q.brightPixels(470, 378, 730, 398, 140.0);
+        int gapTop = Q.brightPixels(372, 230, 428, 250, 140.0);
+        int gapBot = Q.brightPixels(372, 378, 428, 398, 140.0);
+        wmIdleL = Q.regionStat(140, 112, 200, 198);
+        wmIdleR = Q.regionStat(600, 112, 660, 198);
+        c20IdleL = Q.regionStat(118, 430, 162, 474);
+        c20IdleR = Q.regionStat(638, 430, 682, 474);
+        c8Idle = Q.regionStat(378, 292, 422, 336);
+        pipeAIdle = Q.regionStat(150, 480, 380, 516);
+        pipeBIdle = Q.regionStat(440, 480, 660, 516);
+        heartPipeIdle = Q.regionStat(386, 108, 436, 300);
+        doorIdle = Q.regionStat(366, 58, 434, 96);
+        Q.checkRange(pitIdle.lum, 9.0, 22.0, "1B void: deep violet/cyan abyss, not black (pit lum 9..22)");
+        Q.checkRange(pitIdle.b - pitIdle.r, 10.0, 999.0, "1B void: blue/violet dominant (b - r > 10)");
+        Q.checkRange(pitIdle.b - pitIdle.g, 6.0, 999.0, "1B void: cool blue tint over green (b - g > 6; mist/depth)");
+        Q.check(starsL >= 20 && starsR >= 20, "1B void: stars / floating shards present in the abyss (bright pixels >= 20 in each pit sample)");
+        Q.checkRange(floorIdle.lum, pitIdle.lum + 15.0, 999.0, "1B: walkable bridge deck is clearly brighter than the void (deck lum > pit+15)");
+        Q.check(teethTopL > 250 && teethTopR > 250, "1B rim: broken-glass teeth present along the top rims of both pits");
+        Q.check(teethBotL > 120 && teethBotR > 120, "1B rim: broken-glass teeth present along the bottom rims of both pits");
+        Q.check(gapTop < 15 && gapBot < 15, "1B rim: optimised teeth stay out of the bridge opening (gap bright pixels < 15)");
+        Q.checkRange(wmIdleL.lum, 0.0, 32.0, "1B idle: left wall mirror dark at spawn (lum < 32)");
+        Q.checkRange(wmIdleR.lum, 0.0, 32.0, "1B idle: right wall mirror dark at spawn (lum < 32)");
+        Q.checkPrompt("", "1B idle: no prompt at spawn");
+        Q.check(Q.mod.getCrystal20Hits(0) == 0 && Q.mod.getCrystal20Hits(1) == 0, "1B idle: both Crystal-20 at 0/20");
+        Q.check(Q.mod.getCrystal20State(0) == ch3::CRYSTAL_NODE_IDLE && Q.mod.getCrystal20State(1) == ch3::CRYSTAL_NODE_IDLE, "1B idle: Crystal-20 state IDLE");
+        Q.check(!Q.mod.isCrystal8Full() && Q.mod.isCrystal8Solid() && Q.mod.getCrystal8Progress() == 0.0, "1B idle: Crystal-8 dim, solid, 0/40");
+        Q.check(Q.mod.getWallMirrorNear(0) < 0.05 && Q.mod.getWallMirrorNear(1) < 0.05, "1B idle: wall mirrors dark at spawn");
+        Q.check(Q.mod.qaActiveEnemyCount() == 0, "1B idle: still zero enemies");
+    }
+
+    // ---- Crystal-8 blocks the bridge before full; absorbs basic shots; prompt dim ----
+    {
+        Q.walkTo(400.0, 430.0);
+        Q.step(8);
+        Q.checkPrompt("FEED BOTH CRYSTALS - THE HEART IS DIM", "1B near Crystal-8: prompt FEED BOTH CRYSTALS - THE HEART IS DIM");
+        Q.face(1);
+        Q.holdFire(16);
+        Q.step(2);
+        Q.shot("room_1B_heart_absorb", "1B heart dim — basic shots at the dim Crystal-8 are absorbed (`FEED THE OUTER CRYSTALS`), no progress; prompt FEED BOTH CRYSTALS - THE HEART IS DIM");
+        Q.check(Q.ftHas("FEED THE OUTER CRYSTALS"), "1B absorb: `FEED THE OUTER CRYSTALS` hint on hitting the dim heart");
+        Q.check(Q.mod.getCrystal20Hits(0) == 0 && Q.mod.getCrystal20Hits(1) == 0 && Q.mod.getCrystal8Progress() == 0.0, "1B absorb: no charge from hitting Crystal-8");
+        Q.step(16);
+        bool crossed = Q.walkTo(400.0, 300.0, 320);
+        Q.step(6);
+        Q.shot("room_1B_blocked", "1B blocked — Crystal-8 (not yet awakened) blocks the bridge; player stopped at y≈357; prompt FEED BOTH CRYSTALS - THE HEART IS DIM");
+        Q.check(!crossed, "1B: Crystal-8 blocks the bridge before the heart is full");
+        Q.check(Q.mod.getPy() > 345.0 && Q.mod.getPy() < 370.0, "1B: blocked just south of Crystal-8 (y≈357; solid radius 26+9)");
+        Q.check(Q.mod.isCrystal8Solid(), "1B: Crystal-8 solid while dim");
+        Q.checkPrompt("FEED BOTH CRYSTALS - THE HEART IS DIM", "1B blocked: dim-heart prompt");
+    }
+
+    // ---- left Crystal-20: near prompt -> real Space shots -> photons -> decay -> full ----
+    {
+        Q.walkPath((QA::Pt[]){ QA::Pt(400, 430), QA::Pt(300, 520), QA::Pt(140, 520) }, 3);
+        Q.face(1);
+        Q.step(6);
+        Q.shot("room_1B_crystal20_near", "1B Crystal-20 near — left Crystal-20 dim on its socket; prompt [SPACE] SHOOT THE CRYSTAL - 0 / 20");
+        Q.checkPrompt("[SPACE] SHOOT THE CRYSTAL - 0 / 20", "1B left Crystal-20: prompt 0 / 20");
+        Q.check(Q.mod.getCrystal20Hits(0) == 0, "1B left Crystal-20: 0 hits before firing");
+        Q.check(std::fabs(Q.mod.getPx() - 140.0) < 3.0 && Q.mod.getPy() > 505.0, "1B: shooting spot (140,520)");
+
+        // 7 hits: photons in flight along the cable, prompt counts up
+        bool ok7 = Q.shootUntilCrystal20(0, 7);
+        Q.shot("room_1B_photon_mid", "1B photon mid — real shots: 7/20 on the left Crystal-20, green photons travelling along the cable toward Crystal-8; prompt counts 7 / 20");
+        c20ChargedL = Q.regionStat(118, 430, 162, 474);
+        Q.checkRange(c20ChargedL.lum, c20IdleL.lum + 60.0, 999.0, "1B firing: left Crystal-20 brightens while charging (lum > idle+60)");
+        Q.check(ok7 && Q.mod.getCrystal20Hits(0) == 7, "1B firing: 7 hits landed (12f cooldown)");
+        Q.check(Q.mod.getCrystalPhotonCount() >= 1, "1B firing: green photon(s) in flight on the pipe");
+        Q.check(Q.mod.getCrystal20Charge(0) < 7.0, "1B firing: some photons still in flight (arrived < hits)");
+        Q.check(Q.mod.getCrystal20State(0) == ch3::CRYSTAL_NODE_CHARGING, "1B firing: Crystal-20 state CHARGING");
+        {
+            char exp[64];
+            snprintf(exp, sizeof(exp), "[SPACE] SHOOT THE CRYSTAL - %d / 20", Q.mod.getCrystal20Hits(0));
+            Q.checkPrompt(exp, "1B firing: dynamic prompt matches current hit count");
+        }
+
+        // --- stop mid-way: 42f idle grace -> DRAIN (hits reset, photons retreat, ENERGY RECALLED) ---
+        bool ok10 = Q.shootUntilCrystal20(0, 10);
+        Q.check(ok10 && Q.mod.getCrystal20Hits(0) == 10, "1B decay setup: 10 hits on left Crystal-20");
+        Q.clearKeys();
+        Q.step(41);
+        Q.check(Q.mod.getCrystal20State(0) == ch3::CRYSTAL_NODE_CHARGING && Q.mod.getCrystal20IdleTimer(0) == 41, "1B decay: still CHARGING at idle 41f (grace = 42f)");
+        Q.check(Q.mod.getCrystal20Hits(0) == 10, "1B decay: hits preserved during idle grace");
+        Q.step(1);
+        Q.check(Q.mod.isCrystal20Draining(0) && Q.mod.getCrystal20Hits(0) == 0, "1B decay: DRAIN starts at idle 42f, hits reset to 0 immediately");
+        Q.check(Q.mod.getCrystalRetreatPhotonCount() >= 1, "1B decay: retreat photons spawned (Crystal-8 -> Crystal-20)");
+        Q.step(6);
+        Q.shot("room_1B_energy_recall", "1B energy recalled — stopped attacking: left Crystal-20 drains fast, photons retreat from Crystal-8 to it, progress resets; prompt ENERGY RECALLED - SHOOT TO REFILL");
+        c20RecallL = Q.regionStat(118, 430, 162, 474);
+        Q.checkRange(c20RecallL.lum, 0.0, c20ChargedL.lum - 50.0, "1B recall: left Crystal-20 dims during DRAIN (lum < charging-50)");
+        Q.checkRange(c20RecallL.lum, c20IdleL.lum, 999.0, "1B recall: crystal still slightly lit while draining (lum > idle)");
+        Q.check(Q.mod.isCrystal20Draining(0), "1B decay: DRAIN state during capture");
+        Q.check(Q.mod.getCrystalRetreatPhotonCount() >= 1, "1B decay: retreat photons visible mid-flight");
+        Q.check(Q.mod.getCrystal20Charge(0) > 0.0 && Q.mod.getCrystal20Charge(0) < 10.0, "1B decay: charge decaying from drainFrom=10");
+        Q.check(Q.ftHas("ENERGY RECALLED"), "1B decay: `ENERGY RECALLED` float");
+        Q.checkPrompt("ENERGY RECALLED - SHOOT TO REFILL", "1B decay: prompt ENERGY RECALLED - SHOOT TO REFILL");
+        Q.check(!Q.mod.isCrystal8Full() && Q.mod.getCrystal8Progress() < 0.25, "1B decay: heart still dim, progress falls back");
+        for (int i = 0; i < 40 && Q.mod.getCrystal20State(0) != ch3::CRYSTAL_NODE_IDLE; ++i) Q.step();
+        Q.step(2);
+        Q.check(Q.mod.getCrystal20State(0) == ch3::CRYSTAL_NODE_IDLE && Q.mod.getCrystal20Hits(0) == 0 && Q.mod.getCrystal20Charge(0) == 0.0, "1B decay: back to IDLE 0/20 and 0 charge after 24f drain");
+        Q.check(Q.mod.getCrystal8Progress() == 0.0, "1B decay: progress fully reset to 0");
+        Q.checkPrompt("[SPACE] SHOOT THE CRYSTAL - 0 / 20", "1B decay done: prompt back to 0 / 20");
+
+        // --- real 20-hit fill: full locked, 50%, pipe full ---
+        bool ok20 = Q.shootUntilCrystal20(0, 20);
+        Q.check(ok20 && Q.mod.getCrystal20Hits(0) == 20 && Q.mod.isCrystal20Full(0), "1B fill: 20 hits -> Crystal-20 FULL");
+        Q.check(Q.mod.getCrystal20State(0) == ch3::CRYSTAL_NODE_FULL, "1B fill: state FULL at 20/20");
+        Q.check(Q.mod.getCrystal20Charge(0) < 20.0, "1B fill: last photons still in flight right after hit #20");
+        for (int i = 0; i < 40 && Q.mod.getCrystal20Charge(0) < 20.0; ++i) Q.step();
+        Q.step(2);
+        Q.check(std::fabs(Q.mod.getCrystal20Charge(0) - 20.0) < 0.001, "1B fill: all 20 photons arrived (charge 20)");
+        Q.check(std::fabs(Q.mod.getCrystal8Progress() - 0.5) < 0.01, "1B fill: one Crystal-20 full = 50% heart progress");
+        Q.shot("room_1B_crystal_one_full", "1B crystal one full — left Crystal-20 fully lit (20/20, locked), its cable full of green energy, Crystal-8 at 50%; prompt CRYSTAL 20 IS FULL");
+        c20FullL = Q.regionStat(118, 430, 162, 474);
+        pipeAFull = Q.regionStat(150, 480, 380, 516);
+        c8Half = Q.regionStat(378, 292, 422, 336);
+        Q.checkRange(c20FullL.lum, c20IdleL.lum + 70.0, 999.0, "1B one full: left Crystal-20 lights up strongly (lum > idle+70)");
+        Q.checkRange(pipeAFull.lum, pipeAIdle.lum + 20.0, 999.0, "1B one full: cable A fills with green light (envelope lum > idle+20)");
+        Q.checkRange(pipeAFull.g - pipeAFull.r, 16.0, 999.0, "1B one full: cable A green (envelope g - r > 16)");
+        Q.checkRange(c8Half.lum, c8Idle.lum + 30.0, 999.0, "1B one full: Crystal-8 brightens to 50% (c8 centre lum > idle+30)");
+        Q.checkPrompt("CRYSTAL 20 IS FULL", "1B one full: prompt CRYSTAL 20 IS FULL");
+        Q.check(Q.ftHas("CRYSTAL 20 CHARGED"), "1B one full: `CRYSTAL 20 CHARGED` float");
+        Q.check(Q.mod.getCrystal8TotalHits() == 20 && Q.mod.getCrystal8TotalCharge() == 20, "1B one full: 20/40 hits & 20/40 arrived");
+        Q.check(!Q.mod.isCrystal8Full() && Q.mod.isCrystal8Solid() && (Q.mod.getOpenLocks() & B2) == 0, "1B one full: heart not full, bridge still blocked, pair2 sealed");
+
+        // --- extra shots at the full Crystal-20 are ignored (ALREADY FULL) ---
+        Q.holdFire(34);
+        Q.shot("room_1B_full_locked", "1B full locked — shooting the full Crystal-20 is ignored (`ALREADY FULL`), 20-hit cap holds, prompt CRYSTAL 20 IS FULL");
+        Q.check(Q.mod.getCrystal20Hits(0) == 20 && Q.mod.getCrystal20State(0) == ch3::CRYSTAL_NODE_FULL, "1B lock: full Crystal-20 stays at 20/20 (no overflow)");
+        Q.check(Q.ftHas("ALREADY FULL"), "1B lock: `ALREADY FULL` feedback on hitting a full Crystal-20");
+        Q.check(std::fabs(Q.mod.getCrystal8Progress() - 0.5) < 0.01, "1B lock: progress unchanged at 50%");
+        Q.check(Q.mod.getCrystal20State(1) == ch3::CRYSTAL_NODE_IDLE && Q.mod.getCrystal20Hits(1) == 0, "1B lock: right Crystal-20 untouched");
+    }
+
+    // ---- right Crystal-20: real shots -> 8 hits -> 20 hits -> heart full -> conduit -> door ----
+    {
+        Q.face(2);
+        Q.walkPath((QA::Pt[]){ QA::Pt(300, 520), QA::Pt(500, 520), QA::Pt(660, 520) }, 3);
+        Q.face(1);
+        Q.step(6);
+        Q.checkPrompt("[SPACE] SHOOT THE CRYSTAL - 0 / 20", "1B right Crystal-20: prompt 0 / 20");
+        bool ok8 = Q.shootUntilCrystal20(1, 8);
+        Q.shot("room_1B_second_crystal", "1B second crystal — right Crystal-20 at 8/20 with photons along its cable; left is full/locked; Crystal-8 at ~2/3; prompt 8 / 20");
+        c20RSecond = Q.regionStat(638, 430, 682, 474);
+        pipeBSecond = Q.regionStat(440, 480, 660, 516);
+        Q.checkRange(c20RSecond.lum, c20IdleR.lum + 60.0, 999.0, "1B second crystal: right Crystal-20 lights up while charging (lum > idle+60)");
+        Q.checkRange(pipeBSecond.lum, pipeBIdle.lum + 18.0, 999.0, "1B second crystal: cable B starts filling (envelope lum > idle+18)");
+        Q.checkRange(pipeBSecond.g - pipeBSecond.r, 14.0, 999.0, "1B second crystal: cable B green (envelope g - r > 14)");
+        Q.check(ok8 && Q.mod.getCrystal20Hits(1) == 8, "1B second crystal: 8 hits on right Crystal-20");
+        Q.check(Q.mod.getCrystalPhotonCount() >= 1, "1B second crystal: photons in flight on the right pipe");
+        {
+            double pr = Q.mod.getCrystal8Progress();
+            Q.check(pr > 0.5 && pr < 0.8, "1B second crystal: progress between 50% and 80%");
+            char exp[64];
+            snprintf(exp, sizeof(exp), "[SPACE] SHOOT THE CRYSTAL - %d / 20", Q.mod.getCrystal20Hits(1));
+            Q.checkPrompt(exp, "1B second crystal: dynamic prompt matches hit count");
+        }
+
+        // finish right crystal -> heart full; walk straight into the heart prompt ring while the conduit fills
+        bool ok20b = Q.shootUntilCrystal20(1, 20);
+        Q.check(ok20b && Q.mod.getCrystal20Hits(1) == 20 && Q.mod.isCrystal20Full(1), "1B both full: right Crystal-20 reaches 20/20");
+        bool walkFed = Q.walkTo(520.0, 420.0, 400);
+        Q.shot("room_1B_both_full", "1B both full — both Crystal-20s at 20/20, Crystal-8 heart awakens (40/40) and starts its slow uneven spin; heart→N-door conduit ~72% full; prompt THE HEART FEEDS THE SPAN");
+        c20RFull = Q.regionStat(638, 430, 682, 474);
+        c8Full = Q.regionStat(378, 292, 422, 336);
+        pipeBFull = Q.regionStat(440, 480, 660, 516);
+        heartPipeFull = Q.regionStat(386, 108, 436, 300);
+        doorFull = Q.regionStat(366, 58, 434, 96);
+        Q.checkRange(c20RFull.lum, c20IdleR.lum + 60.0, 999.0, "1B both full: right Crystal-20 stays lit (lum > idle+60)");
+        Q.checkRange(c8Full.lum, c8Idle.lum + 90.0, 999.0, "1B both full: Crystal-8 heart fully awake (centre lum > idle+90)");
+        Q.checkRange(pipeBFull.lum, pipeBIdle.lum + 18.0, 999.0, "1B both full: cable B green (envelope lum > idle+18)");
+        Q.checkRange(pipeBFull.g - pipeBFull.r, 14.0, 999.0, "1B both full: cable B green (envelope g - r > 14)");
+        Q.checkRange(heartPipeFull.lum, heartPipeIdle.lum + 25.0, 999.0, "1B both full: heart->door cable filling (envelope lum > idle+25)");
+        Q.checkRange(heartPipeFull.g - heartPipeFull.r, 18.0, 999.0, "1B both full: heart->door cable green (envelope g - r > 18)");
+        Q.checkRange(doorFull.lum, doorIdle.lum + 20.0, 999.0, "1B both full: conduit reaches the door area (door lum > idle+20)");
+        Q.check(walkFed, "1B both full: walked to (520,420) (outside R1, inside prompt ring)");
+        Q.check(Q.mod.isCrystal8Full() && Q.mod.getCrystal8TotalHits() == 40 && Q.mod.getCrystal8TotalCharge() == 40, "1B both full: 40/40 hits & arrived, heart full");
+        Q.check(Q.mod.getCrystal8SpinMode() == ch3::CRYSTAL_SPIN_SLOW, "1B both full: slow spin mode outside range 1");
+        Q.check(Q.mod.getCrystal8DoorEnergy() > 0.35 && Q.mod.getCrystal8DoorEnergy() < 1.0, "1B both full: heart->door conduit mid/late fill (0.35..1.0)");
+        Q.check(!Q.mod.isCrystal8DoorLit() && (Q.mod.getOpenLocks() & B2) == 0, "1B both full: door still dark, pair2 still sealed while conduit fills");
+        Q.check(Q.ftHas("THE HEART AWAKENS"), "1B both full: `THE HEART AWAKENS` feedback");
+        Q.checkPrompt("THE HEART FEEDS THE SPAN", "1B both full: prompt THE HEART FEEDS THE SPAN");
+        Q.check(Q.mod.getCrystal20State(0) == ch3::CRYSTAL_NODE_FULL && Q.mod.getCrystal20State(1) == ch3::CRYSTAL_NODE_FULL, "1B both full: both Crystal-20s FULL and locked");
+
+        // door lit / pair2 open
+        for (int i = 0; i < 90 && !Q.mod.isCrystal8DoorLit(); ++i) Q.step();
+        Q.step(6);
+        Q.shot("room_1B_door_lit", "1B door lit — conduit reaches the N door: pair2 opens, `THE SPAN IS LIT`, door lit emerald; prompt THE HEART IS AWAKE - THE SPAN IS LIT");
+        doorLit = Q.regionStat(366, 58, 434, 96);
+        heartPipeLit = Q.regionStat(386, 108, 436, 300);
+        c8Done = Q.regionStat(378, 292, 422, 336);
+        Q.checkRange(doorLit.lum, doorIdle.lum + 60.0, 999.0, "1B door lit: N door lights emerald vs idle (lum > idle+60)");
+        Q.checkRange(doorLit.g - doorLit.r, 50.0, 999.0, "1B door lit: emerald door (g - r > 50)");
+        Q.checkRange(doorLit.g - doorLit.b, 8.0, 999.0, "1B door lit: emerald door (g - b > 8)");
+        Q.checkRange(doorLit.lum - doorFull.lum, 25.0, 999.0, "1B door lit: brighter than conduit-mid state (lit lum - mid lum > 25)");
+        Q.checkRange(doorLit.g - doorLit.r, doorFull.g - doorFull.r + 25.0, 999.0, "1B door lit: emerald jump vs conduit-mid state (g-r +25)");
+        Q.checkRange(heartPipeLit.lum, heartPipeIdle.lum + 30.0, 999.0, "1B door lit: heart->door cable fully lit (envelope lum > idle+30)");
+        Q.checkRange(heartPipeLit.g - heartPipeLit.r, 20.0, 999.0, "1B door lit: heart->door cable green (envelope g - r > 20)");
+        Q.checkRange(c8Done.lum, c8Idle.lum + 90.0, 999.0, "1B door lit: Crystal-8 stays fully awake (lum > idle+90)");
+        Q.check(Q.mod.isCrystal8DoorLit(), "1B door: conduit full -> N door lit");
+        Q.check((Q.mod.getOpenLocks() & B2) != 0, "1B door: pair2 opens only after the Crystal-8 conduit completes");
+        Q.check(Q.ftHas("THE SPAN IS LIT"), "1B door: `THE SPAN IS LIT` feedback");
+        Q.checkPrompt("THE HEART IS AWAKE - THE SPAN IS LIT", "1B door lit: prompt THE HEART IS AWAKE - THE SPAN IS LIT");
+        Q.check(Q.mod.getCrystal8SpinMode() == ch3::CRYSTAL_SPIN_SLOW, "1B door lit: still slow spin at (520,420) (dist ~156 > R1)");
+    }
+
+    // ---- range 1: fast spin ----
+    {
+        Q.walkTo(400.0, 455.0);
+        Q.step(10);
+        Q.shot("room_1B_fast_spin", "1B fast spin — player enters range 1 (R=150): Crystal-8 spins up to fast; prompt THE HEART IS AWAKE - THE SPAN IS LIT");
+        Q.check(Q.mod.getCrystal8SpinMode() == ch3::CRYSTAL_SPIN_FAST, "1B range1: fast spin inside R=150 (outside R=88)");
+        Q.check(Q.mod.isCrystal8Solid(), "1B range1: Crystal-8 still solid between ranges");
+        Q.checkPrompt("THE HEART IS AWAKE - THE SPAN IS LIT", "1B fast spin: prompt awake");
+    }
+
+    // ---- range 2: split into 8 pyramids, bridge passable ----
+    {
+        Q.walkTo(400.0, 396.0);
+        Q.step(24);
+        Q.shot("room_1B_core_split", "1B core split — player enters range 2 (R=88): Crystal-8 splits into 8 pyramids (22f) and opens the bridge; prompt THE HEART MAKES WAY");
+        c8Split = Q.regionStat(378, 292, 422, 336);
+        Q.checkRange(c8Split.lum, c8Idle.lum + 25.0, c8Full.lum - 20.0, "1B split: centre dims as 8 pyramids leave (idle+25 < centre lum < full-20)");
+        Q.check(Q.mod.getCrystal8SpinMode() == ch3::CRYSTAL_SPIN_SPLIT, "1B range2: spin mode SPLIT");
+        Q.check(Q.mod.isCrystal8SplitTarget() && Q.mod.getCrystal8Split() > 0.9, "1B range2: split target set & pyramids fully dispersed (>0.9)");
+        Q.check(!Q.mod.isCrystal8Solid(), "1B range2: Crystal-8 passable while split");
+        Q.checkPrompt("THE HEART MAKES WAY", "1B split: prompt THE HEART MAKES WAY");
+        Q.check(Q.mod.qaActiveEnemyCount() == 0, "1B split: still zero enemies");
+
+        // walk through the opened bridge to the north side
+        bool crossed = Q.walkTo(400.0, 190.0, 500);
+        Q.shot("room_1B_recombine", "1B recombine — player crossed the bridge through the split crystal and left range 2: the 8 pyramids gather back into Crystal-8; prompt THE HEART MAKES WAY");
+        c8Recombine = Q.regionStat(378, 292, 422, 336);
+        Q.checkRange(c8Recombine.lum, c8Idle.lum + 90.0, 999.0, "1B recombine: bright Crystal-8 re-forming at centre (lum > idle+90)");
+        Q.check(crossed && Q.mod.getPy() < 250.0, "1B: crossed the bridge through the split Crystal-8 (py<250)");
+        Q.check(!Q.mod.isCrystal8SplitTarget(), "1B recombine: leaving range 2 clears the split target");
+        Q.check(Q.mod.getCrystal8Split() > 0.02 && Q.mod.getCrystal8Split() < 1.0, "1B recombine: pyramids recombining (split between 0 and 1)");
+        Q.check(Q.mod.getCrystal8SpinMode() == ch3::CRYSTAL_SPIN_FAST, "1B recombine: fast spin in range 1");
+        Q.checkPrompt("THE HEART MAKES WAY", "1B recombine: prompt THE HEART MAKES WAY while recombining");
+
+        for (int i = 0; i < 40 && !(Q.mod.getCrystal8Split() <= 0.0 && Q.mod.isCrystal8Solid()); ++i) Q.step();
+        Q.step(2);
+        Q.shot("room_1B_recombined", "1B recombined — 8 pyramids fully reformed into Crystal-8 (solid again), fast spin in range 1; prompt THE HEART IS AWAKE - THE SPAN IS LIT");
+        c8Recombined = Q.regionStat(378, 292, 422, 336);
+        Q.checkRange(c8Recombined.lum, c8Idle.lum + 90.0, 999.0, "1B recombined: full Crystal-8 bright again (lum > idle+90)");
+        Q.check(Q.mod.getCrystal8Split() == 0.0 && Q.mod.isCrystal8Solid(), "1B recombined: Crystal-8 solid again after recombining");
+        Q.check(Q.mod.getCrystal8SpinMode() == ch3::CRYSTAL_SPIN_FAST, "1B recombined: fast spin (still in range 1)");
+        Q.checkPrompt("THE HEART IS AWAKE - THE SPAN IS LIT", "1B recombined: prompt awake");
+    }
+
+    // ---- wall mirrors: reflection appears when near ----
+    {
+        Q.walkTo(300.0, 200.0);
+        Q.walkTo(170.0, 222.0, 300);
+        Q.step(100);
+        Q.shot("room_1B_wall_mirror_left", "1B left wall mirror — player near (170,222): Bryssa's reflection appears in the left wall mirror (170,160); prompt none");
+        wmLNear = Q.regionStat(140, 112, 200, 198);
+        wmRInLeft = Q.regionStat(600, 112, 660, 198);
+        Q.checkRange(wmLNear.lum, wmIdleL.lum + 15.0, 999.0, "1B wall mirror L: glass lights up with reflection (lum > idle+15)");
+        Q.checkRange(wmRInLeft.lum, 0.0, wmIdleR.lum + 6.0, "1B wall mirror L: right mirror stays dark (lum <= idle+6)");
+        Q.check(Q.mod.getWallMirrorNear(0) > 0.65, "1B wall mirror L: reflection strength > 0.65 when near");
+        Q.check(Q.mod.getWallMirrorNear(1) < 0.1, "1B wall mirror L: right mirror stays dark");
+        Q.checkPrompt("", "1B wall mirror L: no prompt");
+
+        Q.walkTo(400.0, 222.0);
+        Q.walkTo(630.0, 222.0, 400);
+        Q.step(100);
+        Q.shot("room_1B_wall_mirror_right", "1B right wall mirror — player near (630,222): Bryssa's reflection appears in the right wall mirror (630,160); left mirror dark");
+        wmRNear = Q.regionStat(600, 112, 660, 198);
+        wmLInRight = Q.regionStat(140, 112, 200, 198);
+        Q.checkRange(wmRNear.lum, wmIdleR.lum + 15.0, 999.0, "1B wall mirror R: glass lights up with reflection (lum > idle+15)");
+        Q.checkRange(wmLInRight.lum, 0.0, wmIdleL.lum + 6.0, "1B wall mirror R: left mirror fades back to dark (lum <= idle+6)");
+        Q.check(Q.mod.getWallMirrorNear(1) > 0.65, "1B wall mirror R: reflection strength > 0.65 when near");
+        Q.check(Q.mod.getWallMirrorNear(0) < 0.1, "1B wall mirror R: left mirror fades back to dark");
+        Q.checkPrompt("", "1B wall mirror R: no prompt");
+    }
+
+    // ---- north end: slow spin + lit door; real entry into 1C ----
+    {
+        Q.walkTo(400.0, 222.0);
+        Q.walkTo(400.0, 162.0, 300);
+        Q.step(12);
+        Q.shot("room_1B_span_lit", "1B span lit — at the north end: recombined Crystal-8 in slow uneven spin, green conduit full into the lit N door, prompt THE HEART IS AWAKE - THE SPAN IS LIT");
+        Q.check(Q.mod.getCrystal8SpinMode() == ch3::CRYSTAL_SPIN_SLOW, "1B span lit: slow Bezier spin outside range 1 (dist ~158)");
+        Q.check(Q.mod.isCrystal8Solid() && Q.mod.getCrystal8Split() == 0.0, "1B span lit: recombined crystal solid");
+        Q.check(Q.mod.isCrystal8DoorLit() && (Q.mod.getOpenLocks() & B2) != 0, "1B span lit: door lit, pair2 open");
+        Q.checkPrompt("THE HEART IS AWAKE - THE SPAN IS LIT", "1B span lit: prompt awake at north end");
+        bool entered1C = Q.enterDoorNorth(400.0);
+        Q.check(entered1C && Q.mod.getRoomId() == ch3::R_1C, "1B: real N-door entry (pair2 open) -> room 1C");
+        Q.check(Q.mod.isRoomVisited(ch3::R_1B), "1B: room visited flag set");
+    }
+}
+
+// ===========================================================================
 // ROOMS
 // ===========================================================================
 static void tour_rooms(QA& Q) {
     printf("\n== rooms ==\n");
-    // ---- 1A: intro, gameplay, switch ----
-    {
-        Q.reset();
-        Q.step(2);                       // intro queues + starts dialogue
-        Q.revealDlg();
-        Q.shot("room_1A_intro", "1A THE THRESHOLD — intro wreck scene + first wake-up dialogue");
-    }
-    {
-        Q.reset();
-        Q.mod.qaSkipIntro();
-        Q.mod.qaSetInvincible(1000000000);
-        Q.step(132);
-        Q.shot("room_1A_play", "1A gameplay — 3 pots, wreck, N door locked (lock 1)");
-        Q.walkPath((QA::Pt[]){ QA::Pt(470, 508), QA::Pt(470, 395), QA::Pt(400, 392) }, 3);
-        Q.aimFire(400.0, 330.0, 18);
-        Q.step(3);
-        Q.walkTo(400.0, 330.0);
-        Q.step(6);
-        Q.shot("room_1A_switch", "1A — center pot broken, hidden switch pressed, N door open");
-    }
-    // ---- 1B ----
-    {
-        Q.reset();
-        Q.mod.qaSkipIntro();
-        Q.stage(ch3::R_1B, -1, -1, 100);
-        Q.shot("room_1B_bridge", "1B THE GLASS BRIDGE — 3 Popos on the span, dark bridge slab");
-    }
+    // ---- 1A + 1B (redesigned): giant mirror cinematic + dual-crystal bridge ----
+    tour_1A_1B(Q);
     // ---- 1C ----
     {
         Q.reset();
@@ -791,11 +1505,49 @@ static void tour_ui(QA& Q) {
         Q.stage(ch3::R_1J, 730.0, 430.0, 6);
         Q.shot("ui_prompt_1J_sealed", "Prompt: THE DOORS ARE SEALED - DEFEAT THE STALFOS + short float (1J ambush)");
     }
-    // 1A ledge
+    // 1A mirror prompt (near the giant mirror)
     {
-        Q.reset(); Q.mod.qaSkipIntro();
-        Q.stage(ch3::R_1A, 200.0, 140.0, 132);
-        Q.shot("ui_prompt_1A_ledge", "Prompt: A LEDGE OVER THE ABYSS - NO WAY ACROSS (1A side gap)");
+        Q.reset(); Q.mod.qaSkipIntro(); Q.mod.qaSetInvincible(1000000000);
+        Q.stage(ch3::R_1A, 400.0, 470.0, 120);
+        Q.shot("ui_prompt_1A_mirror", "Prompt: [SHIFT] LOOK INTO THE MIRROR (1A near the giant mirror; SHIFT world cue + prompt bar)");
+        Q.checkPrompt("[SHIFT] LOOK INTO THE MIRROR", "UI 1A mirror prompt");
+    }
+    // 1A locked N door hint + WAKE THE MIRROR deny float
+    {
+        Q.reset(); Q.mod.qaSkipIntro(); Q.mod.qaSetInvincible(1000000000);
+        Q.stage(ch3::R_1A, 400.0, 110.0, 120);
+        Q.pressWUntilY(94.0);
+        Q.step(2);
+        Q.shot("ui_prompt_1A_door_locked", "Prompt: THE MIRROR HOLDS THE WAY (1A N door sealed) + deny float WAKE THE MIRROR");
+        Q.checkPrompt("THE MIRROR HOLDS THE WAY", "UI 1A locked N door prompt");
+        Q.check(Q.ftHas("WAKE THE MIRROR"), "UI 1A locked N door: WAKE THE MIRROR deny float");
+        Q.check((Q.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) == 0 && Q.mod.getRoomId() == ch3::R_1A, "UI 1A locked N door: stays in 1A, pair1 sealed");
+    }
+    // 1B Crystal-20 prompt
+    {
+        Q.reset(); Q.mod.qaSkipIntro(); Q.mod.qaSetInvincible(1000000000);
+        Q.stage(ch3::R_1B, 140.0, 520.0, 100);
+        Q.face(1); Q.step(4);
+        Q.shot("ui_prompt_1B_crystal", "Prompt: [SPACE] SHOOT THE CRYSTAL - 0 / 20 (1B left Crystal-20; SPACE world cue)");
+        Q.checkPrompt("[SPACE] SHOOT THE CRYSTAL - 0 / 20", "UI 1B Crystal-20 prompt");
+    }
+    // 1B heart prompt (dim)
+    {
+        Q.reset(); Q.mod.qaSkipIntro(); Q.mod.qaSetInvincible(1000000000);
+        Q.stage(ch3::R_1B, 400.0, 430.0, 100);
+        Q.shot("ui_prompt_1B_core", "Prompt: FEED BOTH CRYSTALS - THE HEART IS DIM (1B Crystal-8 blocking the bridge)");
+        Q.checkPrompt("FEED BOTH CRYSTALS - THE HEART IS DIM", "UI 1B Crystal-8 dim prompt");
+    }
+    // 1B locked N door hint + FEED THE CRYSTALS deny float
+    {
+        Q.reset(); Q.mod.qaSkipIntro(); Q.mod.qaSetInvincible(1000000000);
+        Q.stage(ch3::R_1B, 400.0, 110.0, 120);
+        Q.pressWUntilY(94.0);
+        Q.step(2);
+        Q.shot("ui_prompt_1B_door_locked", "Prompt: FEED BOTH CRYSTALS TO WAKE THE SPAN (1B N door sealed) + deny float FEED THE CRYSTALS");
+        Q.checkPrompt("FEED BOTH CRYSTALS TO WAKE THE SPAN", "UI 1B locked N door prompt");
+        Q.check(Q.ftHas("FEED THE CRYSTALS"), "UI 1B locked N door: FEED THE CRYSTALS deny float");
+        Q.check((Q.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2)) == 0 && Q.mod.getRoomId() == ch3::R_1B, "UI 1B locked N door: stays in 1B, pair2 sealed");
     }
     // 2B sealed hint + trap
     {
@@ -826,7 +1578,7 @@ static void tour_ui(QA& Q) {
         Q.mod.qaSetShards(0xF);
         Q.mod.qaSetHp(4);
         Q.stage(ch3::R_1A, -1, -1, 132);
-        Q.shot("ui_hud_full", "HUD — 4/6 hearts, 4/4 shards, 2 small keys, Big Key, Prism Cannon (QA-staged inventory)");
+        Q.shot("ui_hud_full", "HUD — 4/6 hearts, 4/4 shards, 2 small keys, Big Key, Prism Cannon (QA-staged inventory) in the redesigned 1A giant-mirror hall");
     }
 }
 
@@ -840,66 +1592,227 @@ static void tour_ui(QA& Q) {
 static void tour_affordance(QA& Q) {
     printf("\n== affordance tour ==\n");
     const unsigned int B1 = (1u << ch3::LB_PAIR_1);
+    const unsigned int B2 = (1u << ch3::LB_PAIR_2);
 
-    // ---------------- 1A: pots / hidden switch / doors / ledge ----------------
+    // ---------------- 1A: giant mirror (idle / solid / near / side / locked door / cracked) ----------------
     {
         Q.fresh();
         Q.mod.qaTeleportRoom(ch3::R_1A, 400.0, 508.0);
         Q.step(132);
-        Q.shot("aff_1A_pots_idle", "1A pots idle — player at south entrance; 3 pots, center switch urn carries the gold base-rune tell");
+        Q.shot("aff_1A_hall_idle", "1A hall idle — empty hall at spawn (400,508): giant mirror glow, sealed N door; no pots/switch/wreck; prompt none");
         Q.checkPrompt("", "1A idle prompt (controls strip)");
-        Q.walkPath((QA::Pt[]){ QA::Pt(470, 508), QA::Pt(470, 390), QA::Pt(400, 372) }, 3);
-        Q.step(8);
-        Q.shot("aff_1A_pots_near", "1A pots near — player beside center pot (urn prompt, switch still hidden)");
-        Q.checkPrompt("SHOOT THE URN - A SWITCH LIES BELOW", "1A urn prompt (hidden switch)");
-        Q.check((Q.mod.getRoomPots(ch3::R_1A) & (1u << 1)) == 0, "1A center pot still intact before shooting");
-        Q.aimFire(400.0, 330.0, 18);
-        Q.step(4);
-        Q.shot("aff_1A_switch_revealed", "1A hidden switch revealed — center pot broken, switch unpressed, player near");
-        Q.checkPrompt("STEP ON THE SWITCH", "1A revealed switch prompt");
-        Q.check((Q.mod.getOpenLocks() & B1) == 0, "1A lock1 still closed before stepping the switch");
-        Q.walkTo(400.0, 330.0);
-        Q.step(8);
-        Q.shot("aff_1A_switch_pressed", "1A hidden switch pressed — plate down + N door open");
-        Q.checkPrompt("", "1A pressed prompt cleared");
-        Q.check((Q.mod.getOpenLocks() & B1) != 0, "1A switch press opens lock1");
+        Q.check(Q.mod.qaActiveEnemyCount() == 0, "1A idle: zero enemies");
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_IDLE && !Q.mod.isMirrorInRange(), "1A idle: mirror IDLE, spawn outside interact range");
+        Q.check(Q.mod.getMirrorNear() < 0.25, "1A idle: only faint idle reflection at spawn (near < 0.25)");
     }
     {
+        // walk into the mirror: solid; stop right at the frame base; SHIFT cue + prompt
         Q.fresh();
-        Q.mod.qaTeleportRoom(ch3::R_1A, 400.0, 99.0);
-        Q.step(132);
-        Q.shot("aff_1A_door_N_locked", "1A N door locked — prompt A SWITCH LIES BENEATH THE MIDDLE URN");
-        Q.checkPrompt("A SWITCH LIES BENEATH THE MIDDLE URN", "1A N locked door prompt");
+        Q.mod.qaTeleportRoom(ch3::R_1A, 400.0, 508.0);
+        Q.step(20);
+        bool reached = Q.walkTo(400.0, 300.0, 280);
+        Q.step(8);
+        Q.shot("aff_1A_mirror_solid", "1A mirror solid — walking north into the giant mirror stops at the frame base (y≈341); close colored reflection + SHIFT cue + prompt");
+        Q.check(!reached && Q.mod.getPy() > 332.0 && Q.mod.getPy() < 352.0, "1A mirror solid: blocked at frame base (no clipping into the mirror)");
+        Q.checkPrompt("[SHIFT] LOOK INTO THE MIRROR", "1A mirror solid: SHIFT prompt in range");
+        Q.check(Q.mod.isMirrorInRange() && Q.mod.getMirrorNear() > 0.8, "1A mirror solid: in range, near reflection > 0.8");
+        Q.check((Q.mod.getOpenLocks() & B1) == 0, "1A mirror solid: pair1 sealed");
+        Q.walkTo(400.0, 420.0);
+        Q.step(24);
+        Q.shot("aff_1A_mirror_near", "1A mirror near — at the view spot (400,420): colored reflection + SHIFT keycap/pill + prompt [SHIFT] LOOK INTO THE MIRROR");
+        Q.checkPrompt("[SHIFT] LOOK INTO THE MIRROR", "1A mirror near: SHIFT prompt");
+        Q.check(Q.mod.getMirrorNear() > 0.7, "1A mirror near: reflection near > 0.7");
     }
     {
+        // side corridor around the mirror: prompt clears, reflection fades, nothing blocks the side
         Q.fresh();
-        Q.mod.qaTeleportRoom(ch3::R_1A, 200.0, 140.0);
-        Q.step(132);
-        Q.shot("aff_1A_ledge_near", "1A ledge gap near — abyss prompt (non-interactable obstacle)");
-        Q.checkPrompt("A LEDGE OVER THE ABYSS - NO WAY ACROSS", "1A ledge prompt");
+        Q.mod.qaTeleportRoom(ch3::R_1A, 400.0, 430.0);
+        Q.step(20);
+        bool sidePath = Q.walkPath((QA::Pt[]){ QA::Pt(400, 470), QA::Pt(600, 470), QA::Pt(600, 300) }, 3);
+        Q.step(60);
+        Q.shot("aff_1A_mirror_side", "1A mirror side — right-side corridor around the mirror is walkable (600,300); reflection fades, no prompt; mirror stays solid");
+        Q.check(sidePath && std::fabs(Q.mod.getPx() - 600.0) < 2.0 && std::fabs(Q.mod.getPy() - 300.0) < 2.0, "1A side corridor: walkable around the mirror to (600,300)");
+        Q.checkPrompt("", "1A side corridor: prompt clears");
+        Q.check(Q.mod.getMirrorNear() < 0.2 && Q.mod.getMirrorState() == ch3::MIRROR_IDLE, "1A side corridor: reflection faded, mirror still IDLE");
+    }
+    {
+        // locked N door: hint + WAKE THE MIRROR deny float
+        Q.fresh();
+        Q.stage(ch3::R_1A, 400.0, 110.0, 120);
+        Q.pressWUntilY(94.0);
+        Q.step(2);
+        Q.shot("aff_1A_door_N_locked", "1A N door locked — prompt THE MIRROR HOLDS THE WAY + deny float WAKE THE MIRROR; pair1 sealed");
+        Q.checkPrompt("THE MIRROR HOLDS THE WAY", "1A N locked door prompt");
+        Q.check(Q.ftHas("WAKE THE MIRROR"), "1A N locked door: WAKE THE MIRROR deny float");
+        Q.check((Q.mod.getOpenLocks() & B1) == 0 && Q.mod.getRoomId() == ch3::R_1A, "1A N locked door: stays in 1A, pair1 sealed");
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_IDLE && Q.mod.getMirrorCrack() == 0.0, "1A N locked door: mirror still uncracked");
+    }
+    {
+        // after the mirror is done: prompt changes to THE MIRROR IS CRACKED, cracks + open door persist
+        Q.fresh();
+        Q.mod.qaTeleportRoom(ch3::R_1A, 400.0, 430.0);
+        Q.step(20);
+        Q.mod.qaStageMirror(ch3::MIRROR_DONE);
+        Q.step(10);
+        Q.shot("aff_1A_mirror_cracked", "1A mirror cracked (done) — prompt THE MIRROR IS CRACKED at the view spot; radial cracks + green conduit + lit N door persist; Shift no longer re-triggers");
+        Q.checkPrompt("THE MIRROR IS CRACKED", "1A done: prompt THE MIRROR IS CRACKED");
+        Q.check(Q.mod.isMirrorDone() && Q.mod.getMirrorCrack() >= 0.999 && Q.mod.getMirrorEnergy() >= 0.999, "1A done: cracks + full conduit persist");
+        Q.check((Q.mod.getOpenLocks() & B1) != 0 && Q.mod.isMirrorDoorLit(), "1A done: pair1 open, door lit");
+        Q.pressShift();
+        Q.step(6);
+        Q.check(Q.mod.getMirrorState() == ch3::MIRROR_DONE && Q.mod.getMirrorCrack() >= 0.999, "1A done: Shift does not replay the cinematic / cracks stay");
     }
 
-    // ---------------- 1B: bridge slab ----------------
+    // ---------------- 1B: restored void + teeth / Crystal-20 (near/full/drain) / Crystal-8 (dim/full/awake/split) / wall mirrors / locked doors ----------------
     {
         Q.fresh();
-        Q.mod.qaTeleportRoom(ch3::R_1B, 400.0, 470.0);
-        Q.step(100);
-        Q.shot("aff_1B_bridge_idle", "1B bridge slab idle — darker slab on the glass span, Popos approaching");
+        Q.mod.qaTeleportRoom(ch3::R_1B, 400.0, 508.0);
+        Q.step(132);
+        Q.shot("aff_1B_bridge_idle", "1B bridge idle — restored deep violet/cyan void (stars/mist/floating shards + raised rim + optimised broken-glass teeth on both pit rims, clear of the bridge opening), dark wall mirrors, dim Crystal-20s on sockets, dim Crystal-8 blocking the bridge, curving cables; zero enemies; prompt none");
         Q.checkPrompt("", "1B idle prompt (controls strip)");
-        Q.walkTo(400.0, 352.0);
+        Q.check(Q.mod.qaActiveEnemyCount() == 0, "1B idle: zero enemies");
+        Q.check(Q.mod.getCrystal20Hits(0) == 0 && Q.mod.getCrystal20Hits(1) == 0, "1B idle: both Crystal-20 at 0/20");
+        Q.check(!Q.mod.isCrystal8Full() && Q.mod.isCrystal8Solid(), "1B idle: Crystal-8 dim & blocking");
+        Q.check(Q.mod.getWallMirrorNear(0) < 0.05 && Q.mod.getWallMirrorNear(1) < 0.05, "1B idle: wall mirrors dark at spawn");
+    }
+    {
+        // near left Crystal-20 -> prompt
+        Q.fresh();
+        Q.mod.qaTeleportRoom(ch3::R_1B, 140.0, 520.0);
+        Q.step(100);
+        Q.face(1);
+        Q.step(4);
+        Q.shot("aff_1B_crystal20_near", "1B Crystal-20 near — left Crystal-20 dim on its socket; prompt [SPACE] SHOOT THE CRYSTAL - 0 / 20; SPACE cue");
+        Q.checkPrompt("[SPACE] SHOOT THE CRYSTAL - 0 / 20", "1B Crystal-20 near prompt");
+        Q.check(Q.mod.getCrystal20Hits(0) == 0 && Q.mod.getCrystal20State(0) == ch3::CRYSTAL_NODE_IDLE, "1B Crystal-20 near: 0 hits, IDLE");
+    }
+    {
+        // full Crystal-20 (steady staged: 20 hits / 20 arrived) -> FULL prompt, 50%
+        Q.fresh();
+        Q.mod.qaTeleportRoom(ch3::R_1B, 140.0, 520.0);
+        Q.step(100);
+        Q.face(1);
+        Q.mod.qaSetCrystalProgress(20, 0, 20, 0);
         Q.step(8);
-        Q.shot("aff_1B_bridge_near", "1B bridge slab near — player 32px from slab (proximity cue, not stepped)");
-        Q.checkPrompt("STEP ON THE DARK BRIDGE SLAB", "1B bridge slab near prompt");
-        Q.check((Q.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2)) == 0, "1B bridge slab not pressed while standing near");
-        Q.walkTo(400.0, 320.0);
-        Q.step(8);
-        Q.shot("aff_1B_bridge_pressed", "1B bridge slab pressed — slab answers, N door open");
-        Q.checkPrompt("", "1B pressed prompt cleared");
-        Q.check((Q.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2)) != 0, "1B bridge slab opens lock2");
-        Q.walkTo(400.0, 440.0);
+        Q.shot("aff_1B_crystal20_full", "1B Crystal-20 full — left Crystal-20 fully lit & locked, cable full; prompt CRYSTAL 20 IS FULL; Crystal-8 at 50%");
+        Q.checkPrompt("CRYSTAL 20 IS FULL", "1B Crystal-20 full prompt");
+        Q.check(Q.mod.getCrystal20Hits(0) == 20 && Q.mod.isCrystal20Full(0) && std::fabs(Q.mod.getCrystal20Charge(0) - 20.0) < 0.01, "1B Crystal-20 full: 20 hits / 20 arrived, FULL");
+        Q.check(std::fabs(Q.mod.getCrystal8Progress() - 0.5) < 0.01 && !Q.mod.isCrystal8Full(), "1B Crystal-20 full: heart at 50%, not full");
+    }
+    {
+        // draining: partial charge (9 hits / 7 arrived) -> 42f idle -> DRAIN -> ENERGY RECALLED prompt/float/retreat photons
+        Q.fresh();
+        Q.mod.qaTeleportRoom(ch3::R_1B, 140.0, 520.0);
+        Q.step(100);
+        Q.face(1);
+        Q.mod.qaSetCrystalProgress(9, 0, 7, 0);
+        Q.step(42);
+        Q.check(Q.mod.isCrystal20Draining(0), "1B drain: DRAIN starts after 42f idle grace");
         Q.step(6);
-        Q.shot("aff_1B_posts_near", "1B bridge posts near — lower bridge posts at (348/452,394) rendered beside the span");
-        Q.checkPrompt("", "1B posts-near prompt (controls strip)");
+        Q.shot("aff_1B_crystal20_drain", "1B Crystal-20 draining — stop-fire/decay state: Crystal-20 dims fast, photons retreat, progress resets; prompt ENERGY RECALLED - SHOOT TO REFILL + float ENERGY RECALLED");
+        Q.checkPrompt("ENERGY RECALLED - SHOOT TO REFILL", "1B Crystal-20 drain prompt");
+        Q.check(Q.ftHas("ENERGY RECALLED"), "1B Crystal-20 drain: ENERGY RECALLED float");
+        Q.check(Q.mod.isCrystal20Draining(0) && Q.mod.getCrystal20Hits(0) == 0, "1B Crystal-20 drain: draining, hits reset to 0");
+        Q.check(Q.mod.getCrystalRetreatPhotonCount() >= 1, "1B Crystal-20 drain: retreat photons in flight");
+        Q.check(Q.mod.getCrystal8Progress() < 0.25, "1B Crystal-20 drain: heart progress falling back");
+    }
+    {
+        // Crystal-8 dim: blocks bridge, prompt
+        Q.fresh();
+        Q.mod.qaTeleportRoom(ch3::R_1B, 400.0, 430.0);
+        Q.step(100);
+        Q.shot("aff_1B_crystal8_dim", "1B Crystal-8 dim — heart crystal dark & blocking the bridge; prompt FEED BOTH CRYSTALS - THE HEART IS DIM");
+        Q.checkPrompt("FEED BOTH CRYSTALS - THE HEART IS DIM", "1B Crystal-8 dim prompt");
+        Q.check(Q.mod.isCrystal8Solid() && !Q.mod.isCrystal8Full() && Q.mod.getCrystal8Progress() == 0.0, "1B Crystal-8 dim: solid, 0/40");
+    }
+    {
+        // Crystal-8 full: heart awake, slow spin (outside R1), conduit mid-fill -> THE HEART FEEDS THE SPAN
+        Q.fresh();
+        Q.mod.qaTeleportRoom(ch3::R_1B, 520.0, 420.0);
+        Q.step(100);
+        Q.mod.qaSetCrystalProgress(20, 20, 20, 20);
+        Q.step(10);
+        Q.shot("aff_1B_crystal8_full", "1B Crystal-8 full (feeding) — heart awake, slow uneven spin outside R1, conduit filling; prompt THE HEART FEEDS THE SPAN");
+        Q.check(Q.mod.isCrystal8Full() && Q.mod.getCrystal8TotalHits() == 40, "1B Crystal-8 full: 40/40 hits, heart full");
+        Q.check(Q.mod.getCrystal8SpinMode() == ch3::CRYSTAL_SPIN_SLOW, "1B Crystal-8 full: slow spin outside R1 (dist ~156)");
+        Q.check(!Q.mod.isCrystal8DoorLit() && (Q.mod.getOpenLocks() & B2) == 0, "1B Crystal-8 full: door still dark, pair2 sealed");
+        Q.check(Q.mod.getCrystal8DoorEnergy() > 0.0 && Q.mod.getCrystal8DoorEnergy() < 0.6, "1B Crystal-8 full: conduit filling (0..0.6)");
+        Q.checkPrompt("THE HEART FEEDS THE SPAN", "1B Crystal-8 full: prompt THE HEART FEEDS THE SPAN");
+    }
+    {
+        // Crystal-8 awake: door lit, fast spin in R1 -> THE HEART IS AWAKE - THE SPAN IS LIT
+        Q.fresh();
+        Q.mod.qaTeleportRoom(ch3::R_1B, 400.0, 455.0);
+        Q.step(100);
+        Q.mod.qaSetCrystalProgress(20, 20, 20, 20);
+        Q.step(90);
+        Q.shot("aff_1B_crystal8_awake", "1B Crystal-8 awake — door lit/pair2 open; player in R1: fast spin; prompt THE HEART IS AWAKE - THE SPAN IS LIT");
+        Q.check(Q.mod.isCrystal8DoorLit() && (Q.mod.getOpenLocks() & B2) != 0, "1B Crystal-8 awake: conduit done, door lit, pair2 open");
+        Q.check(Q.mod.getCrystal8SpinMode() == ch3::CRYSTAL_SPIN_FAST, "1B Crystal-8 awake: fast spin inside R1 (dist ~135)");
+        Q.check(Q.mod.isCrystal8Solid(), "1B Crystal-8 awake: still solid between R1 and R2");
+        Q.checkPrompt("THE HEART IS AWAKE - THE SPAN IS LIT", "1B Crystal-8 awake prompt");
+    }
+    {
+        // Crystal-8 split: R2 -> 8 pyramids, passable -> THE HEART MAKES WAY
+        Q.fresh();
+        Q.mod.qaTeleportRoom(ch3::R_1B, 400.0, 396.0);
+        Q.step(100);
+        Q.mod.qaSetCrystalProgress(20, 20, 20, 20);
+        Q.step(90);
+        Q.shot("aff_1B_crystal8_split", "1B Crystal-8 split — player in R2 (dist ~76): 8 pyramids dispersed, bridge passable; prompt THE HEART MAKES WAY");
+        Q.check(Q.mod.getCrystal8SpinMode() == ch3::CRYSTAL_SPIN_SPLIT, "1B Crystal-8 split: spin mode SPLIT");
+        Q.check(Q.mod.isCrystal8SplitTarget() && Q.mod.getCrystal8Split() > 0.9, "1B Crystal-8 split: splitTarget, split > 0.9");
+        Q.check(!Q.mod.isCrystal8Solid(), "1B Crystal-8 split: passable");
+        Q.checkPrompt("THE HEART MAKES WAY", "1B Crystal-8 split prompt");
+    }
+    {
+        // wall mirror reflections (teleported onto the upper walkway; mirrors only reflect in 1B)
+        Q.fresh();
+        Q.mod.qaTeleportRoom(ch3::R_1B, 170.0, 222.0);
+        Q.step(100);
+        Q.shot("aff_1B_wall_mirror_left", "1B wall mirror L near — player at (170,222): Bryssa reflection in the left wall mirror (170,160); right mirror dark; prompt none");
+        Q.check(Q.mod.getWallMirrorNear(0) > 0.65, "1B wall mirror L: reflection near > 0.65");
+        Q.check(Q.mod.getWallMirrorNear(1) < 0.1, "1B wall mirror L: right mirror stays dark");
+        Q.checkPrompt("", "1B wall mirror L: no prompt");
+        Q.mod.qaTeleportRoom(ch3::R_1B, 630.0, 222.0);
+        Q.step(100);
+        Q.shot("aff_1B_wall_mirror_right", "1B wall mirror R near — player at (630,222): Bryssa reflection in the right wall mirror (630,160); left mirror dark; prompt none");
+        Q.check(Q.mod.getWallMirrorNear(1) > 0.65, "1B wall mirror R: reflection near > 0.65");
+        Q.check(Q.mod.getWallMirrorNear(0) < 0.1, "1B wall mirror R: left mirror fades to dark");
+        Q.checkPrompt("", "1B wall mirror R: no prompt");
+    }
+    {
+        // locked N door: hint + FEED THE CRYSTALS deny float
+        Q.fresh();
+        Q.stage(ch3::R_1B, 400.0, 110.0, 120);
+        Q.pressWUntilY(94.0);
+        Q.step(2);
+        Q.shot("aff_1B_door_N_locked", "1B N door locked — prompt FEED BOTH CRYSTALS TO WAKE THE SPAN + deny float FEED THE CRYSTALS; pair2 sealed");
+        Q.checkPrompt("FEED BOTH CRYSTALS TO WAKE THE SPAN", "1B N locked door prompt");
+        Q.check(Q.ftHas("FEED THE CRYSTALS"), "1B N locked door: FEED THE CRYSTALS deny float");
+        Q.check((Q.mod.getOpenLocks() & B2) == 0 && Q.mod.getRoomId() == ch3::R_1B, "1B N locked door: stays in 1B, pair2 sealed");
+        Q.check(!Q.mod.isCrystal8Full() && Q.mod.getCrystal8DoorEnergy() == 0.0, "1B N locked door: heart dim, conduit empty");
+    }
+    {
+        // 1B door-hint states: S door (pair1 sealed in staged state) -> THE WAY BACK IS DARK;
+        // N door during the 72f conduit fill (heart full, doorLit false) -> THE SPAN IS WAKING.
+        Q.fresh();
+        Q.mod.qaTeleportRoom(ch3::R_1B, 400.0, 530.0);
+        Q.step(4);
+        Q.checkPrompt("THE WAY BACK IS DARK", "1B S door (pair1 sealed, staged): prompt THE WAY BACK IS DARK");
+        Q.check(Q.ftHas("THE WAY BACK IS DARK"), "1B S door (pair1 sealed, staged): deny float THE WAY BACK IS DARK");
+        Q.clearKeys(); Q.keys[SDL_SCANCODE_S] = 1; Q.step(); Q.clearKeys(); Q.step(2);
+        Q.check(Q.mod.getRoomId() == ch3::R_1B && (Q.mod.getOpenLocks() & B1) == 0, "1B S door locked: stays in 1B, pair1 sealed");
+        Q.mod.qaTeleportRoom(ch3::R_1B, 400.0, 96.0);
+        Q.step(1);                       // one deny arms the 80f cooldown
+        Q.mod.qaSetCrystalProgress(20, 20, 20, 20);
+        Q.step(8);
+        Q.check(Q.mod.isCrystal8Full() && !Q.mod.isCrystal8DoorLit(), "1B waking hint: heart full, door not lit (conduit filling)");
+        Q.checkPrompt("THE SPAN IS WAKING", "1B N door during conduit fill: prompt THE SPAN IS WAKING");
+        Q.check((Q.mod.getOpenLocks() & B2) == 0, "1B waking hint: pair2 still sealed during fill");
+        for (int i = 0; i < 90 && !Q.mod.isCrystal8DoorLit(); ++i) Q.step();
+        Q.check(Q.mod.isCrystal8DoorLit() && (Q.mod.getOpenLocks() & B2) != 0, "1B waking hint: pair2 opens when conduit completes");
+        Q.checkPrompt("", "1B N door after lit: door passable, no locked prompt");
     }
 
     // ---------------- 1C: chest + small-key door ----------------
@@ -1535,11 +2448,16 @@ static void tour_affordance(QA& Q) {
         Q.autoDlg(500);
         Q.clearKeys(); Q.keys[SDL_SCANCODE_TAB] = 1; Q.step();
         Q.clearKeys(); Q.step(20);
-        Q.shot("map_overlay_map_only", "Map overlay — Map only (early): visited 1A/1B/1C/1G, no Compass; unknown rooms dim, 1G current YOU, lock states, no marks/path; COMPASS WILL MARK WHAT REMAINS");
+        Q.shot("map_overlay_map_only", "Map overlay — Map only (early): visited 1A/1B/1C/1G, no Compass; 1B sits between sealed pair1 (1A↔1B) and pair2 (1B↔1C); 1G current YOU, no marks/path; COMPASS WILL MARK WHAT REMAINS");
         Q.check(Q.mod.isMapOpen(), "TAB opens the map overlay (map only)");
         Q.check(Q.mod.hasMapItem() && !Q.mod.hasCompassItem(), "overlay shot: Map only, no Compass");
         Q.check(Q.mod.qaMapTargetRoom() == ch3::R_1K, "map-only state: next target is 1K (compass chest)");
         Q.check(Q.mod.qaMapMarkMask(ch3::R_1G) == 0, "opened 1G chest no longer marked");
+        Q.check((Q.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) == 0 && (Q.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2)) == 0,
+                "map-only: pair1 & pair2 sealed (1A mirror + 1B crystals untouched)");
+        Q.check(Q.mod.isRoomVisited(ch3::R_1A) && Q.mod.isRoomVisited(ch3::R_1B), "map-only: 1A/1B visited flags set");
+        Q.check(Q.mod.qaMapMarkMask(ch3::R_1A) == 0 && Q.mod.qaMapMarkMask(ch3::R_1B) == 0, "map-only: 1A/1B carry no objective marks");
+        Q.check(Q.mod.qaMapPathMask() != 0 && (Q.mod.qaMapPathMask() & (1u << ch3::R_1K)) != 0, "map-only: path to 1K computed");
         Q.clearKeys(); Q.keys[SDL_SCANCODE_TAB] = 1; Q.step(); Q.clearKeys(); Q.step(2);
         Q.check(!Q.mod.isMapOpen(), "TAB closes the map overlay");
     }
@@ -1571,6 +2489,11 @@ static void tour_affordance(QA& Q) {
         Q.check(Q.mod.isMapOpen(), "TAB opens the map overlay (mid)");
         Q.check((Q.mod.getOpenLocks() & (1u << 7)) != 0, "mid overlay setup: lock 7 open");
         Q.check(Q.mod.hasMapItem() && Q.mod.hasCompassItem(), "mid: Map + Compass held (real chests)");
+        Q.check((Q.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) == 0 && (Q.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2)) == 0,
+                "mid: pair1/pair2 still sealed (1A/1B not solved; only visited)");
+        Q.check(Q.mod.isRoomVisited(ch3::R_1A) && Q.mod.isRoomVisited(ch3::R_1B), "mid: 1A/1B visited flags set");
+        Q.check(Q.mod.qaMapMarkMask(ch3::R_1A) == 0 && Q.mod.qaMapMarkMask(ch3::R_1B) == 0, "mid: 1A/1B carry no marks");
+        Q.check(Q.mod.getRoomId() == ch3::R_1C, "mid: current room is 1C (not standing in the 1A mirror)");
         Q.check(Q.mod.qaMapTargetRoom() == ch3::R_1M, "mid target = 1M (nearest key source from 1C)");
         Q.check(Q.mod.qaMapTargetKind() == ch3map::TK_SMALLKEY, "mid target kind = TK_SMALLKEY");
         Q.check(Q.mod.qaMapMarkMask(ch3::R_1G) == 0 && Q.mod.qaMapMarkMask(ch3::R_1K) == 0, "mid: opened 1G/1K marks cleared");
@@ -1643,6 +2566,10 @@ static void tour_affordance(QA& Q) {
         Q.check(Q.mod.getShards() == 4, "late setup: 4/4 shards");
         Q.check(Q.mod.hasBigKey() && Q.mod.hasPrismCannon() && Q.mod.getSmallKeys() == 2, "late setup: 2 keys + Big Key + Prism Cannon");
         Q.check(Q.mod.qaMapTargetRoom() == ch3::R_2F && Q.mod.qaMapTargetKind() == ch3map::TK_BOSS, "late: only 2F boss remains as target");
+        Q.check((Q.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) != 0 && (Q.mod.getOpenLocks() & (1u << ch3::LB_PAIR_2)) != 0,
+                "late: pair1 & pair2 open (all side doors open)");
+        Q.check(Q.mod.isRoomVisited(ch3::R_1A) && Q.mod.isRoomVisited(ch3::R_1B), "late: 1A/1B visited flags set");
+        Q.check(Q.mod.qaMapMarkMask(ch3::R_1A) == 0 && Q.mod.qaMapMarkMask(ch3::R_1B) == 0, "late: 1A/1B carry no marks");
         // 2A: compass HUD + wayfinder at the door toward 2F (boss beyond)
         Q.mod.qaTeleportRoom(ch3::R_2A, -1.0, -1.0); Q.step(75);
         Q.shot("map_compass_hud_2A", "Compass HUD + wayfinder at the 2A door — [TAB] MAP / compass chips, target 2F, gold chevrons + 2F pill on the W door");
@@ -1708,6 +2635,14 @@ static void tour_affordance(QA& Q) {
         Q.check(Q.mod.qaMapGuideMode() == 1 && Q.mod.qaMapGuideLabel() == "1G", "1A: door wayfinder label 1G");
         Q.check(Q.mod.qaMapGuideSide() == ch3::SIDE_N, "1A: wayfinder on the N door");
         Q.check(!Q.mod.hasMapItem() && Q.mod.hasCompassItem(), "1A: Compass only, no Map");
+        Q.check(Q.mod.getRoomId() == ch3::R_1A && Q.mod.getPy() <= 140.0, "1A door shot: player staged north of the mirror, near the N door");
+        Q.check(!(Q.mod.getPx() > 262.0 && Q.mod.getPx() < 538.0 && Q.mod.getPy() > 146.0 && Q.mod.getPy() < 330.0), "1A door shot: player is NOT standing inside the mirror solid");
+        Q.check((Q.mod.getOpenLocks() & (1u << ch3::LB_PAIR_1)) == 0, "1A: pair1 sealed (mirror not done)");
+        Q.check(Q.mod.qaMapMarkMask(ch3::R_1A) == 0 && Q.mod.qaMapMarkMask(ch3::R_1B) == 0, "1A: 1A/1B carry no marks");
+        Q.check((Q.mod.qaMapPathMask() & (1u << ch3::R_1A)) != 0 && (Q.mod.qaMapPathMask() & (1u << ch3::R_1B)) != 0 &&
+                (Q.mod.qaMapPathMask() & (1u << ch3::R_1C)) != 0 && (Q.mod.qaMapPathMask() & (1u << ch3::R_1G)) != 0,
+                "1A: route to 1G runs through 1B & 1C (pair1/pair2 static path)");
+        Q.checkPrompt("", "1A door shot: no prompt at (400,118) (outside door-trigger & mirror range)");
     }
 
 
@@ -1717,19 +2652,47 @@ static void tour_affordance(QA& Q) {
 // ===========================================================================
 // PERFORMANCE BENCHMARK — deterministic software-renderer timing per heavy scene
 // Run: SDL_VIDEODRIVER=dummy /tmp/ch3_qa [outdir] --bench [--tag=before|after]
-// Writes <parent-of-outdir>/perf_<tag>.txt (default outdir .../v1.3.1_ch3/_bmp
-// -> art/readme/v1.3.1_ch3/perf_<tag>.txt).
+// Writes <parent-of-outdir>/perf_<tag>.txt (default outdir .../v1.3.2_ch3/_bmp
+// -> art/readme/v1.3.2_ch3/perf_<tag>.txt). 22 scenarios (1A/1B redesign + 15
+// unchanged + map/compass); steady states via qaStageMirror / qaSetCrystalProgress.
 // ===========================================================================
 struct BenchRow { const char* name; double avgDraw, p95Draw, maxDraw, avgUpd, avgFrame; };
 
+// Steady re-stage for scenarios whose depicted state is transient (called before every
+// timed frame): 1A mirror eyes (EYES 24 -> stays open), 1B crystals charging (8/4 hits, 7/3 arrived).
+static void benchRestage(QA& Q, int which) {
+    if (which == 1) Q.mod.qaStageMirror(ch3::MIRROR_EYES, 24);
+    else if (which == 3) Q.mod.qaSetCrystalProgress(8, 4, 7, 3);
+}
+
+// Steady-state staging for the perf bench (all scenarios are stable during the 160 measured
+// frames; transient 1A/1B states are re-staged each frame via benchRestage above).
 static void stageBench(QA& Q, int which) {
     switch (which) {
-        case 0: // 1A intro (title card + dialogue world animating)
-            Q.reset(); Q.step(36); break;
-        case 1: // 1D skull ambush (4 skulls + 2 Eyegores + fx)
+        case 0: // 1A idle hall (giant mirror glow + colored reflection; player at view spot (400,430))
+            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1A, 400.0, 430.0); Q.step(110); break;
+        case 1: // 1A mirror eyes (black reflection + red eyes; re-staged every frame)
+            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1A, 400.0, 430.0); Q.step(110);
+            Q.mod.qaStageMirror(ch3::MIRROR_EYES, 24); break;
+        case 2: // 1A mirror done (cracked glass + full green conduit + lit N door)
+            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1A, 400.0, 430.0); Q.step(110);
+            Q.mod.qaStageMirror(ch3::MIRROR_DONE); Q.step(8); break;
+        case 3: // 1B crystals charging (left 8/20 7 arrived, right 4/20 3 arrived; re-staged every frame)
+            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1B, 140.0, 520.0); Q.step(60);
+            Q.mod.qaSetCrystalProgress(8, 4, 7, 3); Q.step(2); break;
+        case 4: // 1B one Crystal-20 full (left FULL 20/20, 50%, pipe A full)
+            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1B, 140.0, 520.0); Q.step(60);
+            Q.mod.qaSetCrystalProgress(20, 0, 20, 0); Q.step(10); break;
+        case 5: // 1B heart full + slow Bezier spin + lit span (both 20/20, conduit done, door lit)
+            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1B, 520.0, 420.0); Q.step(60);
+            Q.mod.qaSetCrystalProgress(20, 20, 20, 20); Q.step(100); break;
+        case 6: // 1B core split (R2: 8 pyramids, passable, spinning fast)
+            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1B, 400.0, 396.0); Q.step(60);
+            Q.mod.qaSetCrystalProgress(20, 20, 20, 20); Q.step(100); break;
+        case 7: // 1D skull ambush (4 skulls + 2 Eyegores + fx)
             Q.fresh(); Q.mod.qaGiveBigKey();
             Q.mod.qaTeleportRoom(ch3::R_1D, 400.0, 370.0); Q.step(40); break;
-        case 2: // 1O lit (4 braziers + key + flames)
+        case 8: // 1O lit (4 braziers + key + flames)
             Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1O, -1.0, -1.0); Q.step(20);
             Q.mod.qaKillAllEnemies(Q.audio, Q.pm, Q.ft); Q.step(4);
             Q.walkPath((QA::Pt[]){ QA::Pt(300, 450), QA::Pt(230, 350), QA::Pt(230, 290) }, 3);
@@ -1741,35 +2704,20 @@ static void stageBench(QA& Q, int which) {
             Q.walkPath((QA::Pt[]){ QA::Pt(300, 510), QA::Pt(450, 510), QA::Pt(570, 510) }, 3);
             Q.aimFire(570.0, 420.0, 16);
             Q.step(10); break;
-        case 3: // 1P shard + bubbles
+        case 9: // 1P shard + bubbles
             Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1P, -1.0, -1.0); Q.step(100); break;
-        case 4: // 2B plates + Eyegores
+        case 10: // 2B plates + Eyegores
             Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_2B, -1.0, -1.0); Q.step(100); break;
-        case 5: // 2C orbs + neutral plates
+        case 11: // 2C orbs + neutral plates
             Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_2C, -1.0, -1.0); Q.step(100); break;
-        case 6: // 2E swarm (6 Popos + 2 red Eyegores + 4 knights + 6 pots)
+        case 12: // 2E swarm (6 Popos + 2 red Eyegores + 4 knights + 6 pots)
             Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_2E, 400.0, 430.0); Q.step(70); break;
-        case 7: // 1J ambush (4 Stalfos + sealed doors)
+        case 13: // 1J ambush (4 Stalfos + sealed doors)
             Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1J, -1.0, -1.0); Q.step(55); break;
-        case 8: // 2F boss phase III (boss + 3 clones + bullets/laser)
+        case 14: // 2F boss phase III (boss + 3 clones + bullets/laser)
             Q.reset(); Q.mod.qaSkipToBoss(); Q.mod.qaSetInvincible(1000000000);
             Q.step(6); Q.mod.qaSetBossHp(24); Q.mod.qaSetBossPhase(2); Q.step(110); break;
-        case 10: // 1N guard (9 spawns incl. 4 Bubbles + 10 props)
-            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1N, 620.0, 420.0); Q.step(70); break;
-        case 11: // 1E monoliths (6 crystals + enemies + statues)
-            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1E, -1.0, -1.0); Q.step(70); break;
-        case 12: // map overlay open (2B with map + compass; overlay + HUD + frozen world)
-            Q.fresh(); Q.mod.qaSetMapFlags(true, true);
-            Q.mod.qaTeleportRoom(ch3::R_2B, 712.0, 300.0); Q.step(60);
-            Q.clearKeys(); Q.keys[SDL_SCANCODE_TAB] = 1; Q.step(); Q.clearKeys(); Q.step(2); break;
-        case 13: // compass HUD + wayfinder in-room (2A with map + compass)
-            Q.fresh(); Q.mod.qaSetMapFlags(true, true);
-            Q.mod.qaTeleportRoom(ch3::R_2A, -1.0, -1.0); Q.step(70); break;
-        case 14: // 1G chart room (star charts + map chest; new art)
-            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1G, -1.0, -1.0); Q.step(70); break;
-        case 15: // 1K compass room (compass rose + compass chest; new art)
-            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1K, -1.0, -1.0); Q.step(70); break;
-        case 9: // 2F cutscene frame 500 (white line + hand + post-FX)
+        case 15: // 2F cutscene frame 500 (white line + hand + post-FX)
             Q.reset(); Q.mod.qaSkipToBoss(); Q.mod.qaSetInvincible(1000000000);
             Q.mod.qaSetBossHp(24); Q.step(4);
             Q.clearKeys(); Q.keys[SDL_SCANCODE_LSHIFT] = 1;
@@ -1778,26 +2726,46 @@ static void stageBench(QA& Q, int which) {
             for (int i = 0; i < 500 && Q.mod.getPhase() != Ch3GlassPalace::ENDING; ++i) Q.step();
             for (int i = 0; i < 800 && Q.mod.getCutsceneFrame() < 500; ++i) Q.step();
             break;
+        case 16: // 1N guard (9 spawns incl. 4 Bubbles + 10 props)
+            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1N, 620.0, 420.0); Q.step(70); break;
+        case 17: // 1E monoliths (6 crystals + enemies + statues)
+            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1E, -1.0, -1.0); Q.step(70); break;
+        case 18: // map overlay open (2B with map + compass; overlay + HUD + frozen world)
+            Q.fresh(); Q.mod.qaSetMapFlags(true, true);
+            Q.mod.qaTeleportRoom(ch3::R_2B, 712.0, 300.0); Q.step(60);
+            Q.clearKeys(); Q.keys[SDL_SCANCODE_TAB] = 1; Q.step(); Q.clearKeys(); Q.step(2); break;
+        case 19: // compass HUD + wayfinder in-room (2A with map + compass)
+            Q.fresh(); Q.mod.qaSetMapFlags(true, true);
+            Q.mod.qaTeleportRoom(ch3::R_2A, -1.0, -1.0); Q.step(70); break;
+        case 20: // 1G chart room (star charts + map chest)
+            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1G, -1.0, -1.0); Q.step(70); break;
+        case 21: // 1K compass room (compass rose + compass chest)
+            Q.fresh(); Q.mod.qaTeleportRoom(ch3::R_1K, -1.0, -1.0); Q.step(70); break;
     }
 }
 
 static void tour_bench(QA& Q, const char* tag) {
     printf("\n== perf benchmark (software 800x600, SDL_RENDERER_SOFTWARE, headless) ==\n");
     Uint64 freq = SDL_GetPerformanceFrequency();
-    static const char* kNames[16] = {
-        "1A_intro", "1D_skulls", "1O_lit", "1P_shard", "2B_plates",
-        "2C_orbs", "2E_swarm", "1J_ambush", "2F_boss_p3", "2F_cutscene_500",
+    static const char* kNames[22] = {
+        "1A_idle", "1A_mirror_eyes", "1A_mirror_done",
+        "1B_crystals", "1B_one_full", "1B_heart_full", "1B_split",
+        "1D_skulls", "1O_lit", "1P_shard", "2B_plates", "2C_orbs",
+        "2E_swarm", "1J_ambush", "2F_boss_p3", "2F_cutscene_500",
         "1N_guard", "1E_monoliths", "map_overlay_2B", "compass_hud_2A",
         "1G_chart", "1K_compass"
     };
+    const int kCount = 22;
     const int warm = 40, iters = 160;
     std::vector<BenchRow> rows;
-    for (int sc = 0; sc < 16; ++sc) {
+    for (int sc = 0; sc < kCount; ++sc) {
         stageBench(Q, sc);
-        for (int i = 0; i < warm; ++i) { Q.step(); Q.drawFull(); }
+        const bool restage = (sc == 1 || sc == 3);
+        for (int i = 0; i < warm; ++i) { if (restage) benchRestage(Q, sc); Q.step(); Q.drawFull(); }
         std::vector<double> d, u;
         d.reserve(iters); u.reserve(iters);
         for (int i = 0; i < iters; ++i) {
+            if (restage) benchRestage(Q, sc);
             Uint64 t0 = SDL_GetPerformanceCounter();
             Q.step();
             Uint64 t1 = SDL_GetPerformanceCounter();
@@ -1845,7 +2813,7 @@ static void tour_bench(QA& Q, const char* tag) {
 int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     printf("=== Ch3 QA screenshot tour ===\n");
-    std::string outDirStr = "art/readme/v1.3.1_ch3/_bmp";
+    std::string outDirStr = "art/readme/v1.3.2_ch3/_bmp";
     std::string tag = "current";
     bool doTour = false, doAff = false, doBench = false, explicitMode = false;
     for (int i = 1; i < argc; ++i) {
@@ -1890,7 +2858,7 @@ int main(int argc, char** argv) {
         }
         printf("\n=== Ch3 QA: %d shots written to %s (tour=%d affordance=%d) ===\n",
                (int)Q.shots.size(), Q.outDir.c_str(), nTour, nAff);
-        printf("Next: python3 art/readme/v1.3.1_ch3/make_contact_sheets.py\n");
+        printf("Next: python3 art/readme/v1.3.2_ch3/make_contact_sheets.py --final\n");
         if (doAff) printf("Affordance checks: %d passed, %d failed\n", Q.checksPass, Q.checksFail);
     }
     if (doBench) tour_bench(Q, tag.c_str());

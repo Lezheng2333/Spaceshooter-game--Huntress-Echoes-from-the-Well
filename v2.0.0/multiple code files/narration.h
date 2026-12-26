@@ -5,6 +5,7 @@
 #include "constants.h"
 #include "font.h"
 #include "renderer.h"
+#include "ui_style.h"
 
 // ============== NarrationSystem (center narration only) ==============
 class NarrationSystem {
@@ -126,7 +127,9 @@ public:
         if (lines.empty() || curLine >= (int)lines.size()) return;
         auto& cur = lines[curLine];
 
-        // 旁白正文改用 demo 的 stroke font；UI 标题/进度点仍使用像素字体与像素图形。
+        // 旁白正文使用 demo stroke font；面板/进度点用像素图形。
+        // 2026-12-26 UI 统一：墨玻璃面板 + 冷钢细边；正文改为可读的冰/象牙白，
+        // 当前页琥珀标记（暖色只用在"当前所在"这一焦点信息上）。
         const float BODY_PX = 25.0f;
         const int BODY_ADV = (int)(DemoStrokeFont::advance(BODY_PX) + 0.5f);
         const int BODY_LINE = 30;
@@ -147,8 +150,28 @@ public:
         Uint8 ba = (Uint8)bgAlpha;
         int panelA = (int)ba * 3 / 2;
         if (panelA > 255) panelA = 255;
-        ArtFX::techPanel(r, drawX, drawY, drawW, drawH,
-                         3, 13, 11, 78, 206, 132, panelA);
+        {
+            ArtFX::BlendGuard guard(r);
+            // 先铺一层更实的墨底（同切角轮廓），再叠 techPanel 的冷钢轮廓/玻璃光泽，
+            // 让星场上的冰白正文有足够对比；切角保持与全项目面板一致。
+            int cut = std::min(12, std::min(drawW, drawH) / 4);
+            if (cut < 3) cut = 3;
+            SDL_Point oct[8] = {
+                {drawX + cut, drawY}, {drawX + drawW - cut, drawY},
+                {drawX + drawW, drawY + cut}, {drawX + drawW, drawY + drawH - cut},
+                {drawX + drawW - cut, drawY + drawH}, {drawX + cut, drawY + drawH},
+                {drawX, drawY + drawH - cut}, {drawX, drawY + cut}
+            };
+            ArtFX::fillPoly(r, oct, 8, uistyle::INK.r, uistyle::INK.g, uistyle::INK.b,
+                            170 * panelA / 255);
+            uistyle::panel(r, drawX, drawY, drawW, drawH, uistyle::LINE, panelA);
+            // 冷钢内角框（极淡），强调"安静读数面板"而不是发光装饰。
+            if (drawW > 80 && drawH > 60) {
+                ArtFX::bracket(r, drawX + 6, drawY + 6, drawW - 12, drawH - 12, 10,
+                               uistyle::LINE_HI.r, uistyle::LINE_HI.g, uistyle::LINE_HI.b,
+                               64 * panelA / 255);
+            }
+        }
         if (cur.popupTimer < POPUP_FRAMES) return;
 
         // 旁白正文用 demo 的居中排版与 25px stroke font；面板只保留几何细节，
@@ -160,24 +183,29 @@ public:
             if (show > fullLen) show = fullLen;
             int lineW = fullLen * BODY_ADV;
             int lineX = drawX + (drawW - lineW) / 2;
+            // 冰/象牙白正文 + 暗影（可读性优先；不再使用荧光绿描线）。
             DemoStrokeFont::get().drawStringShadow(
                 r, cur.vlines[li].substr(0, show),
                 lineX, drawY + 28 + li * BODY_LINE, BODY_PX,
-                86, 224, 144, 255, 2);
+                236, 241, 244, 255, 1);
             charsLeft -= show;
         }
-        // 页面进度点：让玩家知道当前旁白在整段中的位置。
+        // 页面进度点：当前页 = 琥珀短条（焦点）；其余 = 冷钢小点。
         int total = (int)lines.size();
         int dots = total > 12 ? 12 : total;
         int dotY = drawY + drawH - 16;
         int startX = drawX + drawW / 2 - (dots - 1) * 7 / 2;
+        ArtFX::BlendGuard dotGuard(r);
         for (int i = 0; i < dots; ++i) {
             int real = (total > 12) ? i * total / dots : i;
             bool on = (real == curLine);
-            SDL_SetRenderDrawColor(r, on ? 150 : 49, on ? 255 : 131,
-                                   on ? 185 : 88, on ? 235 : (Uint8)(90 * ba / 180));
-            SDL_Rect dot = {startX + i * 7, dotY, on ? 9 : 4, on ? 3 : 2};
-            SDL_RenderFillRect(r, &dot);
+            if (on) {
+                uistyle::fill(r, startX + i * 7, dotY, 9, 3, uistyle::AMBER, 248);
+                uistyle::fill(r, startX + i * 7, dotY, 9, 1, uistyle::AMBER_HI, 205);
+            } else {
+                uistyle::fill(r, startX + i * 7, dotY, 4, 2, uistyle::LINE_HI,
+                              (int)(96 * ba / 180));
+            }
         }
     }
 };

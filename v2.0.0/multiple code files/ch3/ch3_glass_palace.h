@@ -45,6 +45,8 @@
 #include "../art_fx.h"
 #include "ch3_types.h"
 #include "ch3_rooms.h"
+#include "ch3_mirror.h"
+#include "ch3_crystal.h"
 #include "ch3_art.h"
 #include "ch3_cinema.h"
 #include "ch3_map.h"
@@ -116,6 +118,19 @@ private:
     double shardPulseX, shardPulseY;
     bool interactWas;
 
+    // ---- 1A 巨镜 / 1B 双水晶机关（2026-12 改版；可存档） ----
+    ch3::Ch3MirrorSystem mirrors;
+    ch3::Ch3CrystalPuzzle crystals;
+    bool mirrorShiftPrev;        // Shift 边沿（镜前互动；不入档）
+    int crystalHintCooldown;     // 水晶提示飘字节流（不入档）
+
+    // ---- 无障碍（运行态，不入档）：减少震动 / 减少闪屏 ----
+    // buildView 只缩放"有效 view"（v.shakeX/Y=0、v.whiteFlash/4、cutsceneView.flashWhite/4、
+    // cutsceneView.shake=0），不改 gameplay 状态、时间轴与存档字节；默认 OFF 与原行为逐字节一致。
+    bool reduceShakeFlag;
+    bool reduceFlashFlag;
+    mutable ch3::Ch3CutsceneState cutsceneView;   // buildView 的有效副本（reduce 时缩放）
+
     // ---- 实体 ----
     std::vector<ch3::Ch3RoomState> rooms;
     std::vector<ch3::Ch3Enemy> enemies;
@@ -158,7 +173,7 @@ private:
     static const int CUT_TOTAL_FRAMES = 1140;
 
 public:
-    Ch3GlassPalace() { reset(); }
+    Ch3GlassPalace() : reduceShakeFlag(false), reduceFlashFlag(false) { reset(); }
 
     // ========================================================================
     // 生命周期
@@ -197,6 +212,11 @@ public:
         doorDeniedCooldown = 0;
         shardPulseX = shardPulseY = 0;
         interactWas = false;
+
+        mirrors.reset();
+        crystals.reset();
+        mirrorShiftPrev = false;
+        crystalHintCooldown = 0;
 
         rooms.assign(ch3::ROOM_COUNT, ch3::Ch3RoomState());
         enemies.clear(); pBullets.clear(); eBullets.clear(); pickups.clear(); hazards.clear(); clones.clear();
@@ -251,6 +271,8 @@ public:
         ar.ioBool(interactWas);
 
         ar.ioVecObj(rooms);
+        ar.ioObj(mirrors);
+        ar.ioObj(crystals);
         ar.ioVecObj(enemies);
         ar.ioVecObj(pBullets);
         ar.ioVecObj(eBullets);
@@ -266,6 +288,8 @@ public:
         ar.ioNum(bossLaserTick);
 
         // 瞬时 UI 状态不入档：读档/存档后重置按键边沿与提示计时
+        mirrorShiftPrev = false;
+        crystalHintCooldown = 0;
         mapKeyPrev = false; mapMPrev = false; mapEPrev = false;
         mapPingTimer = 0; mapPingRoom = -1;
         mapDeniedCooldown = 0;
@@ -332,6 +356,63 @@ public:
     bool isRoomAmbushStarted(int rid) const { return rid >= 0 && rid < (int)rooms.size() && rooms[rid].ambushStarted; }
     int getRoomPlates(int rid) const { return (rid >= 0 && rid < (int)rooms.size()) ? (int)rooms[rid].plates : 0; }
     int getRoomPots(int rid) const { return (rid >= 0 && rid < (int)rooms.size()) ? (int)rooms[rid].pots : 0; }
+
+    // ---- 1A 巨镜 / 1B 水晶机关查询（测试 / QA / 文档用） ---------------------
+    const ch3::Ch3MirrorSystem& getMirrors() const { return mirrors; }
+    const ch3::Ch3CrystalPuzzle& getCrystals() const { return crystals; }
+    int getMirrorState() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m ? m->state : -1; }
+    int getMirrorTimer() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m ? m->timer : 0; }
+    int getMirrorTotalTimer() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m ? m->totalTimer : 0; }
+    double getMirrorDarken() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m ? m->darken : 0.0; }
+    double getMirrorEyes() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m ? m->eyes : 0.0; }
+    double getMirrorPunch() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m ? m->punch : 0.0; }
+    double getMirrorCrack() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m ? m->crack : 0.0; }
+    double getMirrorShadow() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m ? m->shadow : 0.0; }
+    double getMirrorEnergy() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m ? m->energy : 0.0; }
+    double getMirrorReflect() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m ? m->reflect : 0.0; }
+    double getMirrorNear() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m ? m->near : 0.0; }
+    bool isMirrorDone() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m && m->isDone(); }
+    bool isMirrorCinematic() const { return mirrors.cinematicActive(); }
+    bool isMirrorInRange() const { return mirrors.eventInRange(px, py); }
+    bool isMirrorDoorLit() const { const ch3::Ch3Mirror* m = mirrors.eventMirror(); return m && m->doorLit != 0; }
+    // 墙镜倒影强度（0 = 左 1 = 右）
+    double getWallMirrorNear(int idx) const {
+        int n = 0;
+        for (int i = 0; i < mirrors.count; ++i) {
+            if (mirrors.mirrors[i].mode != ch3::MIRROR_MODE_WALL) continue;
+            if (n == idx) return mirrors.mirrors[i].near;
+            n++;
+        }
+        return 0.0;
+    }
+    int getCrystal20Hits(int idx) const { return (idx >= 0 && idx < ch3::CRYSTAL20_COUNT) ? crystals.nodes[idx].hits : 0; }
+    bool isCrystal20Full(int idx) const { return idx >= 0 && idx < ch3::CRYSTAL20_COUNT && crystals.nodes[idx].isFull(); }
+    int getCrystal20State(int idx) const { return (idx >= 0 && idx < ch3::CRYSTAL20_COUNT) ? crystals.nodes[idx].state : 0; }
+    double getCrystal20Charge(int idx) const { return (idx >= 0 && idx < ch3::CRYSTAL20_COUNT) ? crystals.nodes[idx].charge : 0.0; }
+    int getCrystal20IdleTimer(int idx) const { return (idx >= 0 && idx < ch3::CRYSTAL20_COUNT) ? crystals.nodes[idx].idleTimer : 0; }
+    bool isCrystal20Draining(int idx) const { return idx >= 0 && idx < ch3::CRYSTAL20_COUNT && crystals.nodes[idx].state == ch3::CRYSTAL_NODE_DRAIN; }
+    double getCrystal8Progress() const { return crystals.heartFill01(); }        // 0..1（charge 到达量 / 40）
+    int getCrystal8TotalHits() const { return crystals.totalHits(); }           // 0..40（命中数）
+    int getCrystal8TotalCharge() const { return crystals.totalChargedHits(); }  // 0..40（已到达）
+    bool isCrystal8Full() const { return crystals.heart.full != 0; }
+    bool isCrystal8DoorLit() const { return crystals.heart.doorLit != 0; }
+    double getCrystal8DoorEnergy() const { return crystals.heart.doorEnergy; }
+    double getCrystal8Spin() const { return crystals.heart.spin; }
+    int getCrystal8SpinMode() const { return crystals.heart.spinMode; }
+    double getCrystal8Split() const { return crystals.heart.split; }
+    bool isCrystal8SplitTarget() const { return crystals.heart.splitTarget != 0; }
+    bool isCrystal8Solid() const { return crystals.crystal8Solid(); }
+    int getCrystalPhotonCount() const {
+        int n = 0;
+        for (int i = 0; i < ch3::CRYSTAL_MAX_PHOTONS; ++i) if (crystals.photons[i].active) n++;
+        return n;
+    }
+    int getCrystalRetreatPhotonCount() const {
+        int n = 0;
+        for (int i = 0; i < ch3::CRYSTAL_MAX_PHOTONS; ++i)
+            if (crystals.photons[i].active && crystals.photons[i].dir < 0) n++;
+        return n;
+    }
     int getBeamTimer() const { return beamTimer; }
     double getBossX() const { return boss.x; }
     double getBossY() const { return boss.y; }
@@ -362,6 +443,22 @@ public:
         return 0;
     }
 
+    // 抑制"按住未松"的输入边沿：读档 / 暂停恢复 / 干净进房后的首帧，E 与 Shift
+    // 都不算新按下。只改非存档运行态（interactWas / mirrorShiftPrev），不写档、不改字节。
+    void suppressHeldInput() {
+        interactWas = true;
+        mirrorShiftPrev = true;
+    }
+
+    // 无障碍：REDUCE SHAKE / REDUCE FLASH（运行态，不入档；由 Game::applyAccessibility 调用）。
+    // 只影响绘制用的有效 view：震动→0；白闪（探索/HUD、1A/1B、2F DYING/ENDING cutscene）→ /4。
+    void setFxAccessibility(bool reduceShake, bool reduceFlash) {
+        reduceShakeFlag = reduceShake;
+        reduceFlashFlag = reduceFlash;
+    }
+    bool isReduceShake() const { return reduceShakeFlag; }
+    bool isReduceFlash() const { return reduceFlashFlag; }
+
     // ========================================================================
     // QA / 自检钩子（只影响调试与自动化测试，不改变正常流程）
     // ========================================================================
@@ -383,6 +480,70 @@ public:
     void qaSetBossHp(int h) { boss.hp = ch3::clampi(h, 0, boss.maxHp); }
     void qaSetBossPhase(int p) { boss.phase = ch3::clampi(p, 0, 2); }
     void qaSetHp(int h) { hp = ch3::clampi(h, 0, maxHp); }
+    // QA 布置：直接设置两枚水晶20 的命中 / 到达进度（仅用于截图与基准测试；
+    // 真实流程测试请用 Space 射击）。两枚都 20 时由正常 update 触发心脏觉醒。
+    void qaSetCrystalProgress(int hitsA, int hitsB, int arrivedA = -1, int arrivedB = -1) {
+        hitsA = ch3::clampi(hitsA, 0, ch3::CRYSTAL20_MAX_HITS);
+        hitsB = ch3::clampi(hitsB, 0, ch3::CRYSTAL20_MAX_HITS);
+        int chA = (arrivedA < 0) ? hitsA : ch3::clampi(arrivedA, 0, ch3::CRYSTAL20_MAX_HITS);
+        int chB = (arrivedB < 0) ? hitsB : ch3::clampi(arrivedB, 0, ch3::CRYSTAL20_MAX_HITS);
+        crystals.reset();
+        int hs[2] = {hitsA, hitsB}; int cs[2] = {chA, chB};
+        for (int i = 0; i < 2; ++i) {
+            ch3::Ch3CrystalNode& n = crystals.nodes[i];
+            n.hits = hs[i]; n.charge = (double)cs[i];
+            n.state = (n.hits >= ch3::CRYSTAL20_MAX_HITS) ? ch3::CRYSTAL_NODE_FULL
+                     : (n.hits > 0 ? ch3::CRYSTAL_NODE_CHARGING : ch3::CRYSTAL_NODE_IDLE);
+            n.idleTimer = 0;
+        }
+        // 重新在所属房间的干净状态下开始（不在这里直接置 heart.full；让 update 正常触发）
+    }
+    // QA 布置：把 1A 巨镜直接推进到某个演出状态（仅用于截图 / 性能基准的稳态布置）。
+    // state 取 ch3::MirrorState；timer 为状态内帧数。演出逻辑仍由正常 update 推进。
+    void qaStageMirror(int state, int timer = 0) {
+        ch3::Ch3Mirror* m = mirrors.eventMirror();
+        if (!m) return;
+        m->resetRuntime();
+        if (state <= ch3::MIRROR_IDLE) return;
+        m->state = ch3::clampi(state, ch3::MIRROR_APPROACH, ch3::MIRROR_DONE);
+        m->timer = ch3::clampi(timer, 0, 400);
+        m->near = 1.0; m->reflect = 1.0;
+        if (m->state >= ch3::MIRROR_DARKEN) m->darken = ch3::clamp01(m->timer / (double)ch3::MIRROR_DARKEN_FRAMES);
+        if (m->state > ch3::MIRROR_DARKEN) m->darken = 1.0;
+        if (m->state == ch3::MIRROR_EYES) m->eyes = ch3::clamp01(m->timer / 12.0);
+        if (m->state > ch3::MIRROR_EYES) m->eyes = 1.0;
+        if (m->state == ch3::MIRROR_PUNCH) {
+            m->punch = ch3::clamp01(m->timer / (double)ch3::MIRROR_PUNCH_FRAMES);
+            m->crack = (m->timer <= 12) ? 0.0 : ch3::clamp01((m->timer - 12) / 24.0);
+        }
+        if (m->state > ch3::MIRROR_PUNCH) { m->punch = 1.0; m->crack = 1.0; }
+        if (m->state == ch3::MIRROR_SHADOW) m->shadow = ch3::clamp01(m->timer / (double)ch3::MIRROR_SHADOW_FRAMES);
+        if (m->state > ch3::MIRROR_SHADOW) m->shadow = 1.0;
+        if (m->state == ch3::MIRROR_ENERGY) m->energy = ch3::clamp01(m->timer / (double)ch3::MIRROR_ENERGY_FRAMES);
+        if (m->state >= ch3::MIRROR_DONE) {
+            m->done = 1; m->doorLit = 1; m->energy = 1.0; m->crack = 1.0; m->shadow = 1.0;
+            m->darken = 1.0; m->eyes = 1.0; m->punch = 1.0;
+            m->timer = 0; m->totalTimer = ch3::MIRROR_TOTAL_FRAMES;
+            openLocks |= (1u << ch3::LB_PAIR_1);
+            rooms[ch3::R_1A].cleared = true;
+            rooms[ch3::R_1A].extras |= 1u;
+        } else {
+            // 演出中：近似总计时
+            int sum = 0;
+            for (int st = ch3::MIRROR_APPROACH; st < m->state; ++st) {
+                switch (st) {
+                    case ch3::MIRROR_APPROACH: sum += ch3::MIRROR_APPROACH_FRAMES; break;
+                    case ch3::MIRROR_DARKEN: sum += ch3::MIRROR_DARKEN_FRAMES; break;
+                    case ch3::MIRROR_EYES: sum += ch3::MIRROR_EYES_FRAMES; break;
+                    case ch3::MIRROR_PUNCH: sum += ch3::MIRROR_PUNCH_FRAMES; break;
+                    case ch3::MIRROR_SHADOW: sum += ch3::MIRROR_SHADOW_FRAMES; break;
+                    case ch3::MIRROR_ENERGY: sum += ch3::MIRROR_ENERGY_FRAMES; break;
+                    default: break;
+                }
+            }
+            m->totalTimer = sum + m->timer;
+        }
+    }
 
     // 用真实的击杀 / 清场逻辑放倒当前房间所有可击杀敌人（含钥匙怪、清场门、落箱），
     // 供 QA 绕过战斗操作直接验证锁钥 / 清场 / 宝箱流程（Bubbles 不受影响）。
@@ -430,7 +591,14 @@ public:
     // 传送至任意房间（测试 / 截图用）。entry 指定从哪扇门进入（-1 = 房间默认站位）。
     void qaTeleportRoom(int rid, double x = -1, double y = -1, int entryPair = -1) {
         if (rid < 0 || rid >= ch3::ROOM_COUNT) return;
+        int prevRoom = roomId;
+        if (prevRoom == ch3::R_1B && rid != ch3::R_1B) crystals.onLeaveRoom();
+        if (prevRoom == ch3::R_1A && rid != ch3::R_1A && mirrors.cinematicActive()) mirrors.cancelCinematic();
+        mirrorShiftPrev = false;
+        interactWas = true;   // 干净进房：按住 E 不算按下（与 enterRoom 一致）
+        crystalHintCooldown = 0;
         phase = ch3::PH_EXPLORE; phaseTimer = 0; roomId = rid;
+        if (rid == ch3::R_1B && prevRoom != ch3::R_1B) crystals.onEnterRoom();
         rooms[rid].visited = true;
         // QA 传送按"干净进入"处理：未清场的伏击房重置伏击状态（正常游玩只能清场后离开）
         if (rid == ch3::R_1J && !rooms[rid].cleared) {
@@ -501,6 +669,29 @@ public:
         buildView(v, b, (int)sizeof(b));
         return std::string(b);
     }
+    bool qaInteractWas() const { return interactWas; }
+
+    // QA：读取当前 buildView 组装后的有效特效值（默认 vs reduce 对照；只读、不推进状态）。
+    void qaFxView(int& outShakeX, int& outShakeY, int& outWhiteFlash,
+                  int& outCutFlashWhite, int& outCutShake) const {
+        ch3::Ch3View v;
+        char b[8];
+        b[0] = 0;
+        buildView(v, b, (int)sizeof(b));
+        outShakeX = v.shakeX;
+        outShakeY = v.shakeY;
+        outWhiteFlash = v.whiteFlash;
+        outCutFlashWhite = v.cutscene ? v.cutscene->flashWhite : 0;
+        outCutShake = v.cutscene ? v.cutscene->shake : 0;
+    }
+    // QA：注入特效探针值（仅用于无障碍缩放断言；不改 gameplay 状态机与时间轴）。
+    void qaSetFxProbe(int whiteFlashV, int shakeXv, int shakeYv, int cutFlashWhiteV, int cutShakeV) {
+        whiteFlash = whiteFlashV;
+        shakeX = shakeXv;
+        shakeY = shakeYv;
+        cutscene.flashWhite = cutFlashWhiteV;
+        cutscene.shake = cutShakeV;
+    }
 
     // ========================================================================
     // 主更新
@@ -520,11 +711,15 @@ public:
         bool mapCloseEdge = mapToggleEdge || (eNow && !mapEPrev);
         mapKeyPrev = tabNow; mapMPrev = mNow; mapEPrev = eNow;
         if (phase != ch3::PH_EXPLORE && mapOpen) mapOpen = false;
+        // 1A 巨镜演出期间冻结地图开关（避免 TAB 打断 / 暂停演出）
+        bool mirrorBusy = (phase == ch3::PH_EXPLORE && roomId == ch3::R_1A && mirrors.cinematicActive());
+        if (mirrorBusy && mapOpen) mapOpen = false;
         if (mapOpen) {
             animTimer++;
             if (mapPingTimer > 0) mapPingTimer--;
             lockHeldPrev = false;
             interactWas = eNow;
+            mirrorShiftPrev = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
             if (mapCloseEdge) {
                 mapOpen = false;
                 basicCooldown = std::max(basicCooldown, 6);
@@ -534,7 +729,7 @@ public:
             }
             return;
         }
-        if (mapToggleEdge && phase == ch3::PH_EXPLORE && !dialogueActive) {
+        if (mapToggleEdge && phase == ch3::PH_EXPLORE && !dialogueActive && !mirrorBusy) {
             if (hasMap) {
                 mapOpen = true;
                 mapPingTimer = 0; mapPingRoom = -1;
@@ -585,6 +780,7 @@ public:
         if (dialogueActive) {
             lockHeldPrev = false;
             interactWas = keys[SDL_SCANCODE_E] != 0;
+            mirrorShiftPrev = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
             return;
         }
         // 罗盘：进入仍有未完成目标的房间时，响一声并在 HUD 给出 "COMPASS: ..." 提示
@@ -657,6 +853,20 @@ private:
     // ========================================================================
     static int countBits(unsigned int x) { int n = 0; while (x) { n += (x & 1u); x >>= 1; } return n; }
 
+    // 1A 巨镜提示判定（单一事实源）：IDLE 直接复用触发判定 Ch3Mirror::inInteractRange，
+    // 与 update 里启动演出的半径完全一致（不再有 96..108px "看得到提示但按 Shift 无效"环带）；
+    // DONE 用同一圆心 / 半径，并限定在镜前合理范围（THE MIRROR IS CRACKED 只近镜显示）。
+    bool mirrorPromptVisible(const ch3::Ch3Mirror* m) const {
+        if (!m || m->mode != ch3::MIRROR_MODE_EVENT || roomId != m->room) return false;
+        if (m->isIdle()) return m->inInteractRange(px, py);
+        if (m->isDone()) {
+            double dx = px - m->interactX(), dy = py - m->interactY();
+            return m->inFrontZone(px, py) &&
+                   dx * dx + dy * dy <= m->interactRadius * m->interactRadius;
+        }
+        return false;
+    }
+
     void startShake(int frames) {
         shakeTimer = frames;
         shakeX = (rand() % 9) - 4;
@@ -685,8 +895,12 @@ private:
     void buildView(ch3::Ch3View& v, char* promptBuf, int promptCap) const {
         v.phase = phase; v.animTimer = animTimer; v.roomTimer = roomTimer;
         v.roomId = roomId; v.roomFade = roomFade; v.roomNameTimer = roomNameTimer;
-        v.introTimer = introTimer; v.whiteFlash = whiteFlash;
-        v.shakeTimer = shakeTimer; v.shakeX = shakeX; v.shakeY = shakeY;
+        // 无障碍：减少闪屏 → 白闪 /4；减少震动 → 位移 0（探索/HUD/Boss 的 v.shakeX/Y 由美术 viewport 消费）。
+        v.introTimer = introTimer;
+        v.whiteFlash = reduceFlashFlag ? (whiteFlash / 4) : whiteFlash;
+        v.shakeTimer = shakeTimer;
+        v.shakeX = reduceShakeFlag ? 0 : shakeX;
+        v.shakeY = reduceShakeFlag ? 0 : shakeY;
         v.fadeAlpha = 0;
         v.px = px; v.py = py; v.facing = facing; v.walkPhase = walkPhase;
         v.invFrames = invFrames; v.hp = hp; v.maxHp = maxHp;
@@ -698,7 +912,13 @@ private:
         v.roomState = &rooms[roomId];
         v.enemies = &enemies; v.pBullets = &pBullets; v.eBullets = &eBullets;
         v.pickups = &pickups; v.hazards = &hazards; v.clones = &clones;
-        v.boss = &boss; v.cutscene = &cutscene;
+        v.boss = &boss;
+        // 无障碍：2F DYING/ENDING 的 cutscene 走有效副本（reduce 时 flashWhite/4、shake=0）；默认 OFF 与原件一致。
+        cutsceneView = cutscene;
+        if (reduceFlashFlag) cutsceneView.flashWhite = cutsceneView.flashWhite / 4;
+        if (reduceShakeFlag) cutsceneView.shake = 0;
+        v.cutscene = &cutsceneView;
+        v.mirrors = &mirrors; v.crystals = &crystals;
         v.chestShake = chestShake; v.keyFlash = keyFlash; v.itemFlash = itemFlash;
         v.interactFlash = interactFlash; v.ambushFlash = ambushFlash;
         v.telepathyPulse = telepathyPulse; v.dialogueBlocked = dialogueBlocked ? 1 : 0;
@@ -747,6 +967,43 @@ private:
             v.prompt = promptBuf;
         }
 
+        // ---- 1A 巨镜 / 1B 水晶机关专属提示（优先于通用提示） ----
+        if (phase == ch3::PH_EXPLORE && !v.prompt && roomId == ch3::R_1A) {
+            const ch3::Ch3Mirror* m = mirrors.eventMirror();
+            if (mirrorPromptVisible(m)) {
+                if (m->isDone()) snprintf(promptBuf, promptCap, "THE MIRROR IS CRACKED");
+                else snprintf(promptBuf, promptCap, "[SHIFT] LOOK INTO THE MIRROR");
+                v.prompt = promptBuf;
+            }
+        }
+        if (phase == ch3::PH_EXPLORE && !v.prompt && roomId == ch3::R_1B) {
+            // 近处水晶20：显示充能进度 / 已满 / 回收中
+            for (int i = 0; i < ch3::CRYSTAL20_COUNT; ++i) {
+                double dx = px - ch3::CRYSTAL20_X[i], dy = py - ch3::CRYSTAL20_Y;
+                if (dx * dx + dy * dy > 118.0 * 118.0) continue;
+                const ch3::Ch3CrystalNode& n = crystals.nodes[i];
+                if (n.isFull()) snprintf(promptBuf, promptCap, "CRYSTAL 20 IS FULL");
+                else if (n.state == ch3::CRYSTAL_NODE_DRAIN) snprintf(promptBuf, promptCap, "ENERGY RECALLED - SHOOT TO REFILL");
+                else snprintf(promptBuf, promptCap, "[SPACE] SHOOT THE CRYSTAL - %d / 20", n.hits);
+                v.prompt = promptBuf;
+                break;
+            }
+            if (!v.prompt) {
+                double dx = px - ch3::CRYSTAL8_X, dy = py - ch3::CRYSTAL8_Y;
+                double d2 = dx * dx + dy * dy;
+                if (d2 <= 168.0 * 168.0) {
+                    if (crystals.heart.full) {
+                        if (crystals.heart.splitTarget || crystals.heart.split > 0.05) snprintf(promptBuf, promptCap, "THE HEART MAKES WAY");
+                        else if (crystals.heart.doorLit) snprintf(promptBuf, promptCap, "THE HEART IS AWAKE - THE SPAN IS LIT");
+                        else snprintf(promptBuf, promptCap, "THE HEART FEEDS THE SPAN");
+                    } else {
+                        snprintf(promptBuf, promptCap, "FEED BOTH CRYSTALS - THE HEART IS DIM");
+                    }
+                    v.prompt = promptBuf;
+                }
+            }
+        }
+
         // 门的上下文提示
         if (phase == ch3::PH_EXPLORE && !v.prompt) {
             const ch3::Ch3RoomDef& rd = ch3::roomDef(roomId);
@@ -776,12 +1033,6 @@ private:
                 }
             }
         }
-        if (phase == ch3::PH_EXPLORE && !v.prompt && roomId == ch3::R_1A && py < 150.0 &&
-            ((px > 138.0 && px < 262.0) || (px > 538.0 && px < 662.0))) {
-            snprintf(promptBuf, promptCap, "A LEDGE OVER THE ABYSS - NO WAY ACROSS");
-            v.prompt = promptBuf;
-        }
-
         // 交互物上下文提示：让玩家知道"什么能互动、怎么互动、物品做什么"。
         // 优先级：伏击/红镜卫/1O 关键信息 > 近处可踩/可拾取/可射物 > 兜底提示。
         if (phase == ch3::PH_EXPLORE && !v.prompt) {
@@ -934,13 +1185,14 @@ private:
         }
 
         // 锁定视图
-        v.lock.held = lockHeldPrev ? 1 : 0;
+        bool mirrorSeq = (phase == ch3::PH_EXPLORE && roomId == ch3::R_1A && mirrors.cinematicActive());
+        v.lock.held = (lockHeldPrev && !mirrorSeq) ? 1 : 0;
         v.lock.hasCannon = hasCannon ? 1 : 0;
         v.lock.timer = lockTimer; v.lock.cooldown = lockCooldown;
         v.lock.targetKind = lockTargetKind; v.lock.targetIndex = lockTargetIndex;
         v.lock.chain = (chainFlash > 0 && lockTargetKind != ch3::LT_NONE) ? 1 : 0;
         v.lock.chainFlash = chainFlash;
-        v.lock.search = (lockHeldPrev && hasCannon && lockTargetKind == ch3::LT_NONE && !suppressLock && lockCooldown <= 0) ? 1 : 0;
+        v.lock.search = (!mirrorSeq && lockHeldPrev && hasCannon && lockTargetKind == ch3::LT_NONE && !suppressLock && lockCooldown <= 0) ? 1 : 0;
         v.lock.suppressed = suppressLock ? 1 : 0;
         v.lock.active = lockTargetKind != ch3::LT_NONE ? 1 : 0;
         v.lock.x = lockX; v.lock.y = lockY;
@@ -1017,6 +1269,20 @@ private:
             if (ch3::circleHitsRect(x, y, ch3::PLAYER_RADIUS, rd.solids[i])) return false;
         for (size_t i = 0; i < rd.pits.size(); ++i)
             if (ch3::circleHitsRect(x, y, ch3::PLAYER_RADIUS, rd.pits[i])) return false;
+        // 1B 水晶机关：两枚水晶20 常驻挡路；水晶8 未分裂 / 聚合完成时挡路。
+        // 若玩家在聚合瞬间恰好站在水晶8 内，允许朝外逃逸（避免卡死）。
+        if (roomId == ch3::R_1B) {
+            if (crystals.crystal20Blocks(x, y, ch3::PLAYER_RADIUS)) return false;
+            if (crystals.crystal8Blocks(x, y, ch3::PLAYER_RADIUS)) {
+                if (crystals.crystal8Overlap(px, py, ch3::PLAYER_RADIUS)) {
+                    double dNew2 = (x - ch3::CRYSTAL8_X) * (x - ch3::CRYSTAL8_X) + (y - ch3::CRYSTAL8_Y) * (y - ch3::CRYSTAL8_Y);
+                    double dOld2 = (px - ch3::CRYSTAL8_X) * (px - ch3::CRYSTAL8_X) + (py - ch3::CRYSTAL8_Y) * (py - ch3::CRYSTAL8_Y);
+                    if (dNew2 <= dOld2 + 1e-6) return false;
+                } else {
+                    return false;
+                }
+            }
+        }
         return true;
     }
 
@@ -1064,7 +1330,14 @@ private:
     // 房间进入 / 对象生成
     // ========================================================================
     void enterRoom(int targetRoom, int entryPair) {
+        // 1B 水晶机关：离房清零半途充能；旧 1A 演出被异常中断时复位（正常流程不会发生）
+        if (roomId == ch3::R_1B && targetRoom != ch3::R_1B) crystals.onLeaveRoom();
+        if (roomId == ch3::R_1A && targetRoom != ch3::R_1A && mirrors.cinematicActive()) mirrors.cancelCinematic();
         roomId = targetRoom;
+        if (targetRoom == ch3::R_1B) crystals.onEnterRoom();
+        mirrorShiftPrev = false;
+        interactWas = true;   // 进房后按住 E 不算按下（防进房首帧误触宝箱 / 交互）
+        crystalHintCooldown = 0;
         mapOpen = false;
         lastPingRoom = -1;   // 真实过门后由 update 的罗盘检查触发一次进入提示
         roomTimer = 0; roomFade = 18; roomNameTimer = 100;
@@ -1239,7 +1512,7 @@ private:
             ft.spawn((float)p.x, (float)p.y - 18.0f, "A KEY!", 255, 224, 150);
         }
         if (p.hidesSwitch >= 0) {
-            ft.spawn((float)p.x, (float)p.y - 18.0f, "A SWITCH", 150, 230, 255);
+            ft.spawn((float)p.x, (float)p.y - 18.0f, "A SWITCH", 255, 224, 150);
             audio.sndPlate();
         }
         if (p.drop == 0 && p.hidesSwitch < 0 && (idx % 3) == 0) {
@@ -1283,8 +1556,8 @@ private:
             else { e.stunTimer = 90; }
         }
         pm.spawnGreenParticle(px, py, 0, 0, 36);
-        ft.spawn((float)px, (float)py - 24.0f, "ENERGY TRIGGER SHARD", 150, 240, 255);
-        ft.spawn((float)px, (float)py - 50.0f, "+2 HP - PURGE BOLTS - STUN", 180, 230, 255);
+        ft.spawn((float)px, (float)py - 24.0f, "ENERGY TRIGGER SHARD", 255, 224, 150);
+        ft.spawn((float)px, (float)py - 50.0f, "+2 HP - PURGE BOLTS - STUN", 180, 250, 220);
         if (shardCount >= 4) ft.spawn(400.0f, 250.0f, "RESONANCE 4 / 4", 255, 230, 160);
         autoSaveRequest = true;
     }
@@ -1311,8 +1584,8 @@ private:
             clearLock(); beamTimer = 0; chainFlash = 0;
             eBullets.clear(); pBullets.clear();
             audio.sndMirrorShatter();
-            if (phase == ch3::PH_BOSS) ft.spawn((float)px, (float)py - 26.0f, "THE MIRROR TAKES YOU", 255, 160, 180);
-            else ft.spawn((float)px, (float)py - 26.0f, "FALLEN", 255, 180, 180);
+            if (phase == ch3::PH_BOSS) ft.spawn((float)px, (float)py - 26.0f, "THE MIRROR TAKES YOU", 255, 126, 140);
+            else ft.spawn((float)px, (float)py - 26.0f, "FALLEN", 255, 132, 142);
         }
     }
 

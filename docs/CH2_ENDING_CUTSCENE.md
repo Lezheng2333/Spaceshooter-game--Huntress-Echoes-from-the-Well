@@ -41,7 +41,9 @@ Aggregatrix 核心塌缩白闪 → **同一间球形实验室**（Boss 战场地
 
 ## 1. 文件与接入
 
-### 1.1 文件表（v1.2.31.2）
+### 1.1 文件表（v1.2.31.2 快照；行数为当时值）
+
+> 行数为 **v1.2.31.2** 发布时快照（历史）。2026-12-26 v1.3.2 行数：`ch2_ending.h` 3,653、`ch2_ending_fx.h` 904、`audio.h` 2,730、`game.h` 6,901、`save_system.h` 854（`main.cpp` 104、`ch2_cutscene_audio.h` 494、`tests/cutscene_audio_preview.cpp` 381 未变）；过场行为事实（4680f/78.0s/62 帧/8 场景/92 帧 106 调用/9 条周期规则）全部不变，仅 `warpLens` 震屏合成在 2026-12-26 修复（见 §1.3、§8.4）。
 
 | 文件 | 行数 | 角色 |
 |---|---|---|
@@ -82,8 +84,10 @@ Aggregatrix 核心塌缩白闪 → **同一间球形实验室**（Boss 战场地
 1. **世界背景画布 1600×1200**：`drawWorldBg` = `drawExtendedBase`（边距配色延续）→ `drawLabBase`（把 Boss 战的 `Ch2LabScene::draw()` 用 viewport 画进中央 800×600，再叠电影化压暗/暗角/烟尘）→ `drawRoomMargins` → `drawOpeningBlast`（0–165 帧）→ `drawDamageLayers`（穹顶裂纹/破口/地板裂纹/残火/红灯/冷光柱/烟尘/前景结构）。
 2. **角色世界画布（透明底）**：`drawWorldActors`（顺序见 §5）。
 3. **同一机位裁切**：`Ch2EndFX::composeCamera` 分别裁背景与角色两张画布（`cam.zoom`、`cam.fx+OX`、`cam.fy+OY`、`shakeX/Y`）。
-4. **引力透镜只作用于背景层**：`warpLens` 以 `(400 + (HOLE_X - cam.fx) * zoom, 300 + (HOLE_Y - cam.fy) * zoom)` 为透镜中心；
+4. **引力透镜只作用于背景层**：`warpLens` 以**源帧里的黑洞屏幕位置** `(lensSX, lensSY)` 为透镜中心。`composeCamera` 已经把 `(shakeX, shakeY)` 应用到两张画布上，因此 `warpLens` 必须传 `(lensSX + shakeX, lensSY + shakeY, warp, 0, 0)`——把震屏平移进透镜中心、**输出位移传 0,0**，否则背景层会被震屏二次叠加（2026-12-26 修复；`cameraAt()` 未改）。
    角色层在透镜之后以**预乘 alpha** 方式合成（飞船/黑洞前盘保持清晰，不被透镜扭曲）。
+
+> **2026-12-26 震屏合成修复（实测）**：修复前 `warpLens` 传 `(lensSX, lensSY)` 且输出再 `+shake`，背景/地板/穹顶位移约为角色层的 2×（如 t=1160 `bg (13,-2)` vs 角色 `(6,-1)`）；修复后背景与角色都恰好 1× `(shakeX, shakeY)`，透镜中心 == 源帧黑洞屏幕位置（t=1160 `(624.1,288.9)`）。另：**开场不存在机位夹边**——`composeCamera` 聚焦用画布坐标 + 1600×1200 overscan（外圈 400/300 px），探针全 4680 帧 `clampX=clampY=0`；审计「开场夹掉正向震屏」为误判，`cameraAt()` 未改。`--cutscene-qa` 默认 62 帧与修复前**逐字节 62/62 相同**。
 5. **后处理 + 外框**：`drawPostFx`（辉光/色差/调色/暗角/变形宽银幕光斑/径向模糊/颗粒/快门呼吸）→ `drawOverlay`（黑边/黑暗幕/白闪/淡出）。
 
 > 世界坐标 `(x, y)` → 画布 `(x+OX, y+OY)`（`OX=400, OY=300`）；世界 (400,300) == 画布 (800,600) == 屏幕中心。
@@ -495,6 +499,13 @@ clang++ -std=c++11 -O2 tests/cutscene_audio_preview.cpp -o /tmp/audio_preview &&
 | 对比抓帧 | `06c_ending_open` … `06m_ending_retrieve`、`07_ended`（`/tmp/sfss_ch2_qa/`） |
 | 音频自检 `mode=cutscene` | 8 场景逐场景 RMS/峰值（见 §6.3） |
 
+> **2026-12-26 v1.3.2 说明**：本节为 v1.2.31.2 快照（69 处 PASS）。v1.3.2 `--selftest` 现为 **94 处 PASS / 0 失败**（含存档健壮性、BGM 连续性、无障碍设置往返等；终验数字见 README / CLAUDE / DEVELOPMENT_LOG）；`--cutscene-qa` 62 帧 PASS 且与 v1.2.31.2 逐字节相同（P2 性能补丁曾改全局 `ArtFX::fillPoly` 导致 58 帧星芒/微尘差异；已收窄为 Ch3 专用 `ArtFX::fillPolyFast`、原 `fillPoly` 恢复基线，62/62 逐字节恢复）；`--cutscene-audio` 4680 帧 / 78.0s，WAV SHA-256 仍为 `efd37a24…932d`（音频变体白名单**排除全部过场 SFX**；voice ducking 改为平滑包络：attack 10 ms / release 90% 380 ms，过场 BGM 时钟与事件表未变）。
+
+### 8.4 无障碍与 2026-12-26 回归（继承自 README / CLAUDE）
+
+- **`REDUCE SHAKE` / `REDUCE FLASH`（OPTIONS，默认 OFF）**：只缩放 Ch2 过场绘制的震屏位移与白闪 alpha（在 `Game::drawCh2EndingFrame` 外层临时缩放，不改 `Ch2EndingCutscene` 存档字段）；**78.0s 时间轴、事件帧（92 帧/106 调用/9 规则）、碰撞、音频、存档字段全部不变**；默认 OFF 时与 v1.2.31.2 像素/时间轴一致。
+- **震屏修复回归**：`warpLens` 二次叠加已修（见 §1.3）；`cameraAt()` / 时间轴 / 镜头关键帧未改；`--cutscene-qa` 62/62 帧与基线逐字节相同（P2 收窄为 Ch3 专用 `fillPolyFast` 后；`ArtFX::fillPoly` 保持基线）；`tests/cutscene_audio_preview.cpp` PASS；`--cutscene-audio` WAV SHA-256 不变。
+
 > 其它：`--test` Option 6 直接进过场（`begin(332,294,420,336)`，纯画面自动播放）；`--mknodes` 的 `n34_ch2_boss_dying.sav` 描述为"链式爆炸演出 → 纯画面结尾过场 → MISSION COMPLETE"。
 
 ### 8.3 README 用图（`art/readme/v1.2.31/`）与重截方法
@@ -552,5 +563,6 @@ cd "v2.0.0/multiple code files"
 - **BGM 32 秒循环**：长段落（外逃 14s、归航 10s）会听到约半循环；当前场景层变化 + 音效掩盖了重复感；若需更强变化可做 64s 双循环变体。
 - **黑洞几何化**：吸积盘/光子环以椭圆弧近似；近景下仍能看出 2D 椭圆风格；如需更电影化可加体积尘/噪声扰动。
 - **音效质感**：全程序合成，偏复古合成器；若允许音频文件可替换录音素材。
+- **2026-12-26 状态**：`warpLens` 二次震屏已修（背景/角色均 1×；`cameraAt()` 未改）；过场 SFX 全部排除在确定性变体白名单外（WAV 逐字节不变）；`REDUCE SHAKE`/`REDUCE FLASH` 只缩放视觉（默认 OFF 时 62/62 帧 QA 与旧版逐字节一致）；P2 性能补丁最终只新增 Ch3 专用 `ArtFX::fillPolyFast`，原 `ArtFX::fillPoly` 不变（此前全局改动曾使 58 帧 Ch2 星芒/微尘像素变化，已回退收窄）。其余取舍（无台词、固定 78.0s、32s 循环、中段存档节拍）不变。
 - **过场中段存档节拍错位**：v7 布局兼容的代价；若未来再大改时间轴，建议在 `visit()` 增加 `cutsceneTimelineVersion` 字段并把 `SAVE_FORMAT_VERSION` 升到 8 以拒绝旧过场档（只改 `SAVE_GAME_VERSION` 不会作废旧档）。
 - **README / voice**：`README.md` 未同步新过场；`voice/` 仅有 ch1/ch2 的 182 个 WAV；Ch3 开场 12 页暂无 WAV，运行回退合成电报音（详见 `docs/CH3_OPENING_NARRATION_DRAFT.md` §4.4 与 `CLAUDE.md`）。

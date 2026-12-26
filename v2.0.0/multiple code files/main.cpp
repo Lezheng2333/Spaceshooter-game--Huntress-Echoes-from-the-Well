@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
     // 开发用开关（不影响正常游玩）：
     //   --test      主菜单显示隐藏的 TEST 入口（[DORMANT] 测试模式）
     //   --selftest  存档/读档自检后退出（无窗口，返回 0=PASS）
-    //   --mknodes   生成/刷新节点存档到 saves/（等价于旧 TEST 模式的跳关）
+    //   --mknodes   生成/刷新节点存档到 saves/（Ch1–Ch3；n35 = 第三章迷宫门口入口）
     //   --cutscene-qa [outdir] [frames]  第二章结尾过场审片截图
     //   --cutscene-audio [out.wav]       离线渲染过场完整混音（T_DONE = 4680 帧 = 78.0s）
     bool devMode = false, selfTest = false, mkNodes = false;

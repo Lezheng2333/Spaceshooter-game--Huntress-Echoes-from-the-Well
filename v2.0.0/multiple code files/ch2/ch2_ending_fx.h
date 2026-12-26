@@ -164,6 +164,8 @@ struct Cache {
     SDL_Texture* warpA = nullptr;    // 800x600 target：warpLens 行带中间帧
     SDL_Texture* warpB = nullptr;    // 800x600 target：warpLens 列带中间帧
     SDL_Texture* vignette = nullptr; // 800x600 static：径向暗角蒙版（alpha 图）
+    SDL_Texture* vigBaked = nullptr; // [vignetteBaked] 预烘焙 (color,strength) 暗角副本
+    int vigKeyS = -1, vigKeyR = -1, vigKeyG = -1, vigKeyB = -1;
     SDL_Texture* glow = nullptr;     // 512x512 static：同心圆辉光贴图（alpha 图）
     std::vector<SDL_Point> grains;    // grain 亮粒缓存（reserve 后不再分配）
     std::vector<SDL_Point> grainsDim; // grain 暗粒缓存
@@ -180,6 +182,7 @@ inline Cache& cache(SDL_Renderer* r) {
     Cache& c = rawCache();
     if (c.ren != r) {
         c.quarter = c.eighth = c.warpA = c.warpB = c.vignette = c.glow = nullptr;
+        c.vigBaked = nullptr; c.vigKeyS = c.vigKeyR = c.vigKeyG = c.vigKeyB = -1;
         c.ren = r;
     }
     if (c.grains.capacity() < 2048) c.grains.reserve(2048);
@@ -196,9 +199,11 @@ inline void invalidate() {
         if (c.warpA) SDL_DestroyTexture(c.warpA);
         if (c.warpB) SDL_DestroyTexture(c.warpB);
         if (c.vignette) SDL_DestroyTexture(c.vignette);
+        if (c.vigBaked) SDL_DestroyTexture(c.vigBaked);
         if (c.glow) SDL_DestroyTexture(c.glow);
     }
     c.quarter = c.eighth = c.warpA = c.warpB = c.vignette = c.glow = nullptr;
+    c.vigBaked = nullptr; c.vigKeyS = c.vigKeyR = c.vigKeyG = c.vigKeyB = -1;
     c.ren = nullptr;
 }
 
@@ -440,6 +445,9 @@ inline void blit(SDL_Renderer* r, SDL_Texture* tex, int ox = 0, int oy = 0) {
 //   再沿横向距离做正交方向的差速旋转（列带垂直位移），合成 2D 旋涡/透镜感。
 //   同时因为列/行带留了 1~5% 的量程余量，画面会有轻微向心收缩（引力放大感）。
 //   strength 0..1（0 = 严格全帧拷贝）；shakeX/shakeY 为整帧抖动偏移。
+//   注意：若调用方已用 composeCamera 把 shake 施加到源帧（画面内容已平移），则这里必须传
+//   shakeX=shakeY=0，并把 (cx,cy) 加上同一 (shakeX,shakeY) 对齐源帧里的透镜中心，否则背景
+//   会被二次震动且透镜中心与主体错位（见 ch2_ending.h render() 的步骤 4）。
 //   读源帧、写两张缓存 target，再复制到当前目标 —— 不依赖帧计数器，确定性。
 // ---------------------------------------------------------------------------
 inline void warpLens(SDL_Renderer* r, SDL_Texture* frameTex, double cx, double cy,
@@ -710,6 +718,52 @@ inline void vignette(SDL_Renderer* r, int strength, int cr, int cg, int cb) {
     SDL_RenderCopy(r, v, nullptr, nullptr);
     SDL_SetTextureColorMod(v, 255, 255, 255);
     SDL_SetTextureAlphaMod(v, 255);
+}
+
+// ---------------------------------------------------------------------------
+// vignetteBaked — vignette() 的预烘焙版本：把 (strength, color) 直接烘进静态
+//   800x600 贴图，逐帧只需一次无 color/alpha mod 的 BLEND copy（软件渲染器下
+//   省掉每帧 mod 开销）。像素与 vignette() 等价（≥1 LSB 舍入差，见 perf 记录）。
+//   仅用于 strength/color 在连续帧内恒定的场景（如 Ch3 过场）；其余仍用 vignette()。
+//   缓存按 (strength, color) 键控；每换一个组合重建一次（约 1~3 ms，可忽略）。
+// ---------------------------------------------------------------------------
+inline void vignetteBaked(SDL_Renderer* r, int strength, int cr, int cg, int cb) {
+    if (!r) return;
+    strength = clampI(strength, 0, 200);
+    if (strength <= 0) return;
+    Cache& c = cache(r);
+    const int rr = clampI(cr, 0, 255), gg = clampI(cg, 0, 255), bb = clampI(cb, 0, 255);
+    if (!c.vigBaked || c.vigKeyS != strength || c.vigKeyR != rr || c.vigKeyG != gg || c.vigKeyB != bb) {
+        if (c.vigBaked) SDL_DestroyTexture(c.vigBaked);
+        c.vigBaked = nullptr;
+        SDL_Surface* mask = SDL_CreateRGBSurfaceWithFormat(0, FX_W, FX_H, 32, SDL_PIXELFORMAT_ARGB8888);
+        if (mask) {
+            Uint32* mp = reinterpret_cast<Uint32*>(mask->pixels);
+            const int mpitch = mask->pitch / 4;
+            for (int y = 0; y < FX_H; ++y) {
+                double dy = ((double)y + 0.5 - FX_H * 0.5) / (FX_H * 0.5);
+                for (int x = 0; x < FX_W; ++x) {
+                    double dx = ((double)x + 0.5 - FX_W * 0.5) / (FX_W * 0.5);
+                    double rr2 = std::sqrt(dx * dx + dy * dy);
+                    double t = smoothStep(0.52, 1.32, rr2);
+                    int a = clampI((int)std::lround(t * t * 255.0), 0, 255);
+                    int ba = (a * strength) / 255;
+                    // 旧路径用 SDL color/alpha mod；软件渲染器 color mod 等价于 (c*255)>>8。
+                    mp[y * mpitch + x] = SDL_MapRGBA(mask->format,
+                        (Uint8)((rr * 255) >> 8), (Uint8)((gg * 255) >> 8), (Uint8)((bb * 255) >> 8), (Uint8)ba);
+                }
+            }
+            c.vigBaked = makeStaticAlphaTexture(r, mask);
+            SDL_FreeSurface(mask);
+            c.vigKeyS = strength; c.vigKeyR = rr; c.vigKeyG = gg; c.vigKeyB = bb;
+        }
+    }
+    if (!c.vigBaked) return;
+    RenderStateGuard rsg(r);
+    SDL_SetTextureBlendMode(c.vigBaked, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureColorMod(c.vigBaked, 255, 255, 255);
+    SDL_SetTextureAlphaMod(c.vigBaked, 255);
+    SDL_RenderCopy(r, c.vigBaked, nullptr, nullptr);
 }
 
 // ---------------------------------------------------------------------------

@@ -3,8 +3,27 @@
 // ============================================================================
 // ch3_paint.h — Chapter 3「镜宫 / THE GLASS PALACE」shared paint kit
 //
-//   · Palette: black glass, silver filigree, cyan/teal reflections, violet
-//     shadow, rose-gold mirror frames, prismatic glints, candle/warm gold.
+//   ART DIRECTION 2026-12-26 — "COLD GLASS, QUIET SIGNAL"
+//   Chapter 3 is re-based on Chapter 2's deep-space calm: near-black ink/navy,
+//   thin cold cyan/silver linework, generous negative space, restrained accents.
+//   The palace stays ornate through geometry (arches, mirror frames, filigree,
+//   sigils) but NOT through warm rose-gold fills or bloom.
+//
+//   SEMANTIC COLOUR SYSTEM (strict; matches D34):
+//     · AMBER / GOLD family  = interactive / ready / collectible / focus.
+//       ONLY for things the player can act on or is prompted toward.
+//     · FRAME / SILVER / STEEL / CYAN = structure, walkable ground, neutral
+//       architecture, non-interactive decoration.  Never warm-glowing.
+//     · EMERALD (mint)       = awake / solved energy signal (conduit, crystals,
+//       live doors) — the same green energy language as Chapter 2.
+//     · CRIMSON              = danger / hazard / immune / enemy attack.
+//     · VIOLET               = mirror / echo / one-way.
+//     · Player               = ice-silver suit + cyan visor + muted auburn hair.
+//
+//   Legacy source names ROSE / ROSE_HI / ROSE_LO are kept as aliases for the
+//   cold mirror-frame pewter so existing call sites can be migrated gradually;
+//   new code should use FRAME / FRAME_HI / FRAME_LO.
+//
 //   · Deterministic, read-only paint primitives (no state mutation, no rand()).
 //   · Bryssa (top-down 4-facing sprite), lock-on reticle + 2.0s prism charge,
 //     prism cannon beam + impact, and the shared HUD.
@@ -31,55 +50,63 @@ namespace ch3paint {
 struct Col { int r, g, b; };
 
 static const Col INK        = {4, 7, 12};
-static const Col VOID       = {6, 10, 18};
-static const Col GLASS_D    = {8, 17, 27};
-static const Col GLASS_M    = {14, 30, 44};
-static const Col GLASS_L    = {26, 52, 70};
-static const Col SILVER      = {184, 202, 218};
-static const Col SILVER_HI   = {238, 246, 252};
-static const Col SILVER_LO   = {92, 112, 130};
-static const Col STEEL       = {126, 146, 166};
-static const Col CYAN        = {86, 222, 232};
-static const Col CYAN_HI     = {190, 251, 255};
-static const Col CYAN_LO     = {26, 108, 128};
-static const Col TEAL        = {28, 96, 104};
-static const Col TEAL_D      = {10, 44, 52};
-static const Col TEAL_DD     = {6, 26, 32};
-static const Col VIOLET      = {142, 104, 232};
-static const Col VIOLET_HI   = {206, 180, 255};
-static const Col VIOLET_LO   = {62, 42, 118};
-static const Col ROSE        = {232, 150, 138};
-static const Col ROSE_HI     = {255, 210, 188};
-static const Col ROSE_LO     = {150, 86, 82};
-static const Col GOLD        = {240, 198, 122};
-static const Col GOLD_HI     = {255, 236, 184};
-static const Col GOLD_LO     = {140, 96, 44};
-static const Col CRIMSON     = {214, 44, 68};
-static const Col CRIMSON_HI  = {255, 128, 134};
-static const Col CRIMSON_LO  = {104, 20, 34};
-static const Col AUBURN      = {194, 82, 46};
-static const Col AUBURN_HI   = {246, 140, 80};
-static const Col AUBURN_LO   = {112, 40, 24};
+static const Col VOID       = {6, 10, 17};
+static const Col GLASS_D    = {8, 15, 25};
+static const Col GLASS_M    = {13, 25, 38};
+static const Col GLASS_L    = {24, 44, 60};
+static const Col SILVER      = {176, 196, 212};
+static const Col SILVER_HI   = {228, 240, 248};
+static const Col SILVER_LO   = {84, 104, 122};
+static const Col STEEL       = {118, 138, 158};
+static const Col CYAN        = {96, 196, 212};
+static const Col CYAN_HI     = {196, 234, 242};
+static const Col CYAN_LO     = {28, 88, 104};
+static const Col TEAL        = {26, 82, 92};
+static const Col TEAL_D      = {10, 38, 46};
+static const Col TEAL_DD     = {6, 22, 28};
+static const Col VIOLET      = {124, 104, 188};
+static const Col VIOLET_HI   = {188, 174, 234};
+static const Col VIOLET_LO   = {52, 44, 92};
+// Cold mirror-frame pewter (new canonical names).  Old ROSE* names alias these
+// so legacy call sites stop painting rose-gold by inertia.
+static const Col FRAME       = {118, 136, 156};
+static const Col FRAME_HI    = {202, 220, 234};
+static const Col FRAME_LO    = {54, 70, 88};
+static const Col ROSE        = FRAME;
+static const Col ROSE_HI     = FRAME_HI;
+static const Col ROSE_LO     = FRAME_LO;
+// Interactive / ready / collectible champagne-amber (reserved, warm).
+static const Col GOLD        = {224, 182, 112};
+static const Col GOLD_HI     = {255, 230, 180};
+static const Col GOLD_LO     = {118, 86, 44};
+static const Col CRIMSON     = {206, 58, 78};
+static const Col CRIMSON_HI  = {255, 132, 142};
+static const Col CRIMSON_LO  = {92, 22, 34};
+static const Col AUBURN      = {182, 92, 58};
+static const Col AUBURN_HI   = {230, 150, 100};
+static const Col AUBURN_LO   = {98, 44, 30};
 static const Col WHITE       = {255, 255, 255};
 static const Col BUBBLE      = {176, 226, 244};
 static const Col SKIN        = {238, 202, 178};
 static const Col SKIN_HI     = {255, 230, 210};
 static const Col SKIN_LO     = {176, 126, 106};
-static const Col EMERALD     = {84, 222, 166};
+static const Col EMERALD     = {88, 216, 168};
 // 3D diorama ("3渲2") palette: obsidian mass, cool key light, warm rose-gold bounce,
 // deep cast shadows, amber/gold interaction language.
-static const Col OBSIDIAN    = {11, 15, 26};
-static const Col OBSIDIAN_HI = {30, 42, 62};
-static const Col OBSIDIAN_LO = {5, 8, 15};
-static const Col KEYLIGHT    = {226, 244, 255};
-static const Col RIMWARM     = {255, 196, 166};
-static const Col SHADOW_C    = {3, 5, 13};
-static const Col AO_C        = {2, 4, 10};
-static const Col AMBER       = {255, 206, 132};
-static const Col AMBER_HI    = {255, 240, 200};
-static const Col AMBER_LO    = {150, 104, 48};
-static const Col GLASS_SHEEN = {168, 224, 240};
-static const Col CERAMIC     = {188, 178, 168};
+static const Col OBSIDIAN    = {10, 14, 24};
+static const Col OBSIDIAN_HI = {30, 42, 60};
+static const Col OBSIDIAN_LO = {5, 8, 14};
+static const Col KEYLIGHT    = {222, 240, 250};
+// Architecture bounce is cold in the new direction; warm light is reserved for
+// AMBER/GOLD interactables.  Name kept for source compatibility.
+static const Col RIMWARM     = {176, 190, 204};
+static const Col SHADOW_C    = {3, 5, 12};
+static const Col AO_C        = {2, 4, 9};
+static const Col AMBER       = {246, 198, 124};
+static const Col AMBER_HI    = {255, 238, 198};
+static const Col AMBER_LO    = {132, 92, 44};
+static const Col GLASS_SHEEN = {160, 214, 232};
+static const Col CERAMIC     = {174, 184, 192};
 
 // ---- Small math helpers -----------------------------------------------------
 static inline int pclampI(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -103,20 +130,20 @@ static inline unsigned int phashU(unsigned int x) { return ArtFX::hashU(x); }
 static inline double phash01(unsigned int x) { return (double)(ArtFX::hashU(x) & 0xFFFFu) / 65535.0; }
 static inline Col shardAccent(int idx) {
     switch (((idx % 4) + 4) % 4) {
-        case 1: return ROSE;
-        case 2: return VIOLET_HI;
-        case 3: return GOLD;
-        default: return CYAN;
+        case 1: return AMBER;
+        case 2: return CYAN_HI;
+        case 3: return VIOLET_HI;
+        default: return AMBER_HI;
     }
 }
-// Prismatic ramp: 0 cyan -> 0.22 cyan-white -> 0.42 violet -> 0.62 rose -> 0.82 gold -> 1 cyan
+// Prism ramp (restrained): ice-cyan core -> cyan-white -> pale violet -> ice-white -> cyan.
+// The prism cannon stays prismatic, but no longer sprays five saturated hues.
 static inline Col prismRamp(double t) {
     t = t - std::floor(t);
-    if (t < 0.2) return mixCol(CYAN, CYAN_HI, t / 0.2);
-    if (t < 0.4) return mixCol(CYAN_HI, VIOLET_HI, (t - 0.2) / 0.2);
-    if (t < 0.6) return mixCol(VIOLET_HI, ROSE_HI, (t - 0.4) / 0.2);
-    if (t < 0.8) return mixCol(ROSE_HI, GOLD_HI, (t - 0.6) / 0.2);
-    return mixCol(GOLD_HI, CYAN_HI, (t - 0.8) / 0.2);
+    if (t < 0.28) return mixCol(CYAN, CYAN_HI, t / 0.28);
+    if (t < 0.5) return mixCol(CYAN_HI, VIOLET_HI, (t - 0.28) / 0.22);
+    if (t < 0.72) return mixCol(VIOLET_HI, SILVER_HI, (t - 0.5) / 0.22);
+    return mixCol(SILVER_HI, CYAN_HI, (t - 0.72) / 0.28);
 }
 
 // RAII blend guard: public entry points draw with normal alpha blending.
@@ -246,9 +273,17 @@ static inline void diamondO(SDL_Renderer* r, double cx, double cy, double hw, do
     ch3::diamondOutline(r, cx, cy, hw, hh, c.r, c.g, c.b, a);
 }
 
+// Global restraint (2026-12-26 art direction): additive light is ~40% quieter
+// across Chapter 3 so only focal interactables / hazards compete for attention.
+// Focal elements can opt back into full strength with glowKey()/starKey().
+static const double GLOW_RESTRAINT = 0.62;
+static const double STAR_RESTRAINT = 0.58;
+
 // Additive soft radial glow (layered ellipses, ADD blend).
 static inline void glow(SDL_Renderer* r, double cx, double cy, double rad, const Col& c, int a = 255, double squashY = 1.0) {
     if (!r || rad <= 1.0 || a <= 0) return;
+    a = (int)(a * GLOW_RESTRAINT);
+    if (a <= 0) return;
     SDL_BlendMode prev;
     SDL_GetRenderDrawBlendMode(r, &prev);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_ADD);
@@ -264,9 +299,18 @@ static inline void glow(SDL_Renderer* r, double cx, double cy, double rad, const
     SDL_SetRenderDrawBlendMode(r, prev);
 }
 
+// Focal-strength glow (unrestrained): for the few key beats that must stay
+// bright against the calmer scene (prompted object, hit flash, eyes, beam core).
+static inline void glowKey(SDL_Renderer* r, double cx, double cy, double rad, const Col& c, int a = 255, double squashY = 1.0) {
+    int boosted = (int)(a / GLOW_RESTRAINT);
+    glow(r, cx, cy, rad, c, boosted > 255 ? 255 : boosted, squashY);
+}
+
 // Four-point glint (additive).
 static inline void star(SDL_Renderer* r, double x, double y, double rad, const Col& c, int a = 255, double rot = 0.0) {
     if (!r || rad <= 0.8 || a <= 0) return;
+    a = (int)(a * STAR_RESTRAINT);
+    if (a <= 0) return;
     SDL_BlendMode prev;
     SDL_GetRenderDrawBlendMode(r, &prev);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_ADD);
@@ -286,6 +330,11 @@ static inline void star(SDL_Renderer* r, double x, double y, double rad, const C
     setCol(r, WHITE, a);
     SDL_RenderDrawPoint(r, (int)std::lround(x), (int)std::lround(y));
     SDL_SetRenderDrawBlendMode(r, prev);
+}
+
+static inline void starKey(SDL_Renderer* r, double x, double y, double rad, const Col& c, int a = 255, double rot = 0.0) {
+    int boosted = (int)(a / STAR_RESTRAINT);
+    star(r, x, y, rad, c, boosted > 255 ? 255 : boosted, rot);
 }
 
 // Vertical gradient strip (top color -> bottom color), integer x/y/w/h.
@@ -741,16 +790,17 @@ static inline void drawHeartIcon(SDL_Renderer* r, double cx, double cy, int cell
 static inline void drawSmallKeyIcon(SDL_Renderer* r, double cx, double cy, double sc, bool filled, int alpha, double pulse = 0.0) {
     if (alpha <= 0) return;
     int a = pclampI(alpha, 0, 255);
-    Col body = filled ? SILVER_HI : Col{64, 78, 92};
-    Col dark = filled ? SILVER_LO : Col{40, 50, 62};
-    Col gem = filled ? CYAN : Col{34, 58, 68};
+    // Interactive/collectible = warm champagne-amber (matches the HUD key language).
+    Col body = filled ? GOLD_HI : Col{78, 70, 58};
+    Col dark = filled ? GOLD_LO : Col{46, 42, 36};
+    Col gem = filled ? AMBER_HI : Col{48, 44, 38};
     double s = sc;
     // bow ring
     ringC(r, cx, cy - 5.4 * s, 3.6 * s, dark, a, 18);
     ringC(r, cx, cy - 5.4 * s, 2.7 * s, body, a, 18);
     if (filled) {
         disc(r, cx, cy - 5.4 * s, 1.5 * s, gem, a);
-        glow(r, cx, cy - 5.4 * s, 7.0 * s, CYAN, (int)(90 + pulse * 80), 1.0);
+        glow(r, cx, cy - 5.4 * s, 7.0 * s, AMBER, (int)(90 + pulse * 80), 1.0);
     }
     // shaft + crossguard + teeth
     thickC(r, cx, cy - 1.6 * s, cx, cy + 7.6 * s, 2.2 * s, dark, a);
@@ -758,10 +808,10 @@ static inline void drawSmallKeyIcon(SDL_Renderer* r, double cx, double cy, doubl
     thickC(r, cx - 2.0 * s, cy - 1.0 * s, cx + 2.0 * s, cy - 1.0 * s, 1.8 * s, body, a);
     fillR(r, (int)std::lround(cx + 0.6 * s), (int)std::lround(cy + 2.6 * s), (int)std::ceil(2.6 * s), (int)std::ceil(1.8 * s), body, a);
     fillR(r, (int)std::lround(cx + 0.6 * s), (int)std::lround(cy + 5.4 * s), (int)std::ceil(2.2 * s), (int)std::ceil(1.8 * s), body, a);
-    if (filled) star(r, cx - 1.0 * s, cy - 7.2 * s, 2.4 * s, CYAN_HI, (int)(120 + pulse * 100));
+    if (filled) star(r, cx - 1.0 * s, cy - 7.2 * s, 2.4 * s, AMBER_HI, (int)(120 + pulse * 100));
 }
 
-// Ornate Big Key (rose-gold bow with mirror-eye gem).
+// Ornate Big Key (champagne-gold bow with mirror-eye gem) — collectible = amber.
 static inline void drawBigKeyIcon(SDL_Renderer* r, double cx, double cy, double sc, bool filled, int alpha, double pulse = 0.0) {
     if (alpha <= 0) return;
     int a = pclampI(alpha, 0, 255);
@@ -769,16 +819,16 @@ static inline void drawBigKeyIcon(SDL_Renderer* r, double cx, double cy, double 
     Col gold = filled ? GOLD_HI : Col{74, 68, 60};
     Col goldD = filled ? GOLD_LO : Col{42, 40, 38};
     Col goldM = filled ? GOLD : Col{56, 52, 46};
-    Col gem = filled ? CYAN : Col{36, 56, 62};
+    Col gem = filled ? AMBER_HI : Col{48, 44, 38};
     // ornate bow: crown + ring
     ringC(r, cx, cy - 5.2 * s, 5.2 * s, goldD, a, 20);
     ringC(r, cx, cy - 5.2 * s, 4.2 * s, goldM, a, 20);
     ringC(r, cx, cy - 5.2 * s, 3.0 * s, goldD, a, 20);
     diamond(r, cx, cy - 5.2 * s, 2.5 * s, 3.2 * s, gem, a);
     if (filled) {
-        diamond(r, cx, cy - 5.2 * s, 1.2 * s, 1.7 * s, CYAN_HI, a);
+        diamond(r, cx, cy - 5.2 * s, 1.2 * s, 1.7 * s, WHITE, a);
         glow(r, cx, cy - 5.2 * s, 11.0 * s, GOLD, (int)(90 + pulse * 80), 1.0);
-        glow(r, cx, cy - 5.2 * s, 6.0 * s, CYAN, (int)(80 + pulse * 70), 1.0);
+        glow(r, cx, cy - 5.2 * s, 6.0 * s, AMBER, (int)(80 + pulse * 70), 1.0);
     }
     // crown spikes on bow
     for (int i = -1; i <= 1; ++i) {
@@ -797,15 +847,17 @@ static inline void drawBigKeyIcon(SDL_Renderer* r, double cx, double cy, double 
     if (filled) star(r, cx + 3.2 * s, cy - 11.0 * s, 3.0 * s, GOLD_HI, (int)(140 + pulse * 110));
 }
 
-// Prismatic shard crystal (pickup / slot).  phase animates the glints.
+// Prismatic energy shard (collectible pickup / chest reward).  phase animates the
+// glints.  Collectible = warm ivory-amber on the lit facet + ice-violet on the
+// shadow facet, so pickups stay semantically warm against cold architecture.
 static inline void drawPrismShard(SDL_Renderer* r, double cx, double cy, double size, double phase,
                                   int alpha = 255, int glowA = 170) {
     if (alpha <= 0) return;
     int a = pclampI(alpha, 0, 255);
     double hw = size * 0.56, hh = size;
     if (glowA > 0) {
-        glow(r, cx, cy, size * 2.5, CYAN, (int)(glowA * 0.75 * a / 255));
-        glow(r, cx, cy, size * 1.7, ROSE, (int)(glowA * 0.42 * a / 255));
+        glow(r, cx, cy, size * 2.5, CYAN, (int)(glowA * 0.62 * a / 255));
+        glow(r, cx, cy, size * 1.7, AMBER, (int)(glowA * 0.55 * a / 255));
     }
     // main crystal body: kite
     SDL_Point body[4] = {
@@ -814,11 +866,11 @@ static inline void drawPrismShard(SDL_Renderer* r, double cx, double cy, double 
         {(int)std::lround(cx), (int)std::lround(cy + hh)},
         {(int)std::lround(cx - hw), (int)std::lround(cy - hh * 0.12)}
     };
-    // left facet (violet-cyan), right facet (rose-gold)
+    // left facet (violet-cyan), right facet (warm ivory-amber = collectible)
     SDL_Point lf[3] = {body[0], body[3], body[2]};
     SDL_Point rf[3] = {body[0], body[1], body[2]};
     polyC(r, lf, 3, mixCol(CYAN, VIOLET, 0.50), (int)(a * 0.92));
-    polyC(r, rf, 3, mixCol(CYAN, ROSE, 0.55), (int)(a * 0.92));
+    polyC(r, rf, 3, mixCol(AMBER_HI, WHITE, 0.38), (int)(a * 0.94));
     // inner bright core facet
     SDL_Point cf[3] = {
         {(int)std::lround(cx), (int)std::lround(cy - hh * 0.86)},
@@ -842,7 +894,7 @@ static inline void drawPrismShard(SDL_Renderer* r, double cx, double cy, double 
     star(r, cx + std::cos(ang) * hw * 1.55, cy - hh * 0.35 + std::sin(ang) * hw * 0.8, size * 0.42,
          CYAN_HI, (int)(a * (0.55 + 0.35 * std::sin(phase * 3.1))));
     star(r, cx - std::cos(ang + 1.3) * hw * 1.25, cy + hh * 0.25 + std::sin(ang + 1.3) * hw * 0.6, size * 0.30,
-         ROSE_HI, (int)(a * (0.45 + 0.3 * std::sin(phase * 2.3 + 1.0))));
+         AMBER_HI, (int)(a * (0.45 + 0.3 * std::sin(phase * 2.3 + 1.0))));
 }
 
 // HUD shard socket (diamond socket + prismatic crystal if filled).
@@ -1331,8 +1383,10 @@ static inline void drawLockOn(SDL_Renderer* r, const ch3::Ch3View& v) {
     const bool echo = (lk.targetIsEcho != 0) || (lk.targetKind == ch3::LT_CLONE);
     const bool boss = (lk.targetKind == ch3::LT_BOSS);
     const bool chain = (lk.chain != 0) || (lk.chainFlash > 0);
-    Col base = echo ? VIOLET : (boss ? ROSE : CYAN);
-    Col hi = echo ? VIOLET_HI : (boss ? ROSE_HI : CYAN_HI);
+    // Lock-on is an interaction: enemies read cyan, the boss reads champagne-amber,
+    // echoes read violet, chain-lock warms toward gold.  (ROSE* is cold structure now.)
+    Col base = echo ? VIOLET : (boss ? GOLD : CYAN);
+    Col hi = echo ? VIOLET_HI : (boss ? AMBER_HI : CYAN_HI);
     if (chain) { base = mixCol(base, GOLD, 0.6); hi = mixCol(hi, GOLD_HI, 0.6); }
 
     // ---- no active lock: search ring / lock-lost feedback -------------------
@@ -1390,7 +1444,7 @@ static inline void drawLockOn(SDL_Renderer* r, const ch3::Ch3View& v) {
             for (int i = 0; i < 4; ++i) {
                 double a = i * (ch3::PI / 2.0) + 0.45;
                 lineC(r, tx + std::cos(a) * 20.0, ty + std::sin(a) * 20.0,
-                      tx + std::cos(a) * 28.0, ty + std::sin(a) * 28.0, ROSE, (int)(130 + 80 * p));
+                      tx + std::cos(a) * 28.0, ty + std::sin(a) * 28.0, AMBER_HI, (int)(130 + 80 * p));
             }
             glow(r, tx, ty, 26.0, CRIMSON, (int)(40 + 30 * p));
         }
@@ -1488,7 +1542,7 @@ static inline void drawLockOn(SDL_Renderer* r, const ch3::Ch3View& v) {
         // 3D recessed track: dark outer rim, inner shadow, bevel highlights
         ringC(r, tx, ty, cr + 3.2, Col{5, 8, 14}, 210, 44);
         ringC(r, tx, ty, cr + 2.0, Col{30, 38, 52}, 230, 44);
-        ringC(r, tx, ty, cr + 1.0, ROSE_LO, 170, 44);
+        ringC(r, tx, ty, cr + 1.0, FRAME_LO, 170, 44);
         ringC(r, tx, ty, cr, INK, 225, 44);
         ringC(r, tx, ty, cr - 1.6, Col{18, 26, 38}, 210, 44);
         const int SEGS = 12;
@@ -1551,7 +1605,7 @@ static inline void drawLockOn(SDL_Renderer* r, const ch3::Ch3View& v) {
             int nx = (int)tx - nw / 2;
             int ny = (int)(ty - R * 1.62 - 26.0);
             if (ny < 62) ny = (int)(ty + R * 1.62 + 16.0);
-            Col nc = echo ? VIOLET_HI : (boss ? ROSE_HI : SILVER_HI);
+            Col nc = echo ? VIOLET_HI : (boss ? AMBER_HI : SILVER_HI);
             if (chain) nc = mixCol(nc, GOLD_HI, 0.55);
             // 3D smoked-glass target card with bevel + rose-gold fittings
             glassBevel(r, nx - 13, ny - 7, nw + 26, 28, 238, echo ? VIOLET : (chain ? GOLD : base), 7.0);
@@ -1590,13 +1644,13 @@ static inline void drawLockOn(SDL_Renderer* r, const ch3::Ch3View& v) {
                 int bw = 64, bh = 6;
                 int bx = (int)tx - bw / 2, by = (int)(ty + R * 1.62 + 10.0);
                 fillR(r, bx - 3, by - 3, bw + 6, bh + 6, Col{8, 11, 18}, 235);
-                boxR(r, bx - 3, by - 3, bw + 6, bh + 6, ROSE_LO, 225);
+                boxR(r, bx - 3, by - 3, bw + 6, bh + 6, FRAME_LO, 225);
                 fillR(r, bx - 3, by - 3, bw + 6, 1, KEYLIGHT, 95);
                 fillR(r, bx - 3, by + bh + 2, bw + 6, 1, SHADOW_C, 220);
                 int fw = (int)((double)bw * hp / (double)mh);
                 fillR(r, bx, by, fw, bh, CRIMSON, 255);
                 fillR(r, bx, by, fw, 2, CRIMSON_HI, 230);
-                fillR(r, bx + fw - 2, by, 2, bh, ROSE_HI, 200);
+                fillR(r, bx + fw - 2, by, 2, bh, AMBER_HI, 200);
             }
         }
 
@@ -1655,8 +1709,8 @@ static inline void drawPrismBeam(SDL_Renderer* r, const ch3::Ch3View& v) {
     if (env <= 0.01) return;
 
     const bool chain = (b.chain != 0);
-    const Col accA = chain ? GOLD : ROSE;
-    const Col accB = chain ? ROSE_HI : VIOLET_HI;
+    const Col accA = chain ? GOLD : CYAN_HI;
+    const Col accB = chain ? GOLD_HI : VIOLET_HI;
     const Col accC = chain ? GOLD_HI : CYAN_HI;
     const double x0 = b.x0, y0 = b.y0, x1 = b.x1, y1 = b.y1;
     double dx = x1 - x0, dy = y1 - y0;
@@ -1676,14 +1730,14 @@ static inline void drawPrismBeam(SDL_Renderer* r, const ch3::Ch3View& v) {
             SDL_BlendMode prev;
             SDL_GetRenderDrawBlendMode(r, &prev);
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_ADD);
-            setCol(r, mixCol(CYAN, ROSE_HI, 0.35), (int)(16 * flash));
+            setCol(r, mixCol(CYAN, AMBER_HI, 0.35), (int)(16 * flash));
             SDL_Rect full = {0, 56, 800, 508};
             SDL_RenderFillRect(r, &full);
             SDL_SetRenderDrawBlendMode(r, prev);
         }
         // chromatic ghost lines offset perpendicular
         double go = 3.0 + 2.0 * p;
-        addLine(r, x0 + nx * go, y0 + ny * go, x1 + nx * go, y1 + ny * go, ROSE, (int)(44 * env), 3.0);
+        addLine(r, x0 + nx * go, y0 + ny * go, x1 + nx * go, y1 + ny * go, AMBER, (int)(44 * env), 3.0);
         addLine(r, x0 - nx * go, y0 - ny * go, x1 - nx * go, y1 - ny * go, CYAN, (int)(52 * env), 3.0);
     }
 
@@ -1709,7 +1763,7 @@ static inline void drawPrismBeam(SDL_Renderer* r, const ch3::Ch3View& v) {
 
     // ---- refracted prism ribbons along the beam ------------------------------
     {
-        static const Col RIB[3] = {{255, 186, 170}, {188, 250, 255}, {206, 180, 255}};
+        static const Col RIB[3] = {{255, 224, 172}, {188, 250, 255}, {206, 180, 255}};
         const int SAMPLES = 16;
         for (int rib = 0; rib < 3; ++rib) {
             double prevX = 0.0, prevY = 0.0;
@@ -1733,7 +1787,7 @@ static inline void drawPrismBeam(SDL_Renderer* r, const ch3::Ch3View& v) {
     {
         double ma = env * (0.75 + 0.5 * flash);
         glow(r, x0, y0, 34.0 + 10.0 * flash, CYAN_HI, (int)(120 * ma));
-        glow(r, x0, y0, 24.0, ROSE, (int)(80 * ma));
+        glow(r, x0, y0, 24.0, AMBER, (int)(80 * ma));
         glow(r, x0, y0, 18.0, VIOLET_HI, (int)(70 * ma));
         disc(r, x0, y0, 4.0 + 2.5 * flash, WHITE, (int)(240 * ma));
         star(r, x0, y0, 14.0 + 8.0 * flash, CYAN_HI, (int)(230 * ma), age * 0.12);
@@ -1768,7 +1822,7 @@ static inline void drawPrismBeam(SDL_Renderer* r, const ch3::Ch3View& v) {
         double r3 = 14.0 + age * 3.3;
         ringC(r, ix, iy, r3, accB, (int)(150 * (1.0 - p) * ia), 44);
         // chromatic split rings
-        ringC(r, ix + 2.4, iy + 1.4, r1 + 1.0, ROSE, (int)(150 * (1.0 - p) * ia), 36);
+        ringC(r, ix + 2.4, iy + 1.4, r1 + 1.0, AMBER, (int)(150 * (1.0 - p) * ia), 36);
         ringC(r, ix - 2.4, iy - 1.4, r1 + 1.0, CYAN, (int)(160 * (1.0 - p) * ia), 36);
 
         // radial starburst spikes (two rotated passes for prismatic feel)
@@ -1819,7 +1873,7 @@ static inline void drawPrismBeam(SDL_Renderer* r, const ch3::Ch3View& v) {
         ellipseC(r, ix + 6, iy + 18, 34 * (0.5 + 0.5 * env), 12 * (0.5 + 0.5 * env), SHADOW_C, (int)(95 * env));
         ellipseC(r, ix + 3, iy + 16, 22 * (0.5 + 0.5 * env), 8 * (0.5 + 0.5 * env), Col{44, 22, 16}, (int)(110 * env));
         ellRingC(r, ix, iy + 16, (30 + 40 * p) * env, (11 + 14 * p) * env, accC, (int)(150 * env * (1 - p * 0.5)), 2.4, 32);
-        ellRingC(r, ix, iy + 16, (18 + 26 * p) * env, (7 + 9 * p) * env, ROSE_HI, (int)(120 * env * (1 - p * 0.5)), 1.8, 28);
+        ellRingC(r, ix, iy + 16, (18 + 26 * p) * env, (7 + 9 * p) * env, AMBER_HI, (int)(120 * env * (1 - p * 0.5)), 1.8, 28);
         // ground ring (flattened ellipse) at the impact
         ellipseC(r, ix, iy + 10.0, 14.0 + 24.0 * p, 5.0 + 8.0 * p, accB, (int)(90 * (1.0 - p) * ia));
         ellipseC(r, ix, iy + 10.0, 10.0 + 16.0 * p, 3.2 + 5.0 * p, accA, (int)(130 * (1.0 - p) * ia));
@@ -1846,111 +1900,102 @@ static inline void drawPrismBeam(SDL_Renderer* r, const ch3::Ch3View& v) {
 // (namespace continues — HUD below)
 
 // ============================================================================
-//  HUD — 3D smoked-glass top bar (hearts / keys / big key / shards / room /
-//        cannon), 3D bottom hint strip (prompt plate with keycap chips,
-//        contextual lock line in boss mode, controls), room plaque toast.
+//  HUD — "HUNTRESS terminal, cold with warm focus" (2026-12-26 art direction)
+//    · top bar: calm ink-glass strip + cold steel hairline; red hearts in simple
+//      wells; amber keys / Big Key / shards (interactive / collectible); room
+//      code + name in ice-cyan / silver; cold prism-cannon instrument readout
+//      (amber = READY / chain, cyan = locking / search, crimson = lost / cool).
+//      No rose-gold bevels, jewels, gold studs or ornate frames.
+//    · bottom strip: dark glass prompt pill with amber keycap + amber prompt
+//      (interactive), restrained contextual lock line, cold control chips.
+//    · room toast: clean glass plaque, cold hairline rule, ice/cyan type.
 //  bossMode=true: only the left cluster + bottom strip are drawn; the region
 //  x >= 320, y < 56 is left empty for the cinema boss bar.
 // ============================================================================
 static inline void hudIconWell(SDL_Renderer* r, double cx, double cy, double w, double h, const Col& rim, int alpha = 255) {
     int x = (int)std::lround(cx - w * 0.5), y = (int)std::lround(cy - h * 0.5);
     int iw = (int)std::lround(w), ih = (int)std::lround(h);
-    // recessed socket: dark body, inner shadow top/left, lit bottom/right lip
+    // simple recessed socket: flat dark glass, one cold hairline; the rim only
+    // warms when the collectible in it is held.
     for (int yy = 0; yy < ih; ++yy) {
         double t = (double)yy / (double)std::max(1, ih - 1);
-        fillR(r, x, y + yy, iw, 1, mixCol(Col{10, 18, 28}, Col{4, 8, 14}, t), (int)(alpha * 0.94));
+        fillR(r, x, y + yy, iw, 1, mixCol(Col{14, 23, 34}, Col{6, 10, 17}, t), (int)(alpha * 0.92));
     }
-    fillR(r, x, y, iw, 1, SHADOW_C, (int)(alpha * 0.9));
-    fillR(r, x, y, 1, ih, SHADOW_C, (int)(alpha * 0.8));
-    fillR(r, x, y + ih - 1, iw, 1, SILVER_LO, (int)(alpha * 0.5));
-    fillR(r, x + iw - 1, y, 1, ih, SILVER_LO, (int)(alpha * 0.42));
-    fillR(r, x + 1, y + 1, iw - 2, 1, rim, (int)(alpha * 0.28));
-    fillR(r, x, y + ih - 2, iw, 1, rim, (int)(alpha * 0.34));
-    fillR(r, x + 1, y + 1, 2, 2, KEYLIGHT, (int)(alpha * 0.35));
-    // corner notches
-    fillR(r, x, y, 2, 2, INK, alpha);
-    fillR(r, x + iw - 2, y, 2, 2, INK, alpha);
-    fillR(r, x, y + ih - 2, 2, 2, INK, alpha);
-    fillR(r, x + iw - 2, y + ih - 2, 2, 2, INK, alpha);
+    fillR(r, x, y, iw, 1, SHADOW_C, (int)(alpha * 0.78));
+    fillR(r, x, y, 1, ih, SHADOW_C, (int)(alpha * 0.6));
+    boxR(r, x, y, iw, ih, mixCol(SILVER_LO, rim, 0.42), (int)(alpha * 0.40));
+    fillR(r, x + 1, y + ih - 1, iw - 2, 1, rim, (int)(alpha * 0.20));
 }
 
 static inline void hudDivider(SDL_Renderer* r, int x, int y0, int y1, bool warm = false) {
-    // 3D rose-gold divider bar with a diamond stud
-    vgrad(r, x - 1, y0, 3, y1 - y0, warm ? Col{88, 68, 60} : Col{66, 74, 90}, 255, Col{24, 24, 30}, 255);
-    fillR(r, x - 1, y0, 1, y1 - y0, ROSE_HI, 130);
-    fillR(r, x + 1, y0, 1, y1 - y0, SHADOW_C, 220);
-    diamond(r, x, (y0 + y1) / 2, 2.6, 3.0, warm ? ROSE : SILVER, 215);
-    diamond(r, x, (y0 + y1) / 2, 1.0, 1.2, WHITE, 200);
+    // quiet 1px cold rule between HUD clusters (no 3D bar, no diamond stud)
+    (void)warm;
+    fillR(r, x, y0, 1, y1 - y0, mixCol(STEEL, SILVER_LO, 0.35), 120);
+    fillR(r, x + 1, y0, 1, y1 - y0, SHADOW_C, 80);
 }
 
 static inline int drawKeycap(SDL_Renderer* r, const Font& f, int x, int y, const char* label, int alpha = 255) {
     int w = textW(label, 1) + 12;
-    // 3D keycap: drop shadow, domed body, top highlight, bottom shade, bevel rim
-    fillR(r, x + 1, y + 2, w, 17, SHADOW_C, (int)(alpha * 0.6));
+    // clean cold keycap: dark ink glass body, steel hairline, ice-white legend
+    fillR(r, x + 1, y + 2, w, 17, SHADOW_C, (int)(alpha * 0.5));
     for (int i = 0; i < 17; ++i) {
         double t = (double)i / 16.0;
-        fillR(r, x, y + i, w, 1, mixCol(Col{36, 46, 60}, Col{12, 18, 28}, t), (int)(alpha * 0.96));
+        fillR(r, x, y + i, w, 1, mixCol(Col{26, 38, 54}, Col{12, 18, 28}, t), (int)(alpha * 0.96));
     }
-    fillR(r, x + 1, y + 1, w - 2, 1, KEYLIGHT, (int)(alpha * 0.30));
-    fillR(r, x + 1, y + 2, w - 2, 1, SILVER_HI, (int)(alpha * 0.22));
-    fillR(r, x, y + 16, w, 1, ROSE_LO, (int)(alpha * 0.75));
-    fillR(r, x, y + 15, w, 1, SHADOW_C, (int)(alpha * 0.5));
-    boxR(r, x, y, w, 17, ROSE_LO, (int)(alpha * 0.9));
-    lineC(r, x + 1, y + 1, x + 1, y + 15, ROSE, (int)(alpha * 0.42));
-    lineC(r, x + w - 2, y + 1, x + w - 2, y + 15, SHADOW_C, (int)(alpha * 0.5));
-    fillR(r, x, y, 2, 2, Col{6, 10, 18}, alpha);
-    fillR(r, x + w - 2, y, 2, 2, Col{6, 10, 18}, alpha);
-    fillR(r, x, y + 15, 2, 2, Col{6, 10, 18}, alpha);
-    fillR(r, x + w - 2, y + 15, 2, 2, Col{6, 10, 18}, alpha);
+    fillR(r, x + 1, y + 1, w - 2, 1, KEYLIGHT, (int)(alpha * 0.22));
+    fillR(r, x, y + 16, w, 1, SILVER_LO, (int)(alpha * 0.55));
+    boxR(r, x, y, w, 17, STEEL, (int)(alpha * 0.72));
     text(r, f, label, x + 6, y + 4, 1, SILVER_HI, alpha, true);
     return w;
 }
 
-// Larger amber 3D keycap for the prompt plate (matches world keycap3D language).
+// Prompt keycap: clean amber interactive cap (the primary "you can act" signal).
 static inline int drawPromptKeycap(SDL_Renderer* r, const Font& f, int x, int y, const char* label, int alpha = 255) {
     int tw = textW(label, 2);
     int w = tw + 22, h = 24;
-    if (h > 24) h = 24;
-    // glow + shadow
-    glow(r, x + w * 0.5, y + h * 0.5, w * 0.72, AMBER, (int)(alpha * 0.34), 0.62);
-    fillR(r, x + 2, y + 3, w, h, SHADOW_C, (int)(alpha * 0.62));
+    // restrained warm halo + shadow
+    glow(r, x + w * 0.5, y + h * 0.5, w * 0.62, AMBER, (int)(alpha * 0.26), 0.62);
+    fillR(r, x + 2, y + 3, w, h, SHADOW_C, (int)(alpha * 0.55));
     for (int i = 0; i < h; ++i) {
         double t = (double)i / (h - 1);
-        fillR(r, x, y + i, w, 1, mixCol(Col{64, 46, 28}, Col{26, 18, 12}, t), alpha);
+        fillR(r, x, y + i, w, 1, mixCol(Col{52, 39, 22}, Col{22, 16, 10}, t), alpha);
     }
-    fillR(r, x, y, w, 1, AMBER_HI, (int)(alpha * 0.92));
-    fillR(r, x, y, 1, h, AMBER, (int)(alpha * 0.85));
-    fillR(r, x + w - 1, y, 1, h, AMBER_LO, (int)(alpha * 0.95));
+    fillR(r, x + 1, y + 1, w - 2, 1, AMBER_HI, (int)(alpha * 0.55));
     fillR(r, x, y + h - 1, w, 1, AMBER_LO, alpha);
-    fillR(r, x + 1, y + 1, w - 2, 2, WHITE, (int)(alpha * 0.24));
+    boxR(r, x, y, w, h, AMBER_HI, (int)(alpha * 0.92));
+    fillR(r, x + 1, y + 1, 2, h - 2, AMBER, (int)(alpha * 0.7));
     fillR(r, x, y, 2, 2, INK, alpha);
     fillR(r, x + w - 2, y, 2, 2, INK, alpha);
     fillR(r, x, y + h - 2, 2, 2, INK, alpha);
     fillR(r, x + w - 2, y + h - 2, 2, 2, INK, alpha);
-    text(r, f, label, x + 11 + 1, y + 6 + 1, 2, Col{14, 9, 4}, (int)(alpha * 0.92), false);
+    text(r, f, label, x + 11 + 1, y + 6 + 1, 2, Col{16, 10, 4}, (int)(alpha * 0.9), false);
     text(r, f, label, x + 11, y + 6, 2, AMBER_HI, alpha, false);
     return w;
 }
 
-static inline void drawHudControls(SDL_Renderer* r, const Font& f, int cx, int y, int alpha) {
+static inline void drawHudControls(SDL_Renderer* r, const Font& f, int cx, int y, int alpha, bool noUse = false) {
     // [WASD] MOVE   [SPACE] FIRE   [E] OPEN   [SHIFT] LOCK
     struct Chip { const char* key; const char* lbl; };
     static const Chip CH[4] = {
         {"WASD", "MOVE"}, {"SPACE", "FIRE"}, {"E", "OPEN"}, {"SHIFT", "LOCK"}
     };
+    // Boss mode: no chests/urns to open — drop the inapplicable [E] OPEN chip.
+    int order[4] = {0, 1, 2, 3};
+    int n = 4;
+    if (noUse) { order[0] = 0; order[1] = 1; order[2] = 3; n = 3; }
     int widths[4], labels[4];
     int total = 0;
-    for (int i = 0; i < 4; ++i) {
-        widths[i] = textW(CH[i].key, 1) + 12;
-        labels[i] = textW(CH[i].lbl, 1);
+    for (int i = 0; i < n; ++i) {
+        widths[i] = textW(CH[order[i]].key, 1) + 12;
+        labels[i] = textW(CH[order[i]].lbl, 1);
         total += widths[i] + 6 + labels[i];
-        if (i < 3) total += 16;
+        if (i < n - 1) total += 16;
     }
     int x = cx - total / 2;
-    for (int i = 0; i < 4; ++i) {
-        x += drawKeycap(r, f, x, y, CH[i].key, alpha);
+    for (int i = 0; i < n; ++i) {
+        x += drawKeycap(r, f, x, y, CH[order[i]].key, alpha);
         x += 6;
-        text(r, f, CH[i].lbl, x, y + 5, 1, mixCol(SILVER, SILVER_HI, 0.4), alpha, true);
+        text(r, f, CH[order[i]].lbl, x, y + 5, 1, mixCol(SILVER, SILVER_HI, 0.35), alpha, true);
         x += labels[i] + 16;
     }
 }
@@ -1959,14 +2004,16 @@ static inline void drawHudCannonPanel(SDL_Renderer* r, const Font& f, const ch3:
     const ch3::Ch3LockView& lk = v.lock;
     const int anim = v.animTimer;
     const int bx = 552, bw = 234;
-    // status LED + header
-    Col hc = v.hasCannon ? CYAN : SILVER_LO;
+    // status LED + header (cold instrument readout)
+    Col hc = v.hasCannon ? mixCol(SILVER, STEEL, 0.45) : SILVER_LO;
     {
         double led = 0.5 + 0.5 * std::sin(anim * 0.14);
-        Col lc = !v.hasCannon ? SILVER_LO : (lk.active ? (lk.timer >= ch3::LOCK_FRAMES ? GOLD_HI : CYAN_HI) : (lk.cooldown > 0 ? ROSE : CYAN));
-        glow(r, bx - 7, 16, 8, lc, (int)(70 + 60 * led));
-        disc(r, bx - 7, 16, 2.6, lc, 240);
-        disc(r, bx - 8, 15, 1.0, WHITE, 220);
+        Col lc = !v.hasCannon ? SILVER_LO
+               : (lk.active ? (lk.timer >= ch3::LOCK_FRAMES ? GOLD_HI : CYAN_HI)
+                            : (lk.cooldown > 0 ? CRIMSON : CYAN));
+        glow(r, bx - 7, 16, 8, lc, (int)(32 + 28 * led));
+        disc(r, bx - 7, 16, 2.2, lc, 230);
+        disc(r, bx - 8, 15, 0.8, WHITE, 200);
     }
     text(r, f, "PRISM CANNON", bx, 11, 1, hc, 255, true);
     char st[48];
@@ -1993,7 +2040,7 @@ static inline void drawHudCannonPanel(SDL_Renderer* r, const Font& f, const ch3:
         }
     } else if (lk.cooldown > 0) {
         snprintf(st, sizeof(st), "RECHARGING");
-        sc = ROSE;
+        sc = mixCol(CRIMSON, SILVER, 0.42);
     } else if (lk.suppressed) {
         snprintf(st, sizeof(st), "LOCK LOST");
         sc = CRIMSON_HI;
@@ -2002,25 +2049,18 @@ static inline void drawHudCannonPanel(SDL_Renderer* r, const Font& f, const ch3:
         sc = CYAN;
     } else {
         snprintf(st, sizeof(st), "HOLD SHIFT");
-        sc = mixCol(SILVER, CYAN, 0.35);
+        sc = mixCol(SILVER, CYAN, 0.12);
     }
     textR(r, f, st, bx + bw, 11, 1, sc, 255, true);
 
-    // ---- 3D prismatic charge bar: recessed well + beveled segments ----
+    // ---- cold instrument charge bar: 1px steel frame + dark recess, 20 segments ----
     const int by = 23, bh = 11;
-    // well: outer rose-gold bezel + dark recess (inner shadow top/left, lit bottom/right)
-    fillR(r, bx - 2, by - 2, bw + 4, bh + 4, Col{10, 14, 22}, 250);
-    boxR(r, bx - 2, by - 2, bw + 4, bh + 4, ROSE_LO, 225);
-    fillR(r, bx - 2, by - 2, bw + 4, 1, ROSE_HI, 150);
-    fillR(r, bx - 2, by - 2, 1, bh + 4, KEYLIGHT, 90);
-    fillR(r, bx - 2, by + bh + 1, bw + 4, 1, SHADOW_C, 230);
-    fillR(r, bx + bw + 1, by - 2, 1, bh + 4, SHADOW_C, 230);
+    fillR(r, bx - 1, by - 1, bw + 2, bh + 2, Col{6, 10, 17}, 235);
+    boxR(r, bx - 1, by - 1, bw + 2, bh + 2, STEEL, 76);
     for (int i = 0; i < bh; ++i) {
         double t = (double)i / (bh - 1);
-        fillR(r, bx, by + i, bw, 1, mixCol(Col{5, 9, 16}, Col{10, 17, 27}, t), 255);
+        fillR(r, bx, by + i, bw, 1, mixCol(Col{4, 7, 12}, Col{8, 13, 21}, t), 255);
     }
-    fillR(r, bx, by, bw, 1, SHADOW_C, 240);
-    fillR(r, bx, by, 1, bh, SHADOW_C, 220);
     const int SEG = 20;
     double segW = (double)(bw - 2) / SEG;
     double frac = 0.0;
@@ -2033,9 +2073,9 @@ static inline void drawHudCannonPanel(SDL_Renderer* r, const Font& f, const ch3:
 
     auto segFill = [&](int sx, int sw, int sy, int sh, const Col& c, int a, bool brightTop) {
         if (sw < 1 || sh < 2) return;
-        fillR(r, sx, sy, sw, sh, shadeCol(c, 0.45), a);
+        fillR(r, sx, sy, sw, sh, shadeCol(c, 0.46), a);
         fillR(r, sx, sy + 1, sw, sh - 3 > 0 ? sh - 3 : 1, c, a);
-        if (brightTop) fillR(r, sx, sy + 1, sw, 1, mixCol(c, WHITE, 0.72), (int)(a * 0.92));
+        if (brightTop) fillR(r, sx, sy + 1, sw, 1, mixCol(c, WHITE, 0.66), (int)(a * 0.9));
         fillR(r, sx, sy + sh - 1, sw, 1, shadeCol(c, 0.32), a);
     };
     for (int i = 0; i < SEG; ++i) {
@@ -2043,52 +2083,48 @@ static inline void drawHudCannonPanel(SDL_Renderer* r, const Font& f, const ch3:
         int sw = (int)segW - 2;
         if (sw < 1) sw = 1;
         double fg = ch3::clamp01(frac * SEG - i);
+        double segT = (SEG > 1) ? (double)i / (double)(SEG - 1) : 0.0;
         if (mode == 5) {
-            fillR(r, sx, by + 2, sw, bh - 4, Col{11, 19, 29}, 255);
-            fillR(r, sx, by + 2, sw, 1, SILVER_LO, 60);
-            if ((i % 5) == 2) fillR(r, sx + sw / 2, by + 4, 2, bh - 8, ROSE_LO, 120);
+            // empty offline bar: just quiet segment gaps over the dark recess
+            fillR(r, sx + sw, by + 2, 1, bh - 4, Col{3, 5, 8}, 255);
         } else if (mode == 3) {
-            fillR(r, sx, by + 2, sw, bh - 4, Col{12, 20, 30}, 255);
-            if (fg > 0.02) segFill(sx, (int)(sw * fg + 0.5), by + 2, bh - 4, ROSE, 235, true);
+            fillR(r, sx, by + 2, sw, bh - 4, Col{10, 15, 23}, 255);
+            if (fg > 0.02) segFill(sx, (int)(sw * fg + 0.5), by + 2, bh - 4, mixCol(CRIMSON, CRIMSON_LO, 0.42), 220, true);
         } else if (mode == 2) {
             double pu = 0.5 + 0.5 * std::sin(anim * 0.42);
-            Col c = prismRamp(anim * 0.014 + i / (double)SEG);
-            segFill(sx, sw, by + 2, bh - 4, c, (int)(235 + 20 * pu), true);
+            Col c = mixCol(AMBER, GOLD_HI, 0.35 + 0.35 * pu);
+            c = mixCol(c, AMBER_HI, segT * 0.55);
+            segFill(sx, sw, by + 2, bh - 4, c, (int)(238 + 14 * pu), true);
         } else if (mode == 1) {
             if (fg > 0.02) {
-                Col c = prismRamp(i / (double)SEG + anim * 0.004);
-                if (lk.chain) c = mixCol(c, GOLD_HI, 0.4);
-                segFill(sx, (int)(sw * fg + 0.5), by + 2, bh - 4, c, 255, true);
+                // charging = cyan; chain charge = amber (matches READY / chain status)
+                Col c = lk.chain ? mixCol(AMBER, GOLD_HI, segT) : mixCol(CYAN, CYAN_HI, segT);
+                segFill(sx, (int)(sw * fg + 0.5), by + 2, bh - 4, c, 245, true);
             } else {
-                fillR(r, sx, by + 2, sw, bh - 4, Col{11, 19, 29}, 255);
-                fillR(r, sx, by + 2, sw, 1, SILVER_LO, 44);
+                fillR(r, sx, by + 2, sw, bh - 4, Col{9, 16, 25}, 255);
+                fillR(r, sx, by + 2, sw, 1, SILVER_LO, 28);
             }
         } else if (mode == 4) {
             double sh = 0.5 + 0.5 * std::sin(anim * 0.16 - i * 0.55);
-            fillR(r, sx, by + 2, sw, bh - 4, Col{12, 26, 38}, 255);
-            fillR(r, sx, by + 2, sw, bh - 4, CYAN, (int)(26 + 42 * sh));
-            fillR(r, sx, by + 2, sw, 1, CYAN_HI, (int)(50 + 60 * sh));
+            fillR(r, sx, by + 2, sw, bh - 4, Col{9, 20, 30}, 255);
+            fillR(r, sx, by + 2, sw, bh - 4, CYAN, (int)(18 + 34 * sh));
+            fillR(r, sx, by + 2, sw, 1, CYAN_HI, (int)(42 + 52 * sh));
         } else {
-            fillR(r, sx, by + 2, sw, bh - 4, Col{13, 24, 36}, 255);
-            fillR(r, sx, by + 2, sw, 1, SILVER_LO, 55);
-            double sh = std::sin(anim * 0.07 - i * 0.32);
-            if (sh > 0.7) fillR(r, sx, by + 2, sw, bh - 4, CYAN_LO, (int)(40 + 50 * (sh - 0.7) / 0.3));
+            // idle: quiet segment gaps only (no bright segment caps)
+            fillR(r, sx + sw, by + 2, 1, bh - 4, Col{3, 5, 8}, 255);
         }
     }
-    // glass reflection over the bar
-    fillR(r, bx + 2, by + 1, bw - 4, 1, WHITE, 40);
     // tick marks under the bar
-    for (int i = 0; i <= 4; ++i) fillR(r, bx + (int)(i * (bw - 1) / 4.0), by + bh + 2, 1, 2, SILVER_LO, 120);
+    for (int i = 0; i <= 2; ++i) fillR(r, bx + (int)(i * (bw - 1) / 2.0), by + bh + 2, 1, 2, SILVER_LO, 70);
     if (mode == 1 || mode == 2) {
-        // leading spark + glow
+        // leading edge: clean 2px tick + restrained halo (no star / rainbow)
         int lx = bx + 2 + (int)(frac * (bw - 4));
-        Col lc = (mode == 2) ? GOLD_HI : prismRamp(frac + anim * 0.01);
-        glow(r, lx, by + bh * 0.5, 16.0, lc, mode == 2 ? 170 : 120, 0.8);
-        star(r, lx, by + bh * 0.5, 5.5, lc, 230);
+        Col lc = (mode == 2) ? GOLD_HI : (lk.chain ? GOLD_HI : CYAN_HI);
+        glow(r, lx, by + bh * 0.5, 11.0, lc, mode == 2 ? 82 : 58, 0.8);
+        fillR(r, lx - 1, by + 1, 2, bh - 2, mixCol(lc, WHITE, 0.55), 235);
         if (mode == 2) {
             double pu = 0.5 + 0.5 * std::sin(anim * 0.42);
-            boxR(r, bx - 3, by - 3, bw + 6, bh + 6, GOLD_HI, (int)(70 + 100 * pu));
-            fillR(r, bx - 2, by - 2, bw + 4, 1, WHITE, (int)(60 + 60 * pu));
+            boxR(r, bx - 2, by - 2, bw + 4, bh + 4, GOLD_HI, (int)(48 + 74 * pu));
         }
     }
     // row 3: helper text
@@ -2099,57 +2135,53 @@ static inline void drawHudCannonPanel(SDL_Renderer* r, const Font& f, const ch3:
         if (lk.timer >= ch3::LOCK_FRAMES) { hint = "TARGET LOCKED - FIRE"; hcol = GOLD_HI; }
         else if (lk.chain) { hint = "CHAIN LOCK - HOLD SHIFT"; hcol = GOLD; }
         else { hint = "HOLD SHIFT - 2.0s CHARGE"; hcol = CYAN; }
-    } else if (lk.cooldown > 0) { hint = "PRISM CORE RECHARGING"; hcol = ROSE; }
+    } else if (lk.cooldown > 0) { hint = "PRISM CORE RECHARGING"; hcol = mixCol(CRIMSON, SILVER, 0.42); }
     else if (lk.suppressed) { hint = "RELEASE SHIFT TO RESET"; hcol = CRIMSON_HI; }
     else if (lk.search) { hint = "NO LOCK - FACE A TARGET"; hcol = CYAN; }
-    else { hint = "HOLD SHIFT TO LOCK  -  2.0s CHARGE"; hcol = mixCol(SILVER_LO, SILVER, 0.45); }
-    text(r, f, hint, bx, 39, 1, hcol, 235, true);
+    else { hint = "HOLD SHIFT TO LOCK  -  2.0s CHARGE"; hcol = mixCol(SILVER_LO, SILVER, 0.42); }
+    text(r, f, hint, bx, 39, 1, hcol, 218, true);
 }
 
 static inline void drawHudTopBar(SDL_Renderer* r, const Font& f, const ch3::Ch3View& v, bool bossMode) {
     const int anim = v.animTimer;
-    // backdrop: deep slate with a soft sculpted top sheen
-    vgrad(r, 0, 0, 800, 56, Col{8, 14, 24}, 252, Col{2, 5, 10}, 255);
-    glow(r, 400, -10, 420, CYAN_LO, 26, 0.42);
-    fillR(r, 0, 0, 800, 1, SILVER_HI, 36);
-    // 3D beveled smoked-glass panel (bevel, sheen, rose-gold fittings, rivets)
-    glassBevel(r, 8, 4, 784, 46, 255, ROSE, 11);
-    // accent hairline under the bar + center jewel
-    fillR(r, 16, 52, 296, 1, ROSE_LO, 185);
-    fillR(r, 490, 52, 294, 1, CYAN_LO, 170);
-    fillR(r, 336, 52, 128, 1, SILVER, 105);
-    diamond(r, 400, 52, 4.6, 3.4, GOLD, 215);
-    diamond(r, 400, 52, 1.8, 1.4, WHITE, 220);
+    // backdrop: calm ink-glass strip — subtle navy gradient + cold steel hairline.
+    // No bevels, rose-gold fittings, jewels, gold studs or ornate frames.
+    vgrad(r, 0, 0, 800, 56, Col{8, 13, 21}, 248, Col{3, 5, 9}, 255);
+    fillR(r, 0, 0, 800, 1, SILVER_HI, 20);
+    fillR(r, 0, 54, 800, 1, SHADOW_C, 150);
+    fillR(r, 0, 55, 800, 1, mixCol(STEEL, CYAN_LO, 0.35), 120);
+    fillR(r, 300, 55, 200, 1, CYAN, 52);
+    fillR(r, 360, 55, 80, 1, CYAN_HI, 82);
 
-    // ---- left: hearts --------------------------------------------------------
+    // ---- left: hearts (red pixel hearts in simple dark wells) ----
     int maxH = ch3::clampi(v.maxHp, 1, 8);
     int hp = ch3::clampi(v.hp, 0, maxH);
     double lowPulse = (hp <= 2) ? (0.5 + 0.5 * std::sin(anim * 0.24)) : 0.0;
     for (int i = 0; i < maxH && i < 6; ++i) {
         bool full = (i < hp);
         double hx = 28.0 + i * 19.0;
-        hudIconWell(r, hx, 26.5, 17, 17, full ? ROSE : SILVER_LO, 255);
-        if (full) glow(r, hx, 26.5, 10 + 4 * lowPulse, CRIMSON, (int)(40 + 50 * lowPulse), 0.9);
+        hudIconWell(r, hx, 26.5, 17, 17, full ? CRIMSON : SILVER_LO, 255);
+        if (full) glow(r, hx, 26.5, 10 + 4 * lowPulse, CRIMSON, (int)(10 + 24 * lowPulse), 0.9);
         drawHeartIcon(r, hx, 26.5, 2, full, full ? lowPulse : 0.0);
     }
     // ---- separator -----------------------------------------------------------
-    hudDivider(r, 139, 13, 41, true);
+    hudDivider(r, 139, 13, 41, false);
 
-    // ---- left: small keys ----------------------------------------------------
+    // ---- left: small keys (amber = interactive / collectible) ----------------
     double kp = (v.keyFlash > 0) ? (double)v.keyFlash / 45.0 : 0.0;
     for (int i = 0; i < ch3::SMALL_KEY_TOTAL && i < 3; ++i) {
         bool have = i < v.smallKeys;
         double kx = 152.0 + i * 18.0;
-        hudIconWell(r, kx, 25.0, 15, 18, have ? AMBER : SILVER_LO, 255);
-        if (have) glow(r, kx, 25, 9, AMBER, (int)(46 + 42 * kp));
+        hudIconWell(r, kx, 25.0, 15, 18, have ? mixCol(AMBER, GOLD_LO, 0.3) : SILVER_LO, 255);
+        if (have) glow(r, kx, 25, 8.5, AMBER, (int)(9 + 16 * kp));
         drawSmallKeyIcon(r, kx, 25.0, 1.05, have, 255, have ? kp : 0.0);
     }
     hudDivider(r, 185, 13, 41, false);
 
     // ---- left: Big Key -------------------------------------------------------
     double bp = (v.itemFlash > 0) ? (double)v.itemFlash / 70.0 : kp;
-    hudIconWell(r, 198.0, 27.0, 22, 22, v.bigKey ? AMBER : SILVER_LO, 255);
-    if (v.bigKey) glow(r, 198, 27, 13, AMBER, (int)(54 + 50 * bp));
+    hudIconWell(r, 198.0, 27.0, 22, 22, v.bigKey ? mixCol(AMBER, GOLD_LO, 0.3) : SILVER_LO, 255);
+    if (v.bigKey) glow(r, 198, 27, 12, AMBER, (int)(12 + 18 * bp));
     drawBigKeyIcon(r, 198.0, 27.0, 0.98, v.bigKey != 0, 255, v.bigKey ? bp : 0.0);
     hudDivider(r, 215, 13, 41, false);
 
@@ -2159,66 +2191,57 @@ static inline void drawHudTopBar(SDL_Renderer* r, const Font& f, const ch3::Ch3V
         bool have = ((v.shardMask >> i) & 1u) != 0u;
         double pulse = sp > 0.01 ? sp : (have ? 0.18 + 0.18 * std::sin(anim * 0.11 + i * 1.3) : 0.0);
         double sx = 230.0 + i * 20.0;
-        hudIconWell(r, sx, 27.0, 17, 20, have ? shardAccent(i) : SILVER_LO, 255);
-        if (have) glow(r, sx, 27, 11 + 3 * pulse, shardAccent(i), (int)(38 + 44 * pulse));
+        hudIconWell(r, sx, 27.0, 17, 20, have ? mixCol(AMBER, GOLD_LO, 0.35) : SILVER_LO, 255);
+        if (have) glow(r, sx, 27, 10 + 2 * pulse, shardAccent(i), (int)(6 + 14 * pulse));
         drawShardIcon(r, sx, 27.0, 7.2, i, have, 255, pulse);
     }
 
     if (bossMode) return;
 
-    // ---- right: room block ---------------------------------------------------
+    // ---- right: room block (ice-cyan floor / ice-white code / silver name) ----
     const ch3::Ch3RoomDef* room = v.room ? v.room : &ch3::roomDef(v.roomId);
     hudDivider(r, 354, 13, 41, false);
-    hudDivider(r, 538, 13, 41, false);
+    hudDivider(r, 541, 13, 41, false);
     {
-        // recessed room plaque
+        // flat ink-glass room plate: subtle shade + cold hairline (no bevel/studs)
         for (int yy = 0; yy < 32; ++yy) {
             double t = (double)yy / 31.0;
-            fillR(r, 364, 11 + yy, 168, 1, mixCol(Col{12, 22, 34}, Col{6, 11, 19}, t), 230);
+            fillR(r, 364, 11 + yy, 168, 1, mixCol(Col{11, 19, 30}, Col{5, 9, 15}, t), 200);
         }
-        fillR(r, 364, 11, 168, 1, SHADOW_C, 220);
-        fillR(r, 364, 11, 1, 32, SHADOW_C, 200);
-        fillR(r, 364, 42, 168, 1, ROSE_LO, 170);
-        fillR(r, 531, 11, 1, 32, ROSE_LO, 170);
-        fillR(r, 365, 42, 166, 1, KEYLIGHT, 50);
+        fillR(r, 364, 11, 168, 1, SHADOW_C, 180);
+        fillR(r, 364, 42, 168, 1, STEEL, 100);
+        fillR(r, 365, 42, 166, 1, KEYLIGHT, 28);
+        fillR(r, 364, 11, 1, 32, SHADOW_C, 140);
         char fl[8];
         snprintf(fl, sizeof(fl), "%dF", room->floorNum);
         int x = 372;
-        text(r, f, fl, x, 10, 2, ROSE_HI, 255, true);
-        diamond(r, x + 31.0, 17.5, 3.4, 3.8, GOLD_HI, 235);
-        diamond(r, x + 31.0, 17.5, 1.4, 1.6, WHITE, 230);
-        text(r, f, room->code ? room->code : "??", x + 39, 10, 2, CYAN_HI, 255, true);
-        fillR(r, x, 30, 152, 1, SILVER_LO, 70);
-        if (room->name) text(r, f, room->name, x, 32, 1, SILVER_HI, 240, true);
+        text(r, f, fl, x, 10, 2, mixCol(CYAN, STEEL, 0.18), 255, true);
+        fillR(r, x + 33, 14, 1, 15, STEEL, 115);
+        text(r, f, room->code ? room->code : "??", x + 39, 10, 2, mixCol(SILVER_HI, SILVER, 0.58), 255, true);
+        fillR(r, x, 30, 152, 1, STEEL, 55);
+        if (room->name) text(r, f, room->name, x, 32, 1, mixCol(SILVER, STEEL, 0.45), 232, true);
     }
     // ---- right: prism cannon panel ------------------------------------------
-    hudDivider(r, 544, 12, 43, false);
     drawHudCannonPanel(r, f, v);
 }
 
-// Bottom strip: 3D foreground ledge + prompt plate (with keycap chips) or
-// contextual lock line (boss mode / missing cannon) or controls.
+// Bottom strip: calm dark glass ledge + prompt plate (amber keycap + amber
+// prompt text = interactive) or contextual lock line (boss mode / missing
+// cannon) or cold control chips.
 static inline void drawHudBottomStrip(SDL_Renderer* r, const Font& f, const ch3::Ch3View& v, bool bossMode) {
     if (v.dialogueBlocked) return;
     const ch3::Ch3LockView& lk = v.lock;
     const int anim = v.animTimer;
-    // strip background: raised foreground lip (3D top bevel + glass body)
-    vgrad(r, 0, 558, 800, 42, Col{12, 19, 29}, 252, Col{2, 5, 10}, 255);
-    fillR(r, 0, 558, 800, 1, ROSE, 235);
-    fillR(r, 0, 559, 800, 1, ROSE_HI, 170);
-    fillR(r, 0, 560, 800, 1, ROSE_LO, 220);
-    fillR(r, 0, 561, 800, 2, SHADOW_C, 240);
-    fillR(r, 0, 563, 800, 1, CYAN_LO, 85);
-    glow(r, 400, 562, 200, ROSE_LO, 22, 0.18);
-    // corner fittings
-    for (int side = 0; side < 2; ++side) {
-        int cx = side ? 792 : 8;
-        diamond(r, cx, 577, 5.0, 5.6, ROSE_LO, 235);
-        diamond(r, cx, 577, 2.4, 2.8, GOLD_HI, 225);
-        fillR(r, side ? 782 : 20, 576, 6, 1, ROSE_LO, 150);
-    }
-    diamond(r, 400, 560, 4.6, 3.2, GOLD_HI, 215);
-    diamond(r, 400, 560, 1.8, 1.2, WHITE, 220);
+    // strip background: calm dark ink glass ledge with a cold steel hairline
+    vgrad(r, 0, 558, 800, 42, Col{9, 14, 22}, 250, Col{2, 4, 8}, 255);
+    fillR(r, 0, 558, 800, 1, STEEL, 140);
+    fillR(r, 0, 559, 800, 1, KEYLIGHT, 38);
+    fillR(r, 0, 560, 800, 1, SHADOW_C, 170);
+    // small cold centre notch (no gold diamond / corner jewellery)
+    fillR(r, 382, 558, 36, 1, CYAN, 100);
+    fillR(r, 390, 558, 20, 1, CYAN_HI, 140);
+    fillR(r, 8, 558, 2, 2, INK, 255);
+    fillR(r, 790, 558, 2, 2, INK, 255);
 
     const int cy = 576;
 
@@ -2243,44 +2266,68 @@ static inline void drawHudBottomStrip(SDL_Renderer* r, const Font& f, const ch3:
         int w = kcW + textW(rest, sc);
         double pu = 0.5 + 0.5 * std::sin(anim * 0.28);
         bool hot = (v.promptTimer > 0);
+        // Interactive = the player can act right now ([KEY] prompts + touch / step /
+        // shoot prompts) -> amber warm pill + amber keycap.  Everything else is a
+        // status / requirement / objective line -> calm cold glass with ice text.
+        const bool interactive = keyBuf[0] != 0 ||
+                                 strncmp(rest, "TOUCH TO UNLOCK", 15) == 0 ||
+                                 strncmp(rest, "STEP ON", 7) == 0 ||
+                                 strncmp(rest, "SHOOT THE URN", 13) == 0;
         Col pc = hot ? mixCol(AMBER_HI, WHITE, 0.25 + 0.35 * pu) : AMBER_HI;
-        // 3D prompt plate
         int pw = w + 44;
         if (pw > 720) pw = 720;
         int px = 400 - pw / 2;
         int py = cy - 8;
-        fillR(r, px + 2, py + 2, pw, 28, SHADOW_C, 170);
-        for (int yy = 0; yy < 28; ++yy) {
-            double t = (double)yy / 27.0;
-            fillR(r, px, py + yy, pw, 1, mixCol(Col{30, 26, 22}, Col{9, 10, 14}, t), 240);
-        }
-        fillR(r, px, py, pw, 1, AMBER_HI, 210);
-        fillR(r, px, py + 1, pw, 1, AMBER, 170);
-        fillR(r, px, py + 27, pw, 1, AMBER_LO, 230);
-        fillR(r, px, py, 2, 28, AMBER, 200);
-        fillR(r, px + pw - 2, py, 2, 28, AMBER_LO, 230);
-        fillR(r, px, py, 4, 4, INK, 255);
-        fillR(r, px + pw - 4, py, 4, 4, INK, 255);
-        fillR(r, px, py + 24, 4, 4, INK, 255);
-        fillR(r, px + pw - 4, py + 24, 4, 4, INK, 255);
-        glow(r, 400, cy + 6, 180.0, AMBER, (int)(20 + (hot ? 22 * pu : 0)), 0.34);
+        fillR(r, px + 2, py + 3, pw, 28, SHADOW_C, 150);
         int x = px + 22;
-        if (keyBuf[0]) {
-            drawPromptKeycap(r, f, x, cy - 5, keyBuf, 255);
-            x += kcW;
+        if (interactive) {
+            // dark warm-ink prompt pill with restrained amber rim (no heavy rose-gold frame)
+            for (int yy = 0; yy < 28; ++yy) {
+                double t = (double)yy / 27.0;
+                fillR(r, px, py + yy, pw, 1, mixCol(Col{25, 21, 15}, Col{8, 9, 12}, t), 240);
+            }
+            fillR(r, px, py, pw, 1, AMBER_HI, 180);
+            fillR(r, px, py + 1, pw, 1, AMBER, 105);
+            fillR(r, px, py + 27, pw, 1, AMBER_LO, 215);
+            fillR(r, px, py, 2, 28, AMBER, 150);
+            fillR(r, px + pw - 2, py, 2, 28, AMBER_LO, 195);
+            fillR(r, px, py, 4, 4, INK, 255);
+            fillR(r, px + pw - 4, py, 4, 4, INK, 255);
+            fillR(r, px, py + 24, 4, 4, INK, 255);
+            fillR(r, px + pw - 4, py + 24, 4, 4, INK, 255);
+            glow(r, 400, cy + 6, 170.0, AMBER, (int)(11 + (hot ? 13 * pu : 0)), 0.32);
+            if (keyBuf[0]) {
+                drawPromptKeycap(r, f, x, cy - 5, keyBuf, 255);
+                x += kcW;
+            }
+            // restrained amber end-caps (replaces the double gold diamonds)
+            fillR(r, px + 9, cy + 5, 4, 2, AMBER_HI, 200);
+            fillR(r, px + pw - 13, cy + 5, 4, 2, AMBER_HI, 200);
+            text(r, f, rest, x, cy, sc, pc, 255, true);
+        } else {
+            // non-interactive status / requirement line: cold ink glass + ice text
+            Col tc = hot ? mixCol(SILVER_HI, CYAN_HI, 0.28 + 0.22 * pu) : SILVER_HI;
+            for (int yy = 0; yy < 28; ++yy) {
+                double t = (double)yy / 27.0;
+                fillR(r, px, py + yy, pw, 1, mixCol(Col{17, 25, 37}, Col{5, 8, 13}, t), 238);
+            }
+            fillR(r, px, py, pw, 1, STEEL, 155);
+            fillR(r, px, py + 1, pw, 1, CYAN, 55);
+            fillR(r, px, py + 27, pw, 1, SHADOW_C, 200);
+            fillR(r, px, py, 2, 28, mixCol(STEEL, CYAN, 0.35), 125);
+            fillR(r, px + pw - 2, py, 2, 28, STEEL, 95);
+            fillR(r, px, py, 4, 4, INK, 255);
+            fillR(r, px + pw - 4, py, 4, 4, INK, 255);
+            fillR(r, px, py + 24, 4, 4, INK, 255);
+            fillR(r, px + pw - 4, py + 24, 4, 4, INK, 255);
+            // small cyan status ticks at both ends
+            fillR(r, px + 9, cy + 5, 4, 2, CYAN, 185);
+            fillR(r, px + pw - 13, cy + 5, 4, 2, CYAN, 185);
+            text(r, f, rest, x, cy, sc, tc, 255, true);
         }
-        // diamond markers
-        diamond(r, px + 11, cy + 6, 4.6, 4.6, AMBER_HI, 240);
-        diamond(r, px + 11, cy + 6, 2.0, 2.0, WHITE, 240);
-        diamond(r, px + pw - 11, cy + 6, 4.6, 4.6, AMBER_HI, 240);
-        diamond(r, px + pw - 11, cy + 6, 2.0, 2.0, WHITE, 240);
-        text(r, f, rest, x, cy, sc, pc, 255, true);
-        // keep compact control hints on the right when the plate leaves room (clear gaps)
-        if (px + pw <= 690) {
-            int ew = textW("ESC", 1);
-            textR(r, f, "ESC", 782, 578, 1, SILVER_LO, 175, true);
-            textR(r, f, "SHIFT", 782 - ew - 14, 578, 1, SILVER_LO, 175, true);
-        }
+        // keep a compact ESC hint on the right when the plate leaves room (the
+        // prompt itself already carries its keycap — never double "SHIFT").
+        if (px + pw <= 690) textR(r, f, "ESC", 782, 578, 1, SILVER_LO, 160, true);
         (void)bossMode;
         return;
     }
@@ -2295,7 +2342,7 @@ static inline void drawHudBottomStrip(SDL_Renderer* r, const Font& f, const ch3:
     if (remain < 0.0) remain = 0.0;
     if (!v.hasCannon && (lk.held || lk.search || lk.suppressed)) {
         snprintf(ctx, sizeof(ctx), "PRISM CANNON REQUIRED");
-        cc = mixCol(ROSE_HI, CRIMSON_HI, 0.4);
+        cc = mixCol(SILVER_HI, CRIMSON_HI, 0.5);
     } else if (bossMode) {
         if (lk.chainFlash > 0) {
             double pu = 0.5 + 0.5 * std::sin(anim * 0.5);
@@ -2315,7 +2362,7 @@ static inline void drawHudBottomStrip(SDL_Renderer* r, const Font& f, const ch3:
             }
         } else if (lk.cooldown > 0) {
             snprintf(ctx, sizeof(ctx), "PRISM CANNON - RECHARGING");
-            cc = ROSE;
+            cc = mixCol(CRIMSON, SILVER, 0.42);
         } else if (lk.suppressed) {
             snprintf(ctx, sizeof(ctx), "LOCK LOST - RELEASE SHIFT");
             cc = CRIMSON_HI;
@@ -2331,30 +2378,32 @@ static inline void drawHudBottomStrip(SDL_Renderer* r, const Font& f, const ch3:
         int pw = w + 52;
         int px = 400 - pw / 2;
         int py = cy - 8;
-        fillR(r, px + 2, py + 2, pw, 28, SHADOW_C, 160);
+        fillR(r, px + 2, py + 3, pw, 28, SHADOW_C, 150);
         for (int yy = 0; yy < 28; ++yy) {
             double t = (double)yy / 27.0;
-            fillR(r, px, py + yy, pw, 1, mixCol(Col{20, 26, 36}, Col{6, 9, 15}, t), 238);
+            fillR(r, px, py + yy, pw, 1, mixCol(Col{16, 24, 36}, Col{5, 8, 13}, t), 238);
         }
-        fillR(r, px, py, pw, 1, cc, 190);
-        fillR(r, px, py + 27, pw, 1, cc, 90);
-        fillR(r, px, py, 2, 28, cc, 150);
-        fillR(r, px + pw - 2, py, 2, 28, cc, 120);
+        fillR(r, px, py, pw, 1, cc, 165);
+        fillR(r, px, py + 27, pw, 1, cc, 75);
+        fillR(r, px, py, 2, 28, cc, 125);
+        fillR(r, px + pw - 2, py, 2, 28, cc, 95);
         fillR(r, px, py, 4, 4, INK, 255);
         fillR(r, px + pw - 4, py, 4, 4, INK, 255);
         double pu = 0.5 + 0.5 * std::sin(anim * 0.3);
-        diamond(r, px + 13, cy + 6, 4.6, 4.6, cc, (int)(180 + 60 * pu));
-        diamond(r, px + 13, cy + 6, 2.0, 2.0, WHITE, 230);
-        diamond(r, px + pw - 13, cy + 6, 4.6, 4.6, cc, (int)(180 + 60 * pu));
-        diamond(r, px + pw - 13, cy + 6, 2.0, 2.0, WHITE, 230);
+        // status dots carry the semantic colour; no double diamond clutter
+        disc(r, px + 13, cy + 6, 2.6, cc, (int)(180 + 60 * pu));
+        disc(r, px + 13, cy + 6, 1.0, WHITE, 220);
+        disc(r, px + pw - 13, cy + 6, 2.0, cc, (int)(150 + 55 * pu));
         text(r, f, ctx, x, cy, sc, cc, 255, true);
-        if (px + pw <= 690) textR(r, f, "SHIFT", 782, 578, 1, SILVER_LO, 190, true);
+        // no separate SHIFT hint here: the status line already names the key
+        // where it matters (LOCK LOST - RELEASE SHIFT) and the controls row
+        // carries [SHIFT] LOCK otherwise.
         return;
     }
 
-    // 3) default controls chips
-    drawHudControls(r, f, 400, cy - 1, 245);
-    textR(r, f, "ESC PAUSE", 782, 578, 1, SILVER_LO, 180, true);
+    // 3) default cold control chips
+    drawHudControls(r, f, 400, cy - 1, 245, bossMode);
+    textR(r, f, "ESC PAUSE", 782, 578, 1, SILVER_LO, 165, true);
 }
 
 static inline void drawHudRoomToast(SDL_Renderer* r, const Font& f, const ch3::Ch3View& v) {
@@ -2368,46 +2417,58 @@ static inline void drawHudRoomToast(SDL_Renderer* r, const Font& f, const ch3::C
     int a = (int)(232.0 * t);
     if (a <= 2) return;
 
-    // 3D glass plaque with feathered wings (low opacity so the playfield stays readable)
-    const int bandY = 91, bandH = 62;
-    // feathered side wings
-    for (int i = 0; i < 10; ++i) {
-        int x0 = 128 + i * 7, x1 = 672 - i * 7;
-        int aa = (int)(a * (0.44 - i * 0.04));
-        fillR(r, x0, bandY + i, x1 - x0, 1, Col{4, 8, 14}, aa);
-        fillR(r, x0, bandY + bandH - 1 - i, x1 - x0, 1, Col{4, 8, 14}, aa);
+    // Visual-only conflict guard: 1J (ambush) and 1N (skull ambush + banners) are
+    // always eventful on entry, and any room with a live fight / ambush flash /
+    // reveal float ("A SWITCH", "THE DOORS SEAL", "THE MIRROR BITES BACK", "THE
+    // SKULLS FALL SILENT" ...) skips the toast — the room code/name is already in
+    // the HUD top bar, so only ONE big text layer owns the screen.  Calm rooms
+    // (1A, 1B, 1G, 1K, 1P, 2A ...) keep the compact card at y 88..136.
+    if (v.roomId == ch3::R_1J || v.roomId == ch3::R_1N) return;
+    int foes = 0;
+    if (v.enemies) {
+        for (int i = 0; i < (int)v.enemies->size(); ++i) {
+            const ch3::Ch3Enemy& e = (*v.enemies)[i];
+            if (e.active && e.type != ch3::EN_BUBBLE) foes++;
+        }
     }
-    // beveled plaque body
-    glassBevel(r, 166, bandY + 4, 468, bandH - 8, (int)(a * 0.96), ROSE, 12);
-    // soft top sheen + center jewels
-    fillR(r, 186, bandY + 9, 428, 1, KEYLIGHT, (int)(a * 0.22));
-    fillR(r, 190, bandY + 4, 420, 1, ROSE, (int)(a * 0.6));
-    diamond(r, 400, bandY + 3, 6.0, 4.6, ROSE, (int)(a * 0.95));
-    diamond(r, 400, bandY + 3, 2.4, 1.8, AMBER_HI, (int)(a * 0.95));
-    diamond(r, 400, bandY + bandH - 2, 5.4, 4.0, CYAN, (int)(a * 0.85));
-
-    // code row: 1F ◇ 1A
+    const bool busy = (foes > 0) || v.interactFlash > 4 || v.ambushFlash > 4;
+    if (busy) return;
+    const char* rcode = room->code ? room->code : "??";
     char fl[8];
     snprintf(fl, sizeof(fl), "%dF", room->floorNum);
-    int cw = textW(fl, 2) + 14 + textW(room->code ? room->code : "??", 2);
-    int cx0 = 400 - cw / 2;
-    text(r, f, fl, cx0, bandY + 11, 2, ROSE_HI, a, true);
-    diamond(r, cx0 + textW(fl, 2) + 7.0, bandY + 18.5, 3.4, 3.8, GOLD_HI, a);
-    text(r, f, room->code ? room->code : "??", cx0 + textW(fl, 2) + 14, bandY + 11, 2, CYAN_HI, a, true);
-    // room name with soft glow
-    if (room->name) {
-        const int ns = 3;
-        int nw = textW(room->name, ns);
-        int nx = 400 - nw / 2;
-        glow(r, 400, bandY + 33, (double)nw * 0.68, CYAN, (int)(a * 0.10), 0.28);
-        text(r, f, room->name, nx, bandY + 24, ns, SILVER_HI, a, true);
-        fillR(r, 286, bandY + 46, 228, 1, ROSE, (int)(a * 0.48));
-        diamond(r, 282, bandY + 46, 2.6, 2.6, ROSE_HI, (int)(a * 0.6));
-        diamond(r, 518, bandY + 46, 2.6, 2.6, ROSE_HI, (int)(a * 0.6));
+    const int flw2 = textW(fl, 2);
+
+    // full compact card: feathered ink backing + cut-corner cold glass, 3 short
+    // lines inside y 88..136 (no rose-gold wings / gold jewels, no bloom).
+    const int px = 190, py = 88, pw = 420, ph = 48;
+    for (int i = 0; i < 7; ++i) {
+        int x0 = 166 + i * 6, x1 = 634 - i * 6;
+        int aa = (int)(a * (0.34 - i * 0.045));
+        fillR(r, x0, py + i, x1 - x0, 1, Col{3, 5, 9}, aa);
+        fillR(r, x0, py + ph - 1 - i, x1 - x0, 1, Col{3, 5, 9}, aa);
     }
+    glassPanel(r, px, py, pw, ph, Col{10, 17, 28}, (int)(a * 0.97), STEEL, (int)(a * 0.68), 8, false);
+    fillR(r, px + 22, py + 2, pw - 44, 1, KEYLIGHT, (int)(a * 0.12));
+    // cold top notch (cyan; no rose-gold / gold jewels)
+    diamond(r, 400, py, 4.0, 3.0, Col{20, 34, 50}, (int)(a * 0.95));
+    diamond(r, 400, py, 1.8, 1.4, CYAN_HI, (int)(a * 0.78));
+
+    // code row: 1F / 1A (floor cyan, thin steel slash, ice-white code)
+    int cw = flw2 + 14 + textW(rcode, 2);
+    int cx0 = 400 - cw / 2;
+    text(r, f, fl, cx0, py + 5, 2, CYAN, a, true);
+    fillR(r, cx0 + flw2 + 7, py + 11, 1, 11, STEEL, (int)(a * 0.75));
+    text(r, f, rcode, cx0 + flw2 + 14, py + 5, 2, SILVER_HI, a, true);
+    // room name: compact scale-2 ice white (no heavy scale-3 banner, no bloom)
+    if (room->name) textC(r, f, room->name, 400, py + 20, 2, SILVER_HI, a, true);
+    // cold rule under the name
+    fillR(r, 300, py + 35, 200, 1, STEEL, (int)(a * 0.42));
+    fillR(r, 372, py + 35, 56, 1, CYAN, (int)(a * 0.52));
+    diamond(r, 294, py + 35, 2.0, 2.0, CYAN, (int)(a * 0.58));
+    diamond(r, 506, py + 35, 2.0, 2.0, CYAN, (int)(a * 0.58));
     if (room->hint && room->hint[0]) {
         int hw = textW(room->hint, 1);
-        text(r, f, room->hint, 400 - hw / 2, bandY + 49, 1, mixCol(CYAN, SILVER_HI, 0.4), (int)(a * 0.92), true);
+        text(r, f, room->hint, 400 - hw / 2, py + 38, 1, mixCol(CYAN, SILVER_HI, 0.4), (int)(a * 0.88), true);
     }
 }
 

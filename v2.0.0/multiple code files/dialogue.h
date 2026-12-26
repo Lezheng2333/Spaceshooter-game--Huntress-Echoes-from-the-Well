@@ -2,6 +2,39 @@
 
 #include "art_fx.h"
 #include "demo_stroke_font.h"
+#include "ui_style.h"
+
+// 对白角色名语义色（2026-12-26 UI 统一，仅影响绘制）：
+//   MARTHA / VERA / NORA（人类飞行员）= 琥珀
+//   BRYSSA                          = 冷青
+//   MIRROR BRYSSA / 敌对 Boss       = 克制的绯红/玫瑰（不是霓虹粉）
+//   Ally / Tower / Moonwell 等 AI 与电台 = 薄荷冰
+// 正文统一为冰/象牙白（见 DialogueSystem::draw），不再使用绿色描线。
+namespace dialogue_style {
+static inline bool hasWord(const std::string& upper, const char* word) {
+    return upper.find(word) != std::string::npos;
+}
+static inline void speakerRGB(const std::string& speaker, int& r, int& g, int& b) {
+    std::string u;
+    u.reserve(speaker.size());
+    for (size_t i = 0; i < speaker.size(); ++i) {
+        char c = speaker[i];
+        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        u.push_back(c);
+    }
+    if (hasWord(u, "MIRROR") || hasWord(u, "CHORUS") || hasWord(u, "PORTCULLIS") ||
+        hasWord(u, "PROLIFERATRIX") || hasWord(u, "FORNAX") || hasWord(u, "CARCERATRIX")) {
+        r = 230; g = 112; b = 122;   // 克制绯红/玫瑰：镜像/敌对
+        return;
+    }
+    if (hasWord(u, "BRYSSA")) { r = 150; g = 222; b = 238; return; }   // 冷青
+    if (hasWord(u, "MARTHA") || hasWord(u, "VERA") || hasWord(u, "NORA")) {
+        r = 246; g = 198; b = 124;   // 琥珀：人类飞行员
+        return;
+    }
+    r = 168; g = 234; b = 214;       // 薄荷冰：AI / 电台 / 其他
+}
+} // namespace dialogue_style
 
 // Forward declaration
 class Font;
@@ -238,24 +271,57 @@ public:
         int drawY = (int)l.y - floatOff;
         if (l.state == 1) return;
 
-        // 无文本框：仅角色名 + 对白。用低 alpha 阴影替代背景板，
-        // 让 demo stroke font 的细线在廊桥/星场上仍然清晰可读。
+        // 2026-12-26 UI 统一（仅绘制层）：左栏无线电对白 = 冷青像素角色名 +
+        // 冰/象牙白 stroke 正文 + 左实右淡的墨色可读性底板；位置/换行/打字机/
+        // 淡出位移全部沿用原逻辑，不再使用绿色描线。
         ArtFX::BlendGuard guard(r);
         int textX = 18;
         int textY = drawY;
         int a = (int)(255.0 * bright);
+        int bodyTop = drawY + (!l.speaker.empty() ? (CH_H + 5) : 0);
+        int maxLineLen = 0;
+        for (auto& vl : l.vlines)
+            if ((int)vl.length() > maxLineLen) maxLineLen = (int)vl.length();
+
+        // 可读性底板：墨色横向渐变（左实右淡），只垫在文字块后面，不改变任何坐标。
+        if (a > 0 && maxLineLen > 0) {
+            int blockX = 6;
+            int blockY = drawY - 5;
+            int blockBottom = bodyTop + l.numLines * BODY_LINE + 2;
+            int blockW = 26 + maxLineLen * 12;
+            if (blockW > 340) blockW = 340;
+            int blockH = blockBottom - blockY;
+            if (blockH > 0) {
+                int fullA = 150 * a / 255;
+                int solidW = blockW * 3 / 4;
+                if (solidW < 0) solidW = 0;
+                if (solidW > blockW) solidW = blockW;
+                if (fullA > 0) {
+                    uistyle::fill(r, blockX, blockY, solidW, blockH, uistyle::INK, fullA);
+                    int fadeW = blockW - solidW;
+                    for (int s = 0; s < fadeW; ++s) {
+                        int fa = fullA * (fadeW - s) / (fadeW > 0 ? fadeW : 1);
+                        uistyle::fill(r, blockX + solidW + s, blockY, 1, blockH, uistyle::INK, fa);
+                    }
+                    // 左缘冷青细标（无线电频道感，极克制）。
+                    uistyle::fill(r, blockX, blockY, 2, blockH, uistyle::CYAN, 110 * a / 255);
+                }
+            }
+        }
 
         if (!l.speaker.empty()) {
-            int sr = (int)(166 * bright), sg = (int)(228 * bright), sb = (int)(196 * bright);
-            SDL_SetRenderDrawColor(r, 2, 7, 5, (Uint8)(a * 70 / 100));
+            // 角色名：语义色像素标签（暗影 + 亮字），见 dialogue_style::speakerRGB。
+            int sr, sg, sb;
+            dialogue_style::speakerRGB(l.speaker, sr, sg, sb);
+            SDL_SetRenderDrawColor(r, 2, 4, 8, (Uint8)(a * 70 / 100));
             drawTextLine(r, font, l.speaker, textX + 1, textY + 1, 1, 2, CH_W);
             SDL_SetRenderDrawColor(r, (Uint8)sr, (Uint8)sg, (Uint8)sb, (Uint8)a);
             drawTextLine(r, font, l.speaker, textX, textY, 1, 2, CH_W);
             textY += CH_H + 5;
         }
 
-        const int TR = 92, TG = 220, TB = 142;
-        int rr = (int)(TR * bright), gg = (int)(TG * bright), bb = (int)(TB * bright);
+        // 正文：冰/象牙白（可读性优先），保留 demo stroke font 与逐字显示。
+        const int TR = 232, TG = 240, TB = 244;
         int charsLeft = l.revealed;
         for (int li = 0; li < l.numLines && charsLeft > 0; ++li) {
             int show = charsLeft;
@@ -263,7 +329,7 @@ public:
             DemoStrokeFont::get().drawStringShadow(
                 r, l.vlines[li].substr(0, show),
                 textX, textY + li * BODY_LINE, (float)BODY_PX,
-                rr, gg, bb, a, 1);
+                TR, TG, TB, a, 1);
             charsLeft -= show;
         }
     }
@@ -281,5 +347,3 @@ static void drawTextLine(SDL_Renderer* r, const Font& font, const std::string& t
         tx += charW;
     }
 }
-
-

@@ -59,7 +59,8 @@ void triggerAmbush1J(AudioEngine& audio, ParticleManager& pm, FloatingTextManage
     startShake(18);
     ambushFlash = 40;
     interactFlash = 24;
-    ft.spawn(400.0f, 250.0f, "THE DOORS SEAL", 255, 190, 190);
+    // 语义色：伏击/危险 = 克制绯红；交互/钥匙 = 琥珀；能量/开门 = 薄荷；世界信息 = 冷青。
+    ft.spawn(400.0f, 250.0f, "THE DOORS SEAL", 255, 132, 142);
     pm.spawnWhiteParticle(px, py, 0.0, -0.8, 16);
 }
 
@@ -73,7 +74,7 @@ void triggerSkulls1D(AudioEngine& audio, ParticleManager& pm, FloatingTextManage
     audio.sndMirrorRipple();
     startShake(20);
     ambushFlash = 40;
-    ft.spawn(400.0f, 230.0f, "THE MIRROR BITES BACK", 255, 180, 190);
+    ft.spawn(400.0f, 230.0f, "THE MIRROR BITES BACK", 255, 132, 142);
     for (size_t i = 0; i < enemies.size(); ++i) {
         if (enemies[i].group == 2) pm.spawnWhiteParticle(enemies[i].x, enemies[i].y, 0.0, -1.0, 10);
     }
@@ -150,7 +151,7 @@ void onEnemyKilled(AudioEngine& audio, ParticleManager& pm, FloatingTextManager&
     scatterBubbles(pm);
     if (roomId == ch3::R_1N) {
         audio.sndMirrorRipple();
-        ft.spawn(400.0f, 250.0f, "THE TILE IS CLEAR - STEP ON IT", 190, 235, 255);
+        ft.spawn(400.0f, 250.0f, "THE TILE IS CLEAR - STEP ON IT", 255, 224, 150);
     } else if (roomId == ch3::R_2D) {
         openLocks |= (1u << ch3::LB_PAIR_26);
         audio.sndDoorUnlock();
@@ -198,7 +199,7 @@ void updatePlatesExplore(AudioEngine& audio, ParticleManager& pm, FloatingTextMa
             audio.sndDoorDenied();
             startShake(10);
             interactFlash = 24;
-            ft.spawn((float)p.x, (float)p.y - 22.0f, "A TRAP!", 255, 140, 140);
+            ft.spawn((float)p.x, (float)p.y - 22.0f, "A TRAP!", 255, 122, 132);
             double base = std::atan2(py - p.y, px - p.x);
             for (int k = -1; k <= 1; ++k) addEnemyBolt(p.x, p.y, base + k * 0.24, 4.0, ch3::BK_DART, 1);
             continue;
@@ -218,9 +219,9 @@ void updatePlatesExplore(AudioEngine& audio, ParticleManager& pm, FloatingTextMa
             interactFlash = 28;
             if (roomId == ch3::R_1L) rs.tileUsed = true;
             if (roomId == ch3::R_1B) ft.spawn(400.0f, 300.0f, "THE BRIDGE ANSWERS", 170, 240, 255);
-            else if (roomId == ch3::R_2B) { ft.spawn(400.0f, 250.0f, "THE FLOOR ANSWERS", 170, 240, 255); whiteFlash = 28; }
-            else if (roomId == ch3::R_2C) { ft.spawn(400.0f, 255.0f, "THE WAY OPENS", 170, 240, 255); whiteFlash = 28; }
-            else ft.spawn((float)p.x, (float)p.y - 22.0f, "A DOOR OPENS", 170, 240, 255);
+            else if (roomId == ch3::R_2B) { ft.spawn(400.0f, 250.0f, "THE FLOOR ANSWERS", 180, 250, 220); whiteFlash = 28; }
+            else if (roomId == ch3::R_2C) { ft.spawn(400.0f, 255.0f, "THE WAY OPENS", 180, 250, 220); whiteFlash = 28; }
+            else ft.spawn((float)p.x, (float)p.y - 22.0f, "A DOOR OPENS", 180, 250, 220);
         }
     }
 }
@@ -256,7 +257,7 @@ void handleChestInteract(AudioEngine& audio, ParticleManager& pm, DialogueSystem
     }
     if (cs == 4) {
         audio.sndDoorDenied();
-        ft.spawn((float)px, (float)py - 24.0f, "DEFEAT THE SKULLS", 255, 190, 190);
+        ft.spawn((float)px, (float)py - 24.0f, "DEFEAT THE SKULLS", 255, 132, 142);
         return;
     }
     if (cs == 3) {
@@ -337,7 +338,7 @@ bool tryDoors(AudioEngine& audio, ParticleManager& pm, FloatingTextManager& ft) 
         if (doorDeniedCooldown > 0) return false;
         if (ch3::ambushSealsDoor(roomId, d.pairId, rs)) {
             audio.sndDoorDenied();
-            spawnDoorFloat(ft, "DEFEAT THE STALFOS", 255, 190, 190);
+            spawnDoorFloat(ft, "DEFEAT THE STALFOS", 255, 132, 142);
             doorDeniedCooldown = 80;
             return false;
         }
@@ -348,7 +349,7 @@ bool tryDoors(AudioEngine& audio, ParticleManager& pm, FloatingTextManager& ft) 
         }
         if (d.lock == ch3::DL_ONE_WAY) {
             audio.sndDoorDenied();
-            spawnDoorFloat(ft, "ONE-WAY MIRROR", 190, 220, 255);
+            spawnDoorFloat(ft, "ONE-WAY MIRROR", 200, 180, 255);
             doorDeniedCooldown = 80;
             return false;
         }
@@ -457,6 +458,32 @@ void updatePlayerBullets(AudioEngine& audio, ParticleManager& pm, FloatingTextMa
             }
         }
         if (!b.active) continue;
+        // ---- 1B：水晶20（充能） / 水晶8（吸收 / 分裂期可穿过） ----
+        if (roomId == ch3::R_1B) {
+            int which = crystals.bulletHitCrystal20(b.x, b.y);
+            if (which >= 0) {
+                b.active = 0;
+                int hev = crystals.hitCrystal(which);
+                handleCrystalHitEvents(hev, which, audio, pm, ft);
+                continue;
+            }
+            if (crystals.bulletHitCrystal8(b.x, b.y)) {
+                b.active = 0;
+                pm.spawnWhiteParticle(b.x, b.y, -b.vx * 0.18, -b.vy * 0.18, 6);
+                audio.sndCrystalLocked();
+                if (crystalHintCooldown <= 0) {
+                    // 三态反馈：未觉醒 → 外部水晶；觉醒充能期 → 心脏正在喂门；门亮后 → 已觉醒。
+                    // 觉醒后不再说 "SEALED"（与同屏 THE HEART IS AWAKE / THE SPAN IS LIT 保持自洽）。
+                    const char* msg = !crystals.heart.full ? "FEED THE OUTER CRYSTALS"
+                                    : (!crystals.heart.doorLit ? "THE HEART FEEDS THE SPAN"
+                                                               : "THE HEART IS AWAKE");
+                    ft.spawn((float)ch3::CRYSTAL8_X, (float)(ch3::CRYSTAL8_Y - 44.0),
+                             msg, 200, 230, 245);
+                    crystalHintCooldown = 42;
+                }
+                continue;
+            }
+        }
         // 敌人
         for (size_t i = 0; i < enemies.size(); ++i) {
             ch3::Ch3Enemy& e = enemies[i];
@@ -478,7 +505,7 @@ void updatePlayerBullets(AudioEngine& audio, ParticleManager& pm, FloatingTextMa
                     audio.sndShieldHit();
                     pm.spawnWhiteParticle(b.x, b.y, -b.vx * 0.2, -b.vy * 0.2, 8);
                     if (immuneHintTimer <= 0) {
-                        ft.spawn((float)e.x, (float)e.y - 26.0f, "IMMUNE", 255, 190, 150);
+                        ft.spawn((float)e.x, (float)e.y - 26.0f, "IMMUNE", 255, 132, 142);
                         immuneHintTimer = 34;
                     }
                 }
@@ -714,8 +741,12 @@ void updateHazards(AudioEngine& audio, ParticleManager& pm, FloatingTextManager&
 // 探索主循环
 // ============================================================================
 const char* sealedDoorHint(int rid, int pairId) const {
-    if (rid == ch3::R_1A && pairId == ch3::LB_PAIR_1) return "A SWITCH LIES BENEATH THE MIDDLE URN";
-    if (rid == ch3::R_1B && pairId == ch3::LB_PAIR_2) return "ONE BRIDGE SLAB IS DARKER";
+    if (rid == ch3::R_1A && pairId == ch3::LB_PAIR_1) return "THE MIRROR HOLDS THE WAY";
+    if (rid == ch3::R_1B && pairId == ch3::LB_PAIR_2) {
+        if (crystals.heart.full && !crystals.heart.doorLit) return "THE SPAN IS WAKING";
+        return "FEED BOTH CRYSTALS TO WAKE THE SPAN";
+    }
+    if (rid == ch3::R_1B && pairId == ch3::LB_PAIR_1) return "THE WAY BACK IS DARK";
     if (rid == ch3::R_1D && (pairId == ch3::LB_PAIR_7 || pairId == ch3::LB_PAIR_8 || pairId == ch3::LB_PAIR_9 || pairId == ch3::LB_PAIR_10))
         return "A SWITCH LIES BEHIND THE URNS";
     if (rid == ch3::R_1F && pairId == ch3::LB_PAIR_14) return "A SWITCH LIES BENEATH THE CENTER URN";
@@ -743,7 +774,10 @@ const char* sealedDoorFloat(int rid, int pairId) const {
     if ((rid == ch3::R_2D || rid == ch3::R_2E) && (pairId == ch3::LB_PAIR_26 || pairId == ch3::LB_PAIR_27))
         return "CLEAR THE ROOM";
     if (rid == ch3::R_1J && pairId == ch3::LB_PAIR_18) return "DEFEAT THE STALFOS";
-    if (rid == ch3::R_1A || rid == ch3::R_1B || rid == ch3::R_1D || rid == ch3::R_1F ||
+    if (rid == ch3::R_1A && pairId == ch3::LB_PAIR_1) return "WAKE THE MIRROR";
+    if (rid == ch3::R_1B && pairId == ch3::LB_PAIR_2) return "FEED THE CRYSTALS";
+    if (rid == ch3::R_1B && pairId == ch3::LB_PAIR_1) return "THE WAY BACK IS DARK";
+    if (rid == ch3::R_1D || rid == ch3::R_1F ||
         rid == ch3::R_1L || rid == ch3::R_1M || rid == ch3::R_2A)
         return "A HIDDEN SWITCH";
     if (rid == ch3::R_1K && pairId == ch3::LB_PAIR_18) return "SEALED";
@@ -757,21 +791,213 @@ void spawnDoorFloat(FloatingTextManager& ft, const char* txt, int r, int g, int 
     float fx = (float)px;
     if (fx - half < 10.0f) fx = 10.0f + half;
     if (fx + half > 790.0f) fx = 790.0f - half;
-    ft.spawn(fx, (float)py - 26.0f, txt, r, g, b);
+    // 北门附近（py 小）改在玩家下方飘，避免 90f 上升后压到顶部 HUD / 房间标题带
+    float fy = (py < 150.0) ? ((float)py + 44.0f) : ((float)py - 26.0f);
+    ft.spawn(fx, fy, txt, r, g, b);
+}
+
+// ============================================================================
+// 1A 巨镜 / 1B 水晶机关：事件 → 音效 / 反馈 / 开门
+// ============================================================================
+void handleMirrorEvents(int ev, AudioEngine& audio, ParticleManager& pm, FloatingTextManager& ft) {
+    if (ev & ch3::MIRROR_EV_START) {
+        audio.sndMirrorActivate();
+        interactFlash = 20;
+        ft.spawn(400.0f, 354.0f, "THE GLASS REMEMBERS", 190, 235, 255);
+    }
+    if (ev & ch3::MIRROR_EV_EYES) {
+        audio.sndMirrorEyes();
+        startShake(6);
+        // 红眼本身由美术绘制 + 专属音效；不叠飘字（避免与 PUNCH 的飘字重叠）
+    }
+    if (ev & ch3::MIRROR_EV_PUNCH) {
+        audio.sndMirrorPunch();
+        startShake(22);
+        whiteFlash = 26;
+        interactFlash = 30;
+        ft.spawn(400.0f, 354.0f, "THE GLASS CRACKS", 255, 148, 152);
+        for (int k = 0; k < 8; ++k) {
+            double a = k * ch3::PI * 0.25 + 0.3;
+            pm.spawnWhiteParticle((float)(ch3::MIRROR_1A_X + std::cos(a) * 16.0),
+                                  (float)(ch3::MIRROR_1A_Y + 6.0 + std::sin(a) * 12.0),
+                                  (float)(std::cos(a) * 0.9), (float)(std::sin(a) * 0.7), 8);
+        }
+    }
+    if (ev & ch3::MIRROR_EV_SHADOW) {
+        audio.sndMirrorShadow();
+    }
+    if (ev & ch3::MIRROR_EV_ENERGY) {
+        audio.sndMirrorConduitStart();
+        interactFlash = 20;
+    }
+    if (ev & ch3::MIRROR_EV_DONE) {
+        openLocks |= (1u << ch3::LB_PAIR_1);
+        rooms[ch3::R_1A].cleared = true;
+        rooms[ch3::R_1A].extras |= 1u;
+        audio.sndConduitDone();
+        startShake(8);
+        whiteFlash = 30;
+        interactFlash = 26;
+        ft.spawn(400.0f, 354.0f, "THE WAY IS LIT", 170, 245, 220);
+        autoSaveRequest = true;
+    }
+}
+
+// 观看位自动后退：未走完时按剩余帧数逼近，走完后钉在 view 位（读档中途也连续）
+void updateMirrorWalk(const ch3::Ch3Mirror* m) {
+    if (!m) return;
+    if (m->state == ch3::MIRROR_APPROACH) {
+        int remain = ch3::MIRROR_APPROACH_FRAMES - m->timer;
+        if (remain < 1) remain = 1;
+        px += (m->viewX - px) / (double)remain;
+        py += (m->viewY - py) / (double)remain;
+        facing = 1;
+        walkPhase += 0.36;
+    } else if (m->state >= ch3::MIRROR_DARKEN && m->state <= ch3::MIRROR_ENERGY) {
+        px = m->viewX;
+        py = m->viewY;
+        facing = 1;
+        walkPhase = 0.0;
+    }
+}
+
+// 1A 巨镜：返回 true = 本帧演出冻结（跳过移动 / 射击 / 门 / 之交互）
+bool updateMirrorExplore(bool shiftNow, AudioEngine& audio, ParticleManager& pm,
+                         FloatingTextManager& ft) {
+    bool shiftEdge = shiftNow && !mirrorShiftPrev;
+    mirrorShiftPrev = shiftNow;
+    int ev = mirrors.update(px, py, shiftEdge, true, roomId);
+    handleMirrorEvents(ev, audio, pm, ft);
+    const ch3::Ch3Mirror* m = mirrors.eventMirror();
+    if (m && m->isCinematic()) {
+        updateMirrorWalk(m);
+        lockHeldPrev = shiftNow;
+        return true;
+    }
+    if (ev & ch3::MIRROR_EV_DONE) {
+        lockHeldPrev = shiftNow;
+        return true;
+    }
+    return false;
+}
+
+// 1B 水晶：命中事件（由 updatePlayerBullets 调用）
+void handleCrystalHitEvents(int ev, int which, AudioEngine& audio, ParticleManager& pm,
+                            FloatingTextManager& ft) {
+    const double cx = ch3::CRYSTAL20_X[which], cy = ch3::CRYSTAL20_Y;
+    if (ev & ch3::CRYSTAL_EV_HIT) {
+        int hits = crystals.lastHitCount;
+        audio.sndCrystalHit(hits);
+        if (crystals.lastHitResult == 1) {
+            audio.sndCrystalFull();
+            ft.spawn((float)cx, (float)(cy - 42.0), "CRYSTAL 20 CHARGED", 170, 250, 220);
+            autoSaveRequest = true;
+        }
+        for (int k = 0; k < 4; ++k) {
+            double a = k * ch3::PI * 0.5 + 0.4;
+            pm.spawnWhiteParticle((float)(cx + std::cos(a) * 12.0), (float)(cy + std::sin(a) * 10.0),
+                                  (float)(std::cos(a) * 0.7), (float)(std::sin(a) * 0.6 - 0.3), 7);
+        }
+    }
+    if (ev & ch3::CRYSTAL_EV_LOCKED) {
+        audio.sndCrystalLocked();
+        if (crystalHintCooldown <= 0) {
+            ft.spawn((float)cx, (float)(cy - 42.0), "ALREADY FULL", 200, 220, 230);
+            crystalHintCooldown = 38;
+        }
+    }
+    if (ev & ch3::CRYSTAL_EV_DRAIN_START) {
+        audio.sndCrystalDrain();
+        for (int i = 0; i < ch3::CRYSTAL20_COUNT; ++i) {
+            if (crystals.nodes[i].state == ch3::CRYSTAL_NODE_DRAIN) {
+                ft.spawn((float)ch3::CRYSTAL20_X[i], (float)(ch3::CRYSTAL20_Y - 42.0), "ENERGY RECALLED", 190, 225, 245);
+                break;
+            }
+        }
+    }
+}
+
+// 1B 水晶：每帧推进事件（光子抵达 / 回收 / 心脏觉醒 / 管线 / 旋转 / 分裂）
+void handleCrystalEvents(int ev, AudioEngine& audio, ParticleManager& pm, FloatingTextManager& ft) {
+    (void)pm;
+    if (ev & ch3::CRYSTAL_EV_ARRIVE) audio.sndPhotonArrive(crystals.lastArriveWhich);
+    if (ev & ch3::CRYSTAL_EV_DRAIN_START) {
+        audio.sndCrystalDrain();
+        for (int i = 0; i < ch3::CRYSTAL20_COUNT; ++i) {
+            if (crystals.nodes[i].state == ch3::CRYSTAL_NODE_DRAIN) {
+                ft.spawn((float)ch3::CRYSTAL20_X[i], (float)(ch3::CRYSTAL20_Y - 42.0), "ENERGY RECALLED", 190, 225, 245);
+                break;
+            }
+        }
+    }
+    if (ev & ch3::CRYSTAL_EV_SPIN_UP) audio.sndCrystalSpinUp();
+    if (ev & ch3::CRYSTAL_EV_SPLIT) {
+        audio.sndCrystalSplit();
+        startShake(7);
+        interactFlash = 20;
+    }
+    if (ev & ch3::CRYSTAL_EV_RECOMBINE) {
+        audio.sndCrystalReform();
+        startShake(5);
+        interactFlash = 14;
+    }
+    if (ev & ch3::CRYSTAL_EV_HEART_FULL) {
+        rooms[ch3::R_1B].cleared = true;
+        rooms[ch3::R_1B].extras |= 1u;
+        audio.sndCrystalAwaken();
+        whiteFlash = 70;
+        startShake(18);
+        interactFlash = 30;
+        ft.spawn(400.0f, 228.0f, "THE HEART AWAKENS", 180, 250, 220);
+        autoSaveRequest = true;
+    }
+    if (ev & ch3::CRYSTAL_EV_DOOR_LIT) {
+        openLocks |= (1u << ch3::LB_PAIR_2);
+        rooms[ch3::R_1B].extras |= 2u;
+        audio.sndConduitDone();
+        startShake(8);
+        whiteFlash = 26;
+        interactFlash = 26;
+        ft.spawn(400.0f, 172.0f, "THE SPAN IS LIT", 170, 245, 220);
+        autoSaveRequest = true;
+    }
+}
+
+void updateCrystalsExplore(AudioEngine& audio, ParticleManager& pm, FloatingTextManager& ft) {
+    int ev = crystals.update(px, py, true);
+    handleCrystalEvents(ev, audio, pm, ft);
 }
 
 void updateExplore(const Uint8* keys, bool shiftNow, AudioEngine& audio, ParticleManager& pm,
                    DialogueSystem& dlg, FloatingTextManager& ft) {
     if (deadTimer > 0) {
         deadTimer--;
+        interactWas = keys[SDL_SCANCODE_E] != 0;   // 死亡 / 重生期间同步 E 边沿，重生首帧不误触
         if (deadTimer <= 0) respawnAtCheckpoint(audio, pm, dlg, ft);
         return;
     }
     if (roomId == ch3::R_2F) {
+        interactWas = keys[SDL_SCANCODE_E] != 0;
         startBoss(audio);
         return;
     }
     if (doorDeniedCooldown > 0) doorDeniedCooldown--;
+
+    if (crystalHintCooldown > 0) crystalHintCooldown--;
+
+    // ---- 1A 巨镜演出 / 1B 墙镜倒影 + 水晶机关（优先于移动与射击） ----
+    if (roomId == ch3::R_1A) {
+        if (updateMirrorExplore(shiftNow, audio, pm, ft)) {
+            interactWas = keys[SDL_SCANCODE_E] != 0;   // 演出冻结期同步 E 边沿（解冻首帧不误触）
+            return;
+        }
+    } else {
+        mirrorShiftPrev = shiftNow;
+        if (roomId == ch3::R_1B) {
+            mirrors.update(px, py, false, false, roomId);
+            updateCrystalsExplore(audio, pm, ft);
+        }
+    }
 
     ch3::Ch3RoomState& rs = rooms[roomId];
     const ch3::Ch3RoomDef& rd = ch3::roomDef(roomId);

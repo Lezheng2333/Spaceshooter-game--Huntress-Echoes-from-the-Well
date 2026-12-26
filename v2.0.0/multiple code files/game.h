@@ -25,6 +25,7 @@ class MenuStateMachine;
 #include "audio.h"
 #include "bullets.h"
 #include "constants.h"
+#include "dialogue.h"
 #include "floating_text.h"
 #include "font.h"
 #include "particles.h"
@@ -35,7 +36,9 @@ class MenuStateMachine;
 #include "ch2/ch2_hud.h"
 #include "save_menu.h"
 #include "save_system.h"
+#include "ui_style.h"
 #include <cstring>
+#include <cstdlib>
 #include <map>
 
 // ============== Game 类 ==============
@@ -76,6 +79,7 @@ class Game {
     bool paused;
     bool gameOver;
     bool aimAssistOn;
+    bool reduceShakeOn, reduceFlashOn;   // 无障碍（运行态；持久化在 settings.dat，不入存档 payload）
     bool inNarration;
     bool ch1DialogueDone;
     bool bossPhase2DialogueTriggered;
@@ -89,6 +93,7 @@ class Game {
     bool atStartScreen, atTestSelect, atChapterSelect, atOptionScreen, atSoundMenu;
     bool optionFromPause;
     bool optionJustEntered;
+    bool startJustEntered;   // 进入主菜单的第一帧吸收按住的键（从暂停/结算返回时不会误触 PLAY）
 
     // Menu state
     int startMenuSelection, testScoreSelection, chapterSelection, menuSelection;
@@ -183,6 +188,21 @@ class Game {
     bool atSaveLoadScreen;     // 存档/读档/文件浏览器界面
     bool saveMenuFromPause;    // true=从暂停菜单进入（返回时回到暂停菜单）
     bool pendingAutoSave;      // 章节开始 / Ch2 流程段落切换时写 AUTO 槽
+    // ---- 存档反馈 / 自动存档重试 / 读档回滚（全部运行态，不入档）----
+    static const int SAVE_SUCCESS_HOLD_FRAMES = 54;   // 保存成功后 GAME SAVED 状态条停留帧数（0.9s）
+    int saveSuccessHold;       // >0：保存成功后留在保存界面的剩余帧数（结束时自动返回）
+    bool autoSaveFailed;       // AUTO 写盘失败：HUD 飘字 + 暂停页告警；pendingAutoSave 保留待重试
+    int autoSaveRetryCooldown; // AUTO 失败后的重试间隔（帧）
+    int autoSaveFailFlash;     // 失败飘字再次提示的倒计时
+    std::string autoSavePathOverride;  // [仅 --selftest] 覆盖 AUTO 写入路径，用于验证失败分支
+    double lastSaveMs, autoSaveMs;     // 最近一次手动 / AUTO 写盘耗时（诊断，不入档）
+    // ---- BGM 上下文连续性观测（A3；运行态不入档）----
+    // 记录 game.h 发给 audio.h 的 BGM 开关"上升沿"次数：这些上升沿正是
+    // setCh3Bgm/setCutsceneMusic 的 reset 与 Ch2 模式切换的 resetMusicState 触发点。
+    // 暂停子菜单往返（OPTIONS/SOUND/SAVE/LOAD 返回）不应让它们增加。
+    int bgmRiseCh2, bgmRiseCh3, bgmRiseCutscene;
+    bool bgmPrevCh2, bgmPrevCh3, bgmPrevCutscene;
+    bool bgmLastCh2, bgmLastCh3, bgmLastCutscene, bgmLastStart, bgmLastMuted, bgmLastPausedSubmenu;
     uint32_t playFrames;       // 本局帧数（存档信息用）
     bool bkspWas;              // 文件浏览器返回上级目录的边沿检测
     bool devMode;              // --test：显示隐藏的 TEST 入口（[DORMANT — 仅开发构建]）
@@ -212,9 +232,10 @@ public:
         : renderer(r), audio(a),
           player(&trainingPlane), shakeTex(nullptr),
           phase(PHASE_PLAY), score(0), baseHP(10), difficultyTimer(0),
-          paused(false), gameOver(false), aimAssistOn(false), inNarration(false), ch1DialogueDone(false), bossPhase2DialogueTriggered(false), baseFireTimer(0), lastScore(-1), pauseHistoryFocused(false), enemiesEnabled(false),
+          paused(false), gameOver(false), aimAssistOn(false), reduceShakeOn(false), reduceFlashOn(false), inNarration(false), ch1DialogueDone(false), bossPhase2DialogueTriggered(false), baseFireTimer(0), lastScore(-1), pauseHistoryFocused(false), enemiesEnabled(false),
           atStartScreen(true), atTestSelect(false), atChapterSelect(false),
           atOptionScreen(false), atSoundMenu(false), optionFromPause(false), optionJustEntered(true),
+          startJustEntered(true),
           startMenuSelection(0), testScoreSelection(0), chapterSelection(0), menuSelection(0),
           pauseMenuSelection(0), optionCursor(0), testChapterSelection(0), testAtChapterSelect(true),
           countdown(-1), countdownFrame(0), soundCursor(0),
@@ -242,6 +263,12 @@ public:
           voiceLang(0), lastNarrationPage(-1), lastDialogueHash(0), currentLineVoiced(false),
           lastTime(0),
           atSaveLoadScreen(false), saveMenuFromPause(false), pendingAutoSave(false),
+          saveSuccessHold(0), autoSaveFailed(false), autoSaveRetryCooldown(0), autoSaveFailFlash(0),
+          lastSaveMs(0.0), autoSaveMs(0.0),
+          bgmRiseCh2(0), bgmRiseCh3(0), bgmRiseCutscene(0),
+          bgmPrevCh2(false), bgmPrevCh3(false), bgmPrevCutscene(false),
+          bgmLastCh2(false), bgmLastCh3(false), bgmLastCutscene(false),
+          bgmLastStart(false), bgmLastMuted(false), bgmLastPausedSubmenu(false),
           playFrames(0), bkspWas(false), devMode(dev), pendingSaveAction(0), pendingSlot(0),
           upWas(false), downWas(false), enterWas(false), escWas(false),
           leftWas(false), rightWas(false),
@@ -257,27 +284,52 @@ public:
         sideBg = new Ch2Background();
         loadVoiceManifest();
         loadSettings();
+        // QA / verifier 像素探针：环境变量临时覆盖无障碍开关（不写 settings.dat；不设时按设置文件）。
+        if (const char* e = getenv("HUNTRESS_REDUCE_SHAKE")) reduceShakeOn = (atoi(e) != 0);
+        if (const char* e = getenv("HUNTRESS_REDUCE_FLASH")) reduceFlashOn = (atoi(e) != 0);
+        applyAccessibility();
         buildStartMenu();
     }
 
-    // 启动时恢复 OPTIONS 设置（瞄准辅助 / 语音语言 / 音量与 EQ）
+    // 启动时恢复 OPTIONS 设置（瞄准辅助 / 语音语言 / 音量与 EQ / 无障碍 REDUCE SHAKE·FLASH）
     void loadSettings() {
         settings.load();
         aimAssistOn = (settings.aimAssist != 0);
         voiceLang = settings.voiceLang;
+        reduceShakeOn = (settings.reduceShake != 0);
+        reduceFlashOn = (settings.reduceFlash != 0);
         audio.setSoundState(settings.bgm, settings.sfx, settings.eqLow, settings.eqMid, settings.eqHigh);
+        applyAccessibility();
     }
 
-    // 设置变更后写回磁盘
-    void storeSettings() {
+    // 设置变更后写回磁盘（原子写）；失败时在 OPTIONS/SOUND/暂停页显示 SETTINGS SAVE FAILED
+    bool storeSettings() {
         settings.aimAssist = aimAssistOn ? 1 : 0;
         settings.voiceLang = voiceLang;
+        settings.reduceShake = reduceShakeOn ? 1 : 0;
+        settings.reduceFlash = reduceFlashOn ? 1 : 0;
         settings.bgm = audio.getBgmVolume();
         settings.sfx = audio.getSfxVolume();
         settings.eqLow = audio.getEqLow();
         settings.eqMid = audio.getEqMid();
         settings.eqHigh = audio.getEqHigh();
-        settings.save();
+        bool ok = settings.save();
+        if (!ok) {
+            fprintf(stderr, "[settings] failed to write %s\n", SaveSystem::settingsPath().c_str());
+            saveMenu.setStatus("SETTINGS SAVE FAILED", SaveMenu::ST_ERROR);
+        }
+        return ok;
+    }
+
+    // 无障碍：把 REDUCE SHAKE / REDUCE FLASH 应用到各章节模块（纯运行态，不改存档/时间轴/事件/音频）。
+    //   · Ch3：buildView 有效 view 缩放（v.shakeX/Y=0、whiteFlash/4、cutscene 副本 flashWhite/4 + shake=0）
+    //   · Ch4：震屏位移归零、白闪 alpha×0.35（环破/井壳/救援/结算/顶层 flashTimer）
+    //   · Ch2 Boss：击败演出整屏爆闪 alpha×0.35；Ch1/Ch2 Boss 整屏震动位移在 drawGameplayFrame 归零
+    //   · Ch2 结尾过场：drawCh2EndingFrame 渲染期临时用有效值（shake 0 / flashAlpha×0.35），不改存档字段
+    void applyAccessibility() {
+        ch3Scene.setFxAccessibility(reduceShakeOn, reduceFlashOn);
+        ch4Scene.setFxAccessibility(reduceShakeOn, reduceFlashOn);
+        aggregatrixBoss.setFxAccessibility(reduceShakeOn, reduceFlashOn);
     }
 
     // voice/voice_manifest.txt: "<lang> <crc32> <relpath>" per line
@@ -299,6 +351,7 @@ public:
         score = 0;
         gameOver = false;
         atStartScreen = true;
+        startJustEntered = true;   // 回主菜单时吸收当前按住的 ENTER，避免立刻误触发菜单项
         atTestSelect = false;
         atChapterSelect = false;
         atOptionScreen = false;
@@ -365,8 +418,20 @@ public:
         pendingAutoSave = false;
         atSaveLoadScreen = false;
         saveMenuFromPause = false;
+        // 存档反馈 / 自动存档重试 / 读档回滚的运行态复位（不入档）
+        saveSuccessHold = 0;
+        autoSaveFailed = false;
+        autoSaveRetryCooldown = 0;
+        autoSaveFailFlash = 0;
+        autoSavePathOverride.clear();
+        lastSaveMs = 0.0; autoSaveMs = 0.0;
+        pendingSaveAction = 0;
+        saveMenu.clearStatus();
+        saveMenu.confirmActive = false;
+        bgmRiseCh2 = bgmRiseCh3 = bgmRiseCutscene = 0;
         if (background) { delete background; background = new Ch1Background(chapterMgr.getConfig()); }
         if (sideBg) sideBg->reset();
+        applyAccessibility();   // 重开后保持当前无障碍开关（各模块 reset 不会清掉运行态标志）
     }
 
     void run() {
@@ -394,6 +459,8 @@ public:
     void stepFrame(const Uint8* keys, bool escPressed, bool& running) {
         // 块作用域只是为了保留原 run() 循环体的缩进，不改任何逻辑
         {
+            // 状态提示条全局计时：保存成功后自动退回暂停/主菜单时，toast 仍能继续显示（U1）
+            saveMenu.tickStatus();
             // F2 只切换 CRT 观感，不进入存档，也不影响任何 update 路径。
             bool f2Now = keys[SDL_SCANCODE_F2] != 0;
             if (f2Now && !f2Was) renderer.toggleCRT();
@@ -409,6 +476,14 @@ public:
             audio.setBossMusic(ch1BossFight || aggregatrixFight);
             // 标题/章节/主菜单选项使用专门的慢速主题；暂停、读档、结算仍静音。
             // 从暂停进入 OPTIONS/SOUND 时不重新起标题曲，避免暂停被错误地"解冻"。
+            // 暂停子菜单（暂停 → SAVE GAME / LOAD GAME / OPTIONS / SOUND）仍处于同一
+            // 游戏音频上下文：只让既有 bgmOff 负责静音，不切走 BGM 模式。否则返回时
+            // setCh3Bgm/setCutsceneMusic 的上升沿会 reset 采样时钟、BGM 从头重播（A3）。
+            // 注意 optionFromPause 返回暂停后仍为 true，只在 atOptionScreen/atSoundMenu
+            // 为真时参与判断；从主菜单进 OPTIONS 时 updateStartScreen 会置 false。
+            bool pausedSubmenu = ((atOptionScreen || atSoundMenu) && optionFromPause) ||
+                                 (atSaveLoadScreen && saveMenuFromPause);
+            bool uiBgmBlock = (atOptionScreen || atSoundMenu || atSaveLoadScreen) && !pausedSubmenu;
             bool startTheme = atStartScreen || atChapterSelect ||
                 ((atOptionScreen || atSoundMenu) && !optionFromPause);
             bool anyPopup = pulseTutorialActive || nightElfInfoPopupActive;
@@ -419,16 +494,25 @@ public:
             audio.setBgmOff(bgmMuted);
             bool ch2EndingScene = chapterMgr.getConfig().isSideScrolling &&
                 ch2Flow == C2_ENDING && !atStartScreen && !atChapterSelect && !atTestSelect &&
-                !atOptionScreen && !atSoundMenu && !atSaveLoadScreen && !gameOver;
+                !uiBgmBlock && !gameOver;
             audio.setCutsceneMusic(ch2EndingScene);
             if (ch2EndingScene) audio.setCutsceneScene(endingCutscene.getMusicScene());
-            audio.setCh2Bgm(chapterMgr.getConfig().isSideScrolling && !ch2EndingScene &&
-                !atStartScreen && !atChapterSelect && !atTestSelect && !atOptionScreen && !atSoundMenu && !atSaveLoadScreen && !gameOver);
+            bool ch2GameplayMusic = chapterMgr.getConfig().isSideScrolling && !ch2EndingScene &&
+                !atStartScreen && !atChapterSelect && !atTestSelect && !uiBgmBlock && !gameOver;
+            audio.setCh2Bgm(ch2GameplayMusic);
             // 第三章镜宫：专属 5 场景 BGM（探索 / Boss / 狂暴 / 过场 / 余晖）；与 Ch2 的 BGM 开关互斥。
             bool ch3Gameplay = chapterMode() == 2 && !atStartScreen && !atChapterSelect && !atTestSelect &&
-                !atOptionScreen && !atSoundMenu && !atSaveLoadScreen && !gameOver;
+                !uiBgmBlock && !gameOver;
             audio.setCh3Scene(ch3Scene.getMusicScene());
             audio.setCh3Bgm(ch3Gameplay);
+            // A3 观测：上升沿计数 = audio.h 重置 BGM 时钟的触发点；暂停子菜单往返不应增加。
+            if (ch2GameplayMusic && !bgmPrevCh2) bgmRiseCh2++;
+            if (ch3Gameplay && !bgmPrevCh3) bgmRiseCh3++;
+            if (ch2EndingScene && !bgmPrevCutscene) bgmRiseCutscene++;
+            bgmPrevCh2 = ch2GameplayMusic; bgmPrevCh3 = ch3Gameplay; bgmPrevCutscene = ch2EndingScene;
+            bgmLastCh2 = ch2GameplayMusic; bgmLastCh3 = ch3Gameplay;
+            bgmLastCutscene = ch2EndingScene; bgmLastStart = startTheme;
+            bgmLastMuted = bgmMuted; bgmLastPausedSubmenu = pausedSubmenu;
             int musicIntensity = 0;
             if (chapterMgr.getConfig().isSideScrolling) {
                 if (ch2Flow == C2_CORRIDOR || ch2Flow == C2_SPHERE || ch2Flow == C2_BOSS)
@@ -523,10 +607,35 @@ public:
                 playFrames++;
                 updateGameplay(keys);
                 // 章节起点 / Ch2 流程段落切换 → 写入 AUTO 槽（旁白阻塞结束后才落盘）
+                // 写失败不静默：HUD 飘字 + 暂停页告警，保留 pendingAutoSave 在下一个安全
+                // 边界（冷却结束后的 gameplay 帧）自动重试；成功后清除失败状态（S1）。
                 if (pendingAutoSave && !inNarration && !gameOver && !missionComplete) {
-                    pendingAutoSave = false;
-                    std::string autoErr;
-                    saveToPath(SaveSystem::slotPath(0), autoErr);
+                    if (autoSaveFailFlash > 0) autoSaveFailFlash--;
+                    if (autoSaveRetryCooldown > 0) {
+                        autoSaveRetryCooldown--;
+                    } else {
+                        std::string autoErr;
+                        double ms = 0.0;
+                        const std::string autoPath = autoSavePathOverride.empty()
+                            ? SaveSystem::slotPath(0) : autoSavePathOverride;
+                        autoSaveMs = 0.0;
+                        if (saveToPath(autoPath, autoErr, true, &ms)) {
+                            autoSaveMs = ms;
+                            pendingAutoSave = false;
+                            autoSaveFailed = false;
+                            autoSaveFailFlash = 0;
+                            autoSaveRetryCooldown = 0;
+                        } else {
+                            autoSaveMs = ms;
+                            if (!autoSaveFailed || autoSaveFailFlash <= 0) {
+                                floatingTextMgr.spawn((float)CENTER_X, 132.0f, "AUTOSAVE FAILED",
+                                                      255, 112, 86);
+                                autoSaveFailFlash = 84;
+                            }
+                            autoSaveFailed = true;
+                            autoSaveRetryCooldown = 30;   // ≈0.5s 后在下一次 gameplay 帧重试
+                        }
+                    }
                 }
                 drawGameplayFrame();
                 if (missionComplete) drawMissionComplete();
@@ -686,16 +795,18 @@ public:
     void shotPauseMenu()     { drawGameplayFrame(); drawPauseMenu(); }
     void shotSaveFromPause() { drawGameplayFrame(); drawSaveLoadScreen(); }
     void shotBrowser()       { drawGameplayFrame(); drawSaveLoadScreen(); }
+    void shotOptionScreen()  { drawOptionScreen(); }
 
     void dumpScreens(const std::string& dir) {
         SaveSystem::ensureDir(dir);
         struct Shot { const char* file; void (Game::*fn)(); };
-        const Shot shots[5] = {
+        const Shot shots[6] = {
             {"01_start.bmp",       &Game::shotStartScreen},
             {"02_load_slots.bmp",  &Game::shotLoadScreen},
             {"03_pause_menu.bmp",  &Game::shotPauseMenu},
             {"04_save_slots.bmp",  &Game::shotSaveFromPause},
-            {"05_file_browser.bmp",&Game::shotBrowser}
+            {"05_file_browser.bmp",&Game::shotBrowser},
+            {"09_options.bmp",     &Game::shotOptionScreen}
         };
         // 主菜单
         resetGame(); atStartScreen = true; buildStartMenu();
@@ -731,7 +842,239 @@ public:
         saveMenu.openBrowser(false); saveMenu.cursor = 2;
         (this->*shots[4].fn)(); captureBmp((dir + "/" + shots[4].file).c_str()); shotEnd();
 
-        printf("[selftest] screenshots -> %s/0{1..5}_*.bmp\n", dir.c_str());
+        // OPTIONS 5 行布局（AIM ASSIST / VOICE LANG / REDUCE SHAKE / REDUCE FLASH / SOUND）
+        shotBegin(); atStartScreen = false; atOptionScreen = true; atSoundMenu = false;
+        optionFromPause = false; optionCursor = 2;
+        (this->*shots[5].fn)(); captureBmp((dir + "/" + shots[5].file).c_str()); shotEnd();
+        atOptionScreen = false; optionCursor = 0;
+
+        // ---- 额外 UI 诊断截图（10..17；不改变上面 01..05/09 的文件名与内容）----
+        // 10) CHAPTER SELECT：展示章节副标题 + OPEN/LOCKED 状态（新档仅第 1 章 OPEN）。
+        {
+            atStartScreen = false; atOptionScreen = false; atSoundMenu = false;
+            atChapterSelect = true; chapterSelection = 0;
+            shotBegin(); drawChapterScreen();
+            captureBmp((dir + "/10_chapter.bmp").c_str()); shotEnd();
+            atChapterSelect = false; chapterSelection = 0;
+        }
+        // 11) NARRATION：第三章开场旁白第 4 页（12 页进度点，当前页琥珀标记）。
+        {
+            chapterMgr.selectChapter(2);
+            narration.reset(); lastNarrationPage = -1;
+            startChapterNarration();
+            std::vector<Uint8> nk(SDL_NUM_SCANCODES, 0);
+            int guardN = 0;
+            while (narration.getCurLine() < 3 && guardN++ < 6000) {
+                nk[SDL_SCANCODE_RETURN] = (guardN % 6 == 0) ? 1 : 0;
+                updateNarration(nk.data());
+            }
+            nk[SDL_SCANCODE_RETURN] = 0;
+            for (int i = 0; i < 260; ++i) updateNarration(nk.data());
+            shotBegin(); drawNarrationFrame();
+            captureBmp((dir + "/11_narration.bmp").c_str()); shotEnd();
+            narration.reset(); inNarration = false; lastNarrationPage = -1; audio.stopVoice();
+            chapterMgr.selectChapter(0);
+        }
+        // 12) GAME OVER
+        {
+            chapterMgr.selectChapter(0);
+            resetGame(); atStartScreen = false;
+            score = 120; gameOver = true; menuSelection = 0;
+            shotBegin(); drawGameplayFrame(); drawGameOverScreen();
+            captureBmp((dir + "/12_gameover.bmp").c_str()); shotEnd();
+            gameOver = false; resetGame();
+        }
+        // 13) MISSION COMPLETE（第二章结算：NEXT CHAPTER / BACK TO MAIN MENU）
+        {
+            chapterMgr.selectChapter(1);
+            resetGame(); atStartScreen = false;
+            score = 180; missionComplete = true; mcMenuSelection = 0; defeatFadeTimer = 80;
+            shotBegin();
+            renderer.setColor(0, 0, 0); renderer.clear();
+            drawMissionComplete();
+            captureBmp((dir + "/13_mission_complete.bmp").c_str()); shotEnd();
+            missionComplete = false; defeatFadeTimer = 0; mcMenuSelection = 0;
+        }
+        // 14) SOUND
+        {
+            atStartScreen = false; atOptionScreen = true; atSoundMenu = true; soundCursor = 2;
+            shotBegin(); drawSoundMenu();
+            captureBmp((dir + "/14_sound.bmp").c_str()); shotEnd();
+            atSoundMenu = false; atOptionScreen = false; soundCursor = 0;
+        }
+        // 15/16) 槽位状态压力样本（BACKUP / 旧档 / 新档 / 损坏 / 长章节名 / 5 位分数 /
+        //        半心 HP / 空槽）+ 最长确认框文案：用于验证两行详情列不溢出面板。
+        {
+            SaveMeta savedMeta[SaveSystem::SLOT_COUNT];
+            for (int i = 0; i < SaveSystem::SLOT_COUNT; ++i) savedMeta[i] = slotMeta[i];
+            uint32_t nowTs = (uint32_t)time(nullptr);
+            auto mkValid = [&](SaveMeta& m, int chapIdx, int flow, int sc, double hp, const char* title) {
+                m = SaveMeta();
+                m.valid = true;
+                m.chapterIdx = chapIdx;
+                m.setTitle(title);
+                m.flow = flow;
+                m.score = sc;
+                m.playerHP = hp;
+                m.gameVer = SAVE_GAME_VERSION;
+                m.savedAt = nowTs;
+            };
+            mkValid(slotMeta[0], 0, -1, 77, 3.0, "FIRST FLIGHT");
+            mkValid(slotMeta[1], 1, 1, 12345, 3.5, "DEEP SPACE");   // 最长组合：DEEP SPACE / CORRIDOR
+            slotMeta[1].fromBackup = true;
+            mkValid(slotMeta[2], 2, -1, 9999, 6.0, "THE GLASS PALACE");
+            slotMeta[3] = SaveMeta(); slotMeta[3].broken = true;
+            slotMeta[3].brokenCode = SaveSystem::SE_OLD_FORMAT;
+            snprintf(slotMeta[3].brokenReason, sizeof(slotMeta[3].brokenReason), "%s",
+                     "OLD SAVE (v9) - INCOMPATIBLE");
+            slotMeta[4] = SaveMeta(); slotMeta[4].broken = true;
+            slotMeta[4].brokenCode = SaveSystem::SE_NEW_FORMAT;
+            snprintf(slotMeta[4].brokenReason, sizeof(slotMeta[4].brokenReason), "%s",
+                     "NEWER SAVE (v11) - UPDATE GAME");
+            slotMeta[5] = SaveMeta(); slotMeta[5].broken = true;
+            slotMeta[5].brokenCode = SaveSystem::SE_CRC;
+            snprintf(slotMeta[5].brokenReason, sizeof(slotMeta[5].brokenReason), "%s",
+                     "DAMAGED - CHECKSUM");
+            slotMeta[6] = SaveMeta();
+            shotBegin(); saveMenuFromPause = false; saveMenu.openLoad(); saveMenu.cursor = 1;
+            saveMenu.drawSlots(renderer.get(), font, slotMeta, false);
+            captureBmp((dir + "/15_slot_states.bmp").c_str()); shotEnd();
+            shotBegin();
+            saveMenu.askConfirm("LOAD SLOT 1? CURRENT PROGRESS WILL BE LOST");
+            saveMenu.drawSlots(renderer.get(), font, slotMeta, false);
+            captureBmp((dir + "/16_slot_confirm.bmp").c_str()); shotEnd();
+            saveMenu.confirmActive = false;
+            for (int i = 0; i < SaveSystem::SLOT_COUNT; ++i) slotMeta[i] = savedMeta[i];
+            saveMenu.openLoad();
+        }
+        // 17) 暂停菜单 + 可读历史（历史栏聚焦、3 条真实第二章台词）。
+        {
+            chapterMgr.selectChapter(1);
+            resetGame(); atStartScreen = false; isNormalPlay = true;
+            alienMgr.applyChapterConfig(chapterMgr.getConfig());
+            ch2Flow = C2_CHASE; dChaseQueued = true; score = 42;
+            player = &nightElf; nightElf.reset();
+            nightElf.setX(160); nightElf.setY(300);
+            pulseSystem.unlocked = true; pulseSystem.energy = 18;
+            dmMgr.spawnEnemy(); skillOrb.spawn(520.0, 220.0);
+            std::vector<Uint8> noKeys2(SDL_NUM_SCANCODES, 0);
+            for (int i = 0; i < 150; ++i) updateGameplay(noKeys2.data());
+            dialogueSys.history.clear();
+            dialogueSys.history.add("Bryssa", {"Look! The center of", "the lab..."}, 2);
+            dialogueSys.history.add("Martha", {"A fighter. A real", "one."}, 2);
+            dialogueSys.history.add("Ally (ai copilot)",
+                                    {"Prototype identified:", "NightElf. Touch it to", "transfer control."}, 3);
+            dialogueSys.history.resetView();
+            paused = true; pauseMenuSelection = 1; pauseHistoryFocused = true;
+            shotBegin(); drawGameplayFrame(); drawPauseMenu();
+            captureBmp((dir + "/17_pause_history.bmp").c_str()); shotEnd();
+            pauseHistoryFocused = false; paused = false;
+            dialogueSys.history.clear(); dialogueSys.history.resetView();
+        }
+        // 18) CH1 HUD：第一章普玩 30 帧（SCORE:75 / 基地 7/10 分段生命 / 50% 薄荷能量条）。
+        {
+            chapterMgr.selectChapter(0);
+            resetGame(); atStartScreen = false; isNormalPlay = true;
+            alienMgr.applyChapterConfig(chapterMgr.getConfig());
+            bulletMgr.updateParams(2); shockwaveMgr.updateParams(2);
+            score = 75; baseHP = 7; enemiesEnabled = true;
+            alienMgr.spawnAlien(score);
+            alienMgr.spawnAlien(score);
+            std::vector<Uint8> noKeys3(SDL_NUM_SCANCODES, 0);
+            for (int i = 0; i < 30; ++i) updateGameplay(noKeys3.data());
+            shotBegin(); drawGameplayFrame();
+            captureBmp((dir + "/18_ch1_hud.bmp").c_str()); shotEnd();
+            resetGame();
+        }
+        // 19) CH2 HUD：C2_CHASE 普玩（SCORE / 4.5 半颗心 / 薄荷脉冲条 / 白充能条 / 敌机与弹幕）。
+        {
+            chapterMgr.selectChapter(1);
+            resetGame(); atStartScreen = false; isNormalPlay = true;
+            alienMgr.applyChapterConfig(chapterMgr.getConfig());
+            bulletMgr.updateParams(0); shockwaveMgr.updateParams(0);
+            ch2Flow = C2_CHASE; score = 25;
+            autoSpawnPhase = 1; autoSpawnQueued = 3; autoSpawnTimer = 0;
+            player = &nightElf; nightElf.reset();
+            nightElf.setX(160); nightElf.setY(330);
+            pulseSystem.unlocked = true; pulseSystem.energy = 18;
+            dmMgr.spawnEnemy(); skillOrb.spawn(520.0, 220.0);
+            std::vector<Uint8> noKeys4(SDL_NUM_SCANCODES, 0);
+            for (int i = 0; i < 120; ++i) updateGameplay(noKeys4.data());
+            ch2PlayerHP = 4.5; pulseSystem.energy = 18;
+            shotBegin(); drawGameplayFrame();
+            captureBmp((dir + "/19_ch2_hud.bmp").c_str()); shotEnd();
+            resetGame();
+        }
+        // 20) CH2 左栏对白：C2_CHASE + 一条正在显示的无线电对白（AI 薄荷冰角色名 + 冰白正文 + 墨色底板）。
+        {
+            chapterMgr.selectChapter(1);
+            resetGame(); atStartScreen = false; isNormalPlay = true;
+            alienMgr.applyChapterConfig(chapterMgr.getConfig());
+            bulletMgr.updateParams(0); shockwaveMgr.updateParams(0);
+            ch2Flow = C2_CHASE; score = 25;
+            player = &nightElf; nightElf.reset();
+            nightElf.setX(160); nightElf.setY(330);
+            pulseSystem.unlocked = true; pulseSystem.energy = 18;
+            dmMgr.spawnEnemy(); skillOrb.spawn(520.0, 220.0);
+            dialogueSys.reset();
+            dialogueSys.queueDialogue("Ally (ai copilot)",
+                "That one dropped something! Break the shell, grab the core!");
+            dialogueSys.queueDialogue("Bryssa", "Look! The center of the lab...");
+            dialogueSys.start();
+            std::vector<Uint8> noKeys5(SDL_NUM_SCANCODES, 0);
+            for (int i = 0; i < 160; ++i) updateGameplay(noKeys5.data());
+            ch2PlayerHP = 4.5; pulseSystem.energy = 18;
+            shotBegin(); drawGameplayFrame();
+            captureBmp((dir + "/20_ch2_dialogue.bmp").c_str()); shotEnd();
+            dialogueSys.reset(); audio.stopVoice();
+            resetGame();
+        }
+        // 21) COUNTDOWN：暂停恢复的 3-2-1 倒计时（冷钢轨道 + 琥珀剩余弧 + 冰白数字 + 冷色残影）。
+        {
+            chapterMgr.selectChapter(1);
+            resetGame(); atStartScreen = false; isNormalPlay = true;
+            alienMgr.applyChapterConfig(chapterMgr.getConfig());
+            bulletMgr.updateParams(0); shockwaveMgr.updateParams(0);
+            ch2Flow = C2_CHASE; score = 25;
+            player = &nightElf; nightElf.reset();
+            nightElf.setX(160); nightElf.setY(300);
+            pulseSystem.unlocked = true; pulseSystem.energy = 18;
+            dmMgr.spawnEnemy(); skillOrb.spawn(520.0, 220.0);
+            std::vector<Uint8> noKeys6(SDL_NUM_SCANCODES, 0);
+            for (int i = 0; i < 120; ++i) updateGameplay(noKeys6.data());
+            paused = true; countdown = 2; countdownFrame = 24;
+            shotBegin(); drawGameplayFrame(); drawCountdown();
+            captureBmp((dir + "/21_countdown.bmp").c_str()); shotEnd();
+            paused = false; countdown = -1; countdownFrame = 0;
+            resetGame();
+        }
+        // 22) NARRATION：第四章开场第 2 页（5 页进度点；标题页之外的代表性正文页）。
+        {
+            chapterMgr.selectChapter(3);
+            narration.reset(); lastNarrationPage = -1;
+            startChapterNarration();
+            std::vector<Uint8> nk2(SDL_NUM_SCANCODES, 0);
+            int guardN2 = 0;
+            while (narration.getCurLine() < 1 && guardN2++ < 3000) {
+                nk2[SDL_SCANCODE_RETURN] = (guardN2 % 6 == 0) ? 1 : 0;
+                updateNarration(nk2.data());
+            }
+            nk2[SDL_SCANCODE_RETURN] = 0;
+            for (int i = 0; i < 200; ++i) updateNarration(nk2.data());
+            shotBegin(); drawNarrationFrame();
+            captureBmp((dir + "/22_narration_ch4.bmp").c_str()); shotEnd();
+            narration.reset(); inNarration = false; lastNarrationPage = -1; audio.stopVoice();
+            chapterMgr.selectChapter(0);
+        }
+        // 恢复中性 UI 状态（调用方随后 resetGame()）。
+        atStartScreen = false; atChapterSelect = false; atTestSelect = false;
+        atOptionScreen = false; atSoundMenu = false; atSaveLoadScreen = false;
+        optionFromPause = false; optionCursor = 0; soundCursor = 0;
+        gameOver = false; missionComplete = false; inNarration = false;
+        pauseHistoryFocused = false; paused = false;
+        chapterMgr.selectChapter(0);
+        printf("[selftest] screenshots -> %s/0{1..5,9}_*.bmp\n", dir.c_str());
+        printf("[selftest] extra UI screens -> %s/1{0..9}_*.bmp, 20_ch2_dialogue.bmp, 2{1,2}_*.bmp\n", dir.c_str());
     }
 
     // 单个场景的存档往返验证
@@ -813,6 +1156,7 @@ public:
     int runSelfTest() {
         printf("[selftest] save/load round-trip verification\n");
         printf("[selftest] save dir: %s\n", SaveSystem::baseDir().c_str());
+        cleanSelfTestDir(SaveSystem::baseDir());
         std::vector<Uint8> keys(SDL_NUM_SCANCODES, 0);
         int failures = 0;
         if (!audio.runSynthesisSelfTest()) failures++;
@@ -927,10 +1271,31 @@ public:
 
         // ---- 场景 5：菜单接线（合成按键驱动真实 stepFrame）----
         failures += uiSelfTest();
+        failures += persistSelfTest();
+        failures += bgmSelfTest();
         failures += ch2QaSelfTest();
 
         printf("[selftest] RESULT: %s\n", failures == 0 ? "PASS" : "FAIL");
         return failures == 0 ? 0 : 1;
+    }
+
+    // --selftest 专用：清空自检存档目录（main.cpp 把 --selftest 重定向到 /tmp/sfss_selftest）。
+    // 保证每次运行从干净状态开始：否则上次遗留的 slot1.sav / .bak 会让
+    // "空槽直接保存 / 覆盖确认 / .bak 回退" 的断言随历史变化。
+    static void cleanSelfTestDir(const std::string& dir) {
+        if (dir.find("sfss_selftest") == std::string::npos) return;   // 只清理明确的临时自检目录
+        SaveSystem::ensureDir(dir);
+        DIR* d = opendir(dir.c_str());
+        if (!d) return;
+        struct dirent* e;
+        while ((e = readdir(d)) != NULL) {
+            std::string n = e->d_name;
+            if (n == "." || n == "..") continue;
+            std::string full = dir + "/" + n;
+            struct stat st;
+            if (stat(full.c_str(), &st) == 0 && S_ISREG(st.st_mode)) remove(full.c_str());
+        }
+        closedir(d);
     }
 
     // 第二章回归：真实单帧菜单输入 + 顺序推进七段流程（战斗注入命中，保持玩家存活）。
@@ -1596,6 +1961,9 @@ public:
         if (!counting || !resumed) failures++;
 
         // 4) 游玩中 ESC 暂停 → SAVE GAME → 写入 SLOT 1
+        //    U1：保存成功后 GAME SAVED 状态条在保存界面停留 SAVE_SUCCESS_HOLD_FRAMES 帧
+        //    （0.9s），再自动返回暂停页；返回后 toast 继续保留约 1.6s。
+        //    原断言意图不变（ESC 暂停 / 保存界面 / SLOT 1 写入 score=42），新增停留与返回断言。
         resetGame();
         atStartScreen = false; isNormalPlay = true;
         score = 42;
@@ -1609,9 +1977,47 @@ public:
         step(enter, 2); step(none, 1);  // 选 SLOT 1（空 → 直接保存）
         SaveMeta m1; std::string merr;
         bool slotOk = SaveSystem::readMeta(SaveSystem::slotPath(1), m1, merr) && m1.score == 42;
-        printf("[selftest] ui esc-pause=%s  save-screen=%s  slot1-score=%d\n",
-               pausedByEsc ? "ok" : "FAIL", inSaveScreen ? "ok" : "FAIL", slotOk ? m1.score : -1);
+        // U1 断言：保存成功时仍在保存界面显示 GAME SAVED，且停留计时已启动
+        bool savedVisible = atSaveLoadScreen && saveMenu.statusText == "GAME SAVED" &&
+                            saveMenu.statusTimer > 0 && saveSuccessHold > 0 &&
+                            saveMenu.statusKind == SaveMenu::ST_SUCCESS;
+        SaveSystem::ensureDir("/tmp/sfss_shots");
+        shotBegin(); drawSaveLoadScreen();
+        captureBmp("/tmp/sfss_shots/07_game_saved.bmp");
+        shotEnd();
+        // 停留结束后自动返回暂停页，且 toast 仍可见（暂停页 drawStatusOverlay）
+        step(none, SAVE_SUCCESS_HOLD_FRAMES + 8);
+        bool savedReturned = !atSaveLoadScreen && paused && countdown == -1 && saveMenuFromPause;
+        bool savedToast = savedReturned && saveMenu.statusText == "GAME SAVED" && saveMenu.statusTimer > 0;
+        shotBegin(); drawGameplayFrame(); drawPauseMenu();
+        captureBmp("/tmp/sfss_shots/08_saved_toast_pause.bmp");
+        shotEnd();
+        // 4b) 覆盖已有槽位：确认框 → ENTER → 同样显示 GAME SAVED 后自动返回 → RESUME 仍可用
+        pauseMenuSelection = 1;
+        step(enter, 2); step(none, 1);
+        bool overwriteScreen = atSaveLoadScreen && saveMenu.screen == SaveMenu::SCR_SAVE;
+        step(enter, 2); step(none, 1);          // 选 SLOT 1（已有 → 弹覆盖确认）
+        bool overwriteConfirm = saveMenu.confirmActive;
+        step(enter, 2); step(none, 1);          // 确认覆盖 → 保存成功停留
+        bool overwriteVisible = atSaveLoadScreen && saveMenu.statusText == "GAME SAVED" &&
+                                saveSuccessHold > 0;
+        step(none, SAVE_SUCCESS_HOLD_FRAMES + 8);
+        bool overwriteReturned = !atSaveLoadScreen && paused && countdown == -1;
+        pauseMenuSelection = 0;                 // RESUME → 倒计时
+        step(enter, 2); step(none, 1);
+        bool savedResume = (countdown == 3);
+        step(none, 150);
+        bool savedPlaying = !paused && countdown == -1;
+        printf("[selftest] ui esc-pause=%s  save-screen=%s  slot1-score=%d  saved-visible=%s  auto-return=%s  toast=%s\n",
+               pausedByEsc ? "ok" : "FAIL", inSaveScreen ? "ok" : "FAIL", slotOk ? m1.score : -1,
+               savedVisible ? "ok" : "FAIL", savedReturned ? "ok" : "FAIL", savedToast ? "ok" : "FAIL");
+        printf("[selftest] ui overwrite-confirm=%s  overwrite-saved=%s  overwrite-return=%s  resume=%s/%s\n",
+               overwriteConfirm ? "ok" : "FAIL", overwriteVisible ? "ok" : "FAIL",
+               overwriteReturned ? "ok" : "FAIL", savedResume ? "ok" : "FAIL", savedPlaying ? "ok" : "FAIL");
         if (!pausedByEsc || !inSaveScreen || !slotOk) failures++;
+        if (!savedVisible || !savedReturned || !savedToast) failures++;
+        if (!overwriteScreen || !overwriteConfirm || !overwriteVisible ||
+            !overwriteReturned || !savedResume || !savedPlaying) failures++;
 
         // 5) 文件浏览器：进入 → ESC 返回读档列表
         resetGame();
@@ -1629,20 +2035,103 @@ public:
                inBrowser ? "ok" : "FAIL", (int)saveMenu.browser.rows.size(), backToList ? "ok" : "FAIL");
         if (!inBrowser || !backToList) failures++;
 
-        // 6) OPTIONS 设置持久化往返（写入 settings.dat 再读回）
+        // 6) OPTIONS 设置持久化往返（写入 settings.dat 再读回；含 v2 无障碍字段 reduce_shake/reduce_flash）
         aimAssistOn = true; voiceLang = 2;
         audio.setSoundState(3, 9, -2, 4, 1);
+        reduceShakeOn = true; reduceFlashOn = true;
         storeSettings();
         aimAssistOn = false; voiceLang = 0;
         audio.setSoundState(7, 7, 0, 0, 0);
+        reduceShakeOn = false; reduceFlashOn = false;
         loadSettings();
         bool settingsOk = aimAssistOn && voiceLang == 2 && audio.getBgmVolume() == 3 &&
                           audio.getSfxVolume() == 9 && audio.getEqLow() == -2 &&
-                          audio.getEqMid() == 4 && audio.getEqHigh() == 1;
-        printf("[selftest] ui settings-persist=%s (aim=%d voice=%d bgm=%d sfx=%d eq=%d/%d/%d)\n",
+                          audio.getEqMid() == 4 && audio.getEqHigh() == 1 &&
+                          settings.reduceShake == 1 && settings.reduceFlash == 1 &&
+                          reduceShakeOn && reduceFlashOn &&
+                          ch3Scene.isReduceShake() && ch3Scene.isReduceFlash() &&
+                          ch4Scene.isReduceShake() && ch4Scene.isReduceFlash() &&
+                          aggregatrixBoss.isReduceFlash() &&
+                          settings.loadedVersion == GameSettings::SETTINGS_VERSION;
+        printf("[selftest] ui settings-persist=%s (aim=%d voice=%d bgm=%d sfx=%d eq=%d/%d/%d reduce=%d/%d v%d)\n",
                settingsOk ? "ok" : "FAIL", aimAssistOn ? 1 : 0, voiceLang, audio.getBgmVolume(),
-               audio.getSfxVolume(), audio.getEqLow(), audio.getEqMid(), audio.getEqHigh());
+               audio.getSfxVolume(), audio.getEqLow(), audio.getEqMid(), audio.getEqHigh(),
+               settings.reduceShake, settings.reduceFlash, settings.loadedVersion);
         if (!settingsOk) failures++;
+        // 还原默认无障碍值并写回，避免影响后续自检场景
+        reduceShakeOn = false; reduceFlashOn = false;
+        storeSettings();
+        applyAccessibility();
+
+        // 6b) ACCESSIBILITY（REDUCE SHAKE / REDUCE FLASH）：OPTIONS 5 行 UI 切换、持久化、默认 OFF、
+        //     应用到 Ch3/Ch4/Ch2 Boss、越界 clamp、旧 v1 缺键默认 0（新增 1 项检查）。
+        bool accOk = false;
+        {
+            reduceShakeOn = false; reduceFlashOn = false;
+            storeSettings(); loadSettings();
+            bool defaultOff = !reduceShakeOn && !reduceFlashOn &&
+                              settings.reduceShake == 0 && settings.reduceFlash == 0;
+            // 真实 UI 路径：暂停 → OPTIONS → 下移两行到 REDUCE SHAKE / REDUCE FLASH → ENTER 切 ON
+            resetGame(); atStartScreen = false; isNormalPlay = true;
+            step(none, 3);
+            step(none, 1, true);                 // ESC → 暂停
+            bool pausedOk = paused;
+            pauseMenuSelection = 4;              // OPTIONS
+            optionCursor = 0;
+            step(enter, 2); step(none, 3);
+            bool optEntered = atOptionScreen && optionFromPause && optionCursor == 0;
+            step(down, 2); step(none, 2);        // → VOICE LANG
+            step(down, 2); step(none, 2);        // → REDUCE SHAKE
+            step(enter, 2); step(none, 2);       // toggle ON
+            bool shakeUiOn = reduceShakeOn && settings.reduceShake == 1 &&
+                             ch3Scene.isReduceShake() && ch4Scene.isReduceShake();
+            step(down, 2); step(none, 2);        // → REDUCE FLASH
+            step(enter, 2); step(none, 2);       // toggle ON
+            bool flashUiOn = reduceFlashOn && settings.reduceFlash == 1 &&
+                             ch3Scene.isReduceFlash() && ch4Scene.isReduceFlash() &&
+                             aggregatrixBoss.isReduceFlash();
+            step(esck, 2); step(none, 2);        // OPTIONS → 暂停
+            bool backPaused = paused && !atOptionScreen;
+            // 内存清零后从磁盘重载：ON 持久化并重新应用到各模块
+            reduceShakeOn = false; reduceFlashOn = false;
+            loadSettings();
+            bool persisted = reduceShakeOn && reduceFlashOn &&
+                             settings.reduceShake == 1 && settings.reduceFlash == 1 &&
+                             ch3Scene.isReduceShake() && ch3Scene.isReduceFlash() &&
+                             ch4Scene.isReduceShake() && ch4Scene.isReduceFlash() &&
+                             aggregatrixBoss.isReduceFlash();
+            // 越界 clamp：原始 settings.dat 写 9 / -3 → load → 1 / 0
+            std::string rawBad = "version 2\nreduce_shake 9\nreduce_flash -3\n";
+            bool rawWrote = SaveSystem::writeBytes(SaveSystem::settingsPath(),
+                                                   std::vector<unsigned char>(rawBad.begin(), rawBad.end()),
+                                                   false, &werr);
+            settings.load();
+            bool clampOk = rawWrote && settings.reduceShake == 1 && settings.reduceFlash == 0;
+            // 旧 v1 文件（无 reduce_* 键）→ 缺键默认 0
+            std::string rawV1 = "version 1\naim_assist 1\nvoice_lang 0\nbgm 7\nsfx 7\n"
+                                "eq_low 0\neq_mid 0\neq_high 0\n";
+            bool v1Wrote = SaveSystem::writeBytes(SaveSystem::settingsPath(),
+                                                  std::vector<unsigned char>(rawV1.begin(), rawV1.end()),
+                                                  false, &werr);
+            settings.load();
+            bool v1Ok = v1Wrote && settings.loadedVersion == 1 &&
+                        settings.reduceShake == 0 && settings.reduceFlash == 0 && settings.aimAssist == 1;
+            // 还原默认 OFF 并写回/应用，避免影响后续自检场景
+            reduceShakeOn = false; reduceFlashOn = false;
+            aimAssistOn = false; voiceLang = 0;
+            storeSettings(); loadSettings();
+            paused = false; atOptionScreen = false; optionFromPause = false;
+            bool restored = !reduceShakeOn && !reduceFlashOn &&
+                            !ch3Scene.isReduceShake() && !ch3Scene.isReduceFlash() &&
+                            !ch4Scene.isReduceShake() && !ch4Scene.isReduceFlash();
+            accOk = defaultOff && pausedOk && optEntered && shakeUiOn && flashUiOn && backPaused &&
+                    persisted && clampOk && v1Ok && restored;
+            printf("[selftest] ui accessibility=%s (defaultOff=%d enter=%d shakeUI=%d flashUI=%d "
+                   "persist=%d clamp=%d v1=%d restored=%d)\n",
+                   accOk ? "PASS" : "FAIL", (int)defaultOff, (int)optEntered, (int)shakeUiOn,
+                   (int)flashUiOn, (int)persisted, (int)clampOk, (int)v1Ok, (int)restored);
+        }
+        if (!accOk) failures++;
 
         // 7) 跨章节读档：第一章游玩中读取第二章存档（章节/背景/机体必须一起切换）
         chapterMgr.selectChapter(0);
@@ -1749,6 +2238,484 @@ public:
         return failures;
     }
 
+    // ======== 存档完整性自检（S1/S2，Game 层）========
+    // 覆盖：.bak 回退（主档损坏/缺失）、主档+备份都坏不污染、CRC 合法但 payload 截短/尾部多余
+    // 不污染（含章节/机体指针回滚）、新版本 v11/旧版本 v9 拒绝、AUTO 写失败可见 + 重试。
+    // 纯 SaveSystem 层负向矩阵在 tests/save_system_test.cpp。
+    static bool serializedStateEqualMasked(std::vector<unsigned char> a, std::vector<unsigned char> b) {
+        if (a.size() != b.size()) return false;
+        // SaveMeta.savedAt 是写档时的墙上时间（payload 偏移 8..12），比较时跳过
+        for (size_t i = 8; i < 12 && i < a.size(); ++i) { a[i] = 0; b[i] = 0; }
+        return a == b;
+    }
+    static bool writeRawForTest(const std::string& path, const std::vector<unsigned char>& bytes) {
+        return SaveSystem::writeBytes(path, bytes, /*keepBackup=*/false);
+    }
+    static void patchU32(std::vector<unsigned char>& file, size_t off, uint32_t v) {
+        if (off + 4 <= file.size()) memcpy(file.data() + off, &v, 4);
+    }
+
+    int persistSelfTest() {
+        printf("[selftest] persistence integrity (backup fallback / corrupt rollback / autosave fail / settings)\n");
+        int failures = 0;
+        auto check = [&failures](bool ok, const char* label, const std::string& detail = std::string()) {
+            printf("[persist] %-56s %s%s%s\n", label, ok ? "PASS" : "FAIL",
+                   detail.empty() ? "" : "  ", detail.c_str());
+            if (!ok) failures++;
+        };
+        std::vector<Uint8> none(SDL_NUM_SCANCODES, 0);
+        std::vector<Uint8> enter(SDL_NUM_SCANCODES, 0); enter[SDL_SCANCODE_RETURN] = 1;
+        bool running = true;
+        std::string err;
+        const std::string dir = SaveSystem::baseDir();
+
+        // ================= A) 主档损坏/缺失 → .bak 回退 =================
+        chapterMgr.selectChapter(1);
+        resetGame(); atStartScreen = false; isNormalPlay = true;
+        player = &nightElf; nightElf.reset();
+        ch2Flow = C2_CHASE; dChaseQueued = true;
+        score = 55; ch2PlayerHP = 3;
+        const std::string bp = dir + "/n98_backup.sav";
+        SaveSystem::removeSidecars(bp);
+        remove(bp.c_str());
+        bool w1 = saveToPath(bp, err);
+        score = 77; ch2PlayerHP = 4;
+        bool w2 = saveToPath(bp, err);                 // 轮换：.bak = score 55，主档 = 77
+        const std::string bakP = SaveSystem::backupPath(bp);
+        bool bakExists = SaveSystem::fileExists(bakP);
+        SaveMeta bm; std::string berr;
+        bool bakMetaOk = SaveSystem::readMeta(bakP, bm, berr) && bm.score == 55;
+        // 破坏主档（payload 翻 1 字节 → CRC 错）；直接覆盖主档，保留 .bak
+        std::vector<unsigned char> raw;
+        bool rawRead = SaveSystem::readBytes(bp, raw);
+        if (raw.size() > 10) raw[raw.size() - 5] ^= 0x5A;
+        bool rawWritten = rawRead && writeRawForTest(bp, raw);
+        // 槽位摘要回退：主档坏、.bak 好 → 返回备份摘要并标记 fromBackup
+        SaveMeta mm; std::string merr;
+        bool metaFromBak = SaveSystem::readMeta(bp, mm, merr) && mm.fromBackup && mm.score == 55;
+        // 读档回退：先改脏当前状态，再从该路径读档 → 走 .bak，score 回到 55 并进入暂停
+        score = 7; ch2PlayerHP = 1;
+        bool fromBackup = false; std::string lerr;
+        bool loadFromBak = loadFromPath(bp, lerr, &fromBackup);
+        check(w1 && w2 && bakExists && bakMetaOk, "save rotates previous good file to hidden .bak",
+              std::string("bak=") + (bakExists ? "yes" : "NO") + " bakScore=" + SaveSystem::toStr(bm.score));
+        check(rawWritten && metaFromBak, "readMeta/slot meta falls back to .bak when primary corrupt",
+              std::string("fromBackup=") + (mm.fromBackup ? "1" : "0"));
+        check(loadFromBak && fromBackup && score == 55 && paused,
+              "loadFromPath falls back to .bak and reports loadedFromBackup",
+              std::string("fromBackup=") + (fromBackup ? "1" : "0") + " score=" + SaveSystem::toStr(score));
+
+        // 主档缺失、仅剩 .bak：仍可恢复
+        remove(bp.c_str());
+        score = 9;
+        bool fromBackup2 = false;
+        bool loadMissing = loadFromPath(bp, lerr, &fromBackup2);
+        check(loadMissing && fromBackup2 && score == 55, "primary missing + .bak present -> recovers backup",
+              "score=" + SaveSystem::toStr(score));
+
+        // 主档与 .bak 都坏：失败且内存状态逐字节回到读档前
+        paused = false;
+        score = 61; ch2PlayerHP = 3;
+        SaveSystem::removeSidecars(bp); remove(bp.c_str());
+        bool w3 = saveToPath(bp, err); score = 62; bool w4 = saveToPath(bp, err);
+        {
+            std::vector<unsigned char> r1, r2;
+            if (SaveSystem::readBytes(bp, r1) && r1.size() > 10) { r1[r1.size() - 5] ^= 0xFF; writeRawForTest(bp, r1); }
+            if (SaveSystem::readBytes(bakP, r2) && r2.size() > 10) { r2[r2.size() - 5] ^= 0xFF; writeRawForTest(bakP, r2); }
+        }
+        score = 61; ch2PlayerHP = 3;
+        std::vector<unsigned char> snapA;
+        bool snapAOk = captureStateSnapshot(snapA);
+        bool fb3 = false;
+        bool bothBad = loadFromPath(bp, lerr, &fb3);
+        std::vector<unsigned char> snapB;
+        bool snapBOk = captureStateSnapshot(snapB);
+        bool untouched = snapAOk && snapBOk && serializedStateEqualMasked(snapA, snapB);
+        check(w3 && w4 && !bothBad && !fb3 && untouched && !paused && chapterMgr.getCurrentIndex() == 1,
+              "primary + .bak both corrupt -> load fails, memory state untouched",
+              "err=" + lerr);
+        SaveSystem::removeSidecars(bp); remove(bp.c_str());
+
+        // A2) UI 路径：主档坏 + .bak 好 → 槽位标 BACKUP、确认框说明读备份、成功后暂停页提示 LOADED FROM BACKUP
+        const std::string s4 = SaveSystem::slotPath(4);
+        SaveSystem::removeSidecars(s4); remove(s4.c_str());
+        chapterMgr.selectChapter(1);
+        resetGame(); atStartScreen = false; isNormalPlay = true;
+        player = &nightElf; nightElf.reset(); ch2Flow = C2_CHASE; dChaseQueued = true; score = 55;
+        saveToPath(s4, err); score = 77; saveToPath(s4, err);      // 轮换：.bak = 55，主档 = 77
+        {
+            std::vector<unsigned char> f;
+            if (SaveSystem::readBytes(s4, f) && f.size() > 10) { f[f.size() - 5] ^= 0x5A; writeRawForTest(s4, f); }
+        }
+        refreshSlotMeta();
+        std::string s4Info;
+        saveMenu.fillSlotInfo(slotMeta[4], s4Info);
+        bool s4Meta = slotMeta[4].valid && slotMeta[4].fromBackup &&
+                      s4Info.find("BACKUP - ") == 0;
+        paused = true;
+        openLoadScreen(true);
+        stepFrame(none.data(), false, running);        // 释放进入边沿
+        saveMenu.cursor = 4;                           // SLOT 4
+        stepFrame(enter.data(), false, running);       // 选中 → 确认框
+        bool s4Confirm = saveMenu.confirmActive &&
+                         saveMenu.confirmText.find("LOAD BACKUP SLOT 4") != std::string::npos;
+        stepFrame(none.data(), false, running);
+        stepFrame(enter.data(), false, running);       // 确认 → 回退 .bak 读档
+        stepFrame(none.data(), false, running);
+        bool s4Loaded = !atSaveLoadScreen && paused && score == 55 &&
+                        saveMenu.statusText == "LOADED FROM BACKUP" &&
+                        saveMenu.statusKind == SaveMenu::ST_NOTICE && saveMenu.statusTimer > 0;
+        check(s4Meta && s4Confirm && s4Loaded,
+              "UI backup fallback: BACKUP slot label + confirm + LOADED FROM BACKUP toast",
+              "status=" + saveMenu.statusText);
+        SaveSystem::removeSidecars(s4); remove(s4.c_str());
+        paused = false;
+
+        // ================= B) CRC 合法但结构错 / 尾部多余 / 版本不符：拒绝且不污染 =================
+        // 先造一份合法的第二章存档（让失败读档"先切章再失败"，验证回滚真的撤销了切章/换机）
+        chapterMgr.selectChapter(1);
+        resetGame(); atStartScreen = false; isNormalPlay = true;
+        player = &nightElf; nightElf.reset();
+        ch2Flow = C2_CHASE; dChaseQueued = true; score = 77;
+        const std::string sp = dir + "/n97_struct.sav";
+        SaveSystem::removeSidecars(sp); remove(sp.c_str());
+        bool structSaved = saveToPath(sp, err);
+        std::vector<unsigned char> good;
+        bool goodRead = SaveSystem::readBytes(sp, good);
+        std::vector<unsigned char> payload;
+        if (goodRead && good.size() > sizeof(SaveHeader))
+            payload.assign(good.begin() + sizeof(SaveHeader), good.end());
+        // 当前状态切到第一章并改脏：任何失败后的内存都必须回到这个状态
+        chapterMgr.selectChapter(0);
+        resetGame(); atStartScreen = false; isNormalPlay = true;
+        score = 12; baseHP = 7;
+        bool setupOk = structSaved && goodRead && !payload.empty();
+
+        auto tryReject = [&](const std::vector<unsigned char>& crafted, const char* label,
+                             const char* wantSubstr) {
+            writeRawForTest(sp, crafted);
+            score = 99; baseHP = 3;              // 故意改脏；失败回滚后应保留这两个值
+            // 归一化（防回归）：visit 读路径应是纯函数、不改序列化字节；这里先显式把一次性的
+            // "按住输入"边沿位归一化（interactWas→true），这样即使未来有人在读路径引入副作用，
+            // 回滚后的字节对比仍保持严格。
+            ch3Scene.suppressHeldInput();
+            std::vector<unsigned char> before;
+            bool beforeOk = captureStateSnapshot(before);
+            std::string e;
+            bool rejected = !loadFromPath(sp, e);
+            std::vector<unsigned char> after;
+            bool afterOk = captureStateSnapshot(after);
+            bool restored = beforeOk && afterOk && serializedStateEqualMasked(before, after);
+            bool stateOk = chapterMgr.getCurrentIndex() == 0 && !chapterMgr.getConfig().isSideScrolling &&
+                           score == 99 && baseHP == 3 && player == (Player*)&trainingPlane &&
+                           !paused && !atSaveLoadScreen;
+            bool msgOk = e.find(wantSubstr) != std::string::npos;
+            if (!restored && beforeOk && afterOk && before.size() == after.size()) {
+                int shown = 0;
+                for (size_t di = 0; di < before.size(); ++di) {
+                    if (di >= 8 && di < 12) continue;
+                    if (before[di] != after[di]) {
+                        printf("[persist]   first state diff @%zu (before=%02X after=%02X)\n",
+                               di, before[di], after[di]);
+                        if (++shown >= 4) break;
+                    }
+                }
+            }
+            check(setupOk && rejected && stateOk && restored && msgOk, label, "err=" + e);
+        };
+
+        if (setupOk) {
+            // B1) payload 截短一半（CRC 合法）：meta 可读 → 已切章/换机/写入部分字段 → 必须整份回滚
+            std::vector<unsigned char> mid(payload.begin(), payload.begin() + payload.size() / 2);
+            tryReject(SaveSystem::pack(mid),
+                      "CRC-valid truncated payload -> rejected, chapter/state rolled back",
+                      "SAVE DATA CORRUPTED");
+            // B2) payload 尾部多 1 字节（CRC 合法）：serializeAll 读完仍有剩余 → 拒绝并回滚
+            std::vector<unsigned char> tail = payload; tail.push_back(0xAA);
+            tryReject(SaveSystem::pack(tail),
+                      "CRC-valid payload + 1 trailing byte -> rejected, state rolled back",
+                      "TRAILING PAYLOAD");
+            // B3) 文件尾部多 1 字节（header 未改）：unpack 直接拒绝
+            std::vector<unsigned char> fileTail = good; fileTail.push_back(0xAA);
+            tryReject(fileTail, "file with 1 trailing byte -> rejected (trailing data)", "TRAILING DATA");
+            // B4) 更新版本 v11（header fmtVer=11）：拒绝，不去读 payload
+            std::vector<unsigned char> newer = good;
+            patchU32(newer, 8, SAVE_FORMAT_VERSION + 1);   // SaveHeader::fmtVer 偏移 = 8
+            tryReject(newer, "newer save (fmtVer 11) -> rejected, state untouched", "NEWER SAVE (v11)");
+            // B5) 旧版本 v9：明确拒绝（锁定"不做旧档迁移"策略）
+            std::vector<unsigned char> older = good;
+            patchU32(older, 8, SAVE_FORMAT_VERSION - 1);
+            tryReject(older, "old save (fmtVer 9) -> rejected, state untouched", "OLD SAVE (v9)");
+        }
+        SaveSystem::removeSidecars(sp); remove(sp.c_str());
+
+        // ================= C) AUTO 写失败可见 + 下一安全边界重试 =================
+        chapterMgr.selectChapter(0);
+        resetGame(); atStartScreen = false; isNormalPlay = true;
+        stepFrame(none.data(), false, running);            // 稳定进入 gameplay
+        const std::string blockDir = dir + "/autosave_blocked";
+        SaveSystem::ensureDir(blockDir);
+        remove(SaveSystem::slotPath(0).c_str());
+        SaveSystem::removeSidecars(SaveSystem::slotPath(0));
+        autoSavePathOverride = blockDir;                   // 目标是目录 → 写入必败
+        autoSaveFailed = false; autoSaveRetryCooldown = 0; autoSaveFailFlash = 0;
+        floatingTextMgr.clear();
+        pendingAutoSave = true;
+        stepFrame(none.data(), false, running);            // AUTO 尝试写入 → 失败
+        bool failVisible = autoSaveFailed && pendingAutoSave && autoSaveRetryCooldown > 0;
+        bool floatShown = false;
+        for (size_t i = 0; i < floatingTextMgr.all().size(); ++i)
+            if (std::string(floatingTextMgr.all()[i].text) == "AUTOSAVE FAILED") floatShown = true;
+        // 暂停页告警：autoSaveFailed 保持 → drawPauseMenu 绘制 AUTOSAVE FAILED - WILL RETRY（并截图）
+        paused = true;
+        bool pauseShot = false;
+        if (shotBegin()) {
+            drawGameplayFrame(); drawPauseMenu();
+            SaveSystem::ensureDir("/tmp/sfss_shots");
+            pauseShot = captureBmp("/tmp/sfss_shots/06_autosave_failed.bmp");
+            shotEnd();
+        }
+        paused = false;
+        // 解除阻塞：冷却结束后在下一次 gameplay 帧自动重试成功
+        autoSavePathOverride.clear();
+        for (int i = 0; i < 40; ++i) stepFrame(none.data(), false, running);
+        SaveMeta am; std::string aerr;
+        bool autoWritten = SaveSystem::readMeta(SaveSystem::slotPath(0), am, aerr);
+        bool recovered = !pendingAutoSave && !autoSaveFailed && autoWritten;
+        check(failVisible && floatShown, "AUTO write failure visible: HUD float + pending retry kept",
+              std::string("autoSaveFailed=") + (failVisible ? "1" : "0"));
+        check(pauseShot, "AUTO failure warning rendered on pause page (06_autosave_failed.bmp)");
+        check(recovered, "AUTO retries at next safe gameplay boundary and succeeds",
+              "autoSaveMs=" + SaveSystem::toStr(autoSaveMs) + "ms");
+
+        // ================= D) 旧档槽位明确原因 / 禁止必败 LOAD ANYWAY；手动保存失败留屏 =================
+        // D1) 旧版本 v9 存档放进 SLOT 6：槽位显示 OLD SAVE (v9) - INCOMPATIBLE；选中后直接拒绝并说明原因
+        chapterMgr.selectChapter(0);
+        resetGame(); atStartScreen = false; isNormalPlay = true;
+        const std::string s6 = SaveSystem::slotPath(6);
+        SaveSystem::removeSidecars(s6); remove(s6.c_str());
+        bool s6Wrote = saveToPath(s6, err);
+        {
+            std::vector<unsigned char> f;
+            if (SaveSystem::readBytes(s6, f) && f.size() >= 12) {
+                uint32_t v9 = 9;
+                memcpy(f.data() + 8, &v9, 4);          // SaveHeader::fmtVer = 9
+                writeRawForTest(s6, f);
+            }
+        }
+        refreshSlotMeta();
+        bool s6Broken = !slotMeta[6].valid && slotMeta[6].broken &&
+                        slotMeta[6].brokenCode == SaveSystem::SE_OLD_FORMAT &&
+                        slotMeta[6].brokenText() == "OLD SAVE (v9) - INCOMPATIBLE";
+        std::string s6Info;
+        saveMenu.fillSlotInfo(slotMeta[6], s6Info);
+        bool s6InfoOk = s6Info.find("OLD SAVE (v9)") != std::string::npos;
+        paused = true;
+        openLoadScreen(true);
+        stepFrame(none.data(), false, running);        // 释放进入时的边沿
+        saveMenu.cursor = 6;                           // SLOT 6（旧档）
+        stepFrame(enter.data(), false, running);       // ENTER → ACT_PICK_LOAD
+        stepFrame(none.data(), false, running);
+        bool oldRefused = atSaveLoadScreen && !saveMenu.confirmActive &&
+                          saveMenu.statusKind == SaveMenu::ST_ERROR &&
+                          saveMenu.statusText == "CANNOT LOAD: OLD SAVE (v9) - INCOMPATIBLE";
+        closeSaveLoadScreen();
+        paused = false;
+        check(s6Wrote && s6Broken && s6InfoOk && oldRefused,
+              "old-version slot: clear reason shown, load refused without doomed LOAD ANYWAY",
+              "status=" + saveMenu.statusText);
+        SaveSystem::removeSidecars(s6); remove(s6.c_str());
+
+        // D2) 手动保存写失败：留在保存界面显示 SAVE FAILED，不进入 GAME SAVED 停留
+        paused = true;
+        openSaveScreen(true);
+        saveMenuFromPause = true;
+        doSaveTo(blockDir);                            // 目标是目录 → 写失败
+        bool saveFailStays = atSaveLoadScreen && saveSuccessHold == 0 &&
+                             saveMenu.statusKind == SaveMenu::ST_ERROR &&
+                             saveMenu.statusText == "SAVE FAILED: TARGET IS NOT A FILE";
+        closeSaveLoadScreen();
+        paused = false;
+        check(saveFailStays, "manual save failure stays on screen with SAVE FAILED reason",
+              "status=" + saveMenu.statusText);
+        rmdir(blockDir.c_str());
+        resetGame();
+        return failures;
+    }
+
+    // ======== A3：暂停 → OPTIONS / SOUND / SAVE / LOAD 往返的 BGM 上下文连续性自检 ========
+    // 不改 audio.h：game.h 记录发给 audio.h 的 BGM 开关"上升沿"次数（bgmRise*）与最近一次
+    // 发送的标志（bgmLast*）。上升沿 = audio.h 里 ch3Audio.reset()/cutAudio.reset()/
+    // resetMusicState(MUSIC_CH2) 的触发点：
+    //   - 暂停子菜单（OPTIONS/SOUND/SAVE/LOAD 返回暂停）往返：不应增加（BGM 时钟连续）；
+    //   - 读档（finishLoad）/ 回主菜单 / 主菜单 OPTIONS / 主菜单 LOAD：按原行为切换与静音。
+    int bgmSelfTest() {
+        printf("[selftest] bgm continuity across pause submenus (A3)\n");
+        int failures = 0;
+        auto check = [&failures](bool ok, const char* label) {
+            printf("[bgm] %-64s %s\n", label, ok ? "PASS" : "FAIL");
+            if (!ok) failures++;
+        };
+        std::vector<Uint8> none(SDL_NUM_SCANCODES, 0);
+        std::vector<Uint8> enter(SDL_NUM_SCANCODES, 0); enter[SDL_SCANCODE_RETURN] = 1;
+        std::vector<Uint8> esc(SDL_NUM_SCANCODES, 0); esc[SDL_SCANCODE_ESCAPE] = 1;
+        std::vector<Uint8> down(SDL_NUM_SCANCODES, 0); down[SDL_SCANCODE_S] = 1;
+        bool running = true;
+        auto step = [&](const std::vector<Uint8>& k, int n, bool escEvent = false) {
+            for (int i = 0; i < n; ++i) stepFrame(k.data(), escEvent, running);
+        };
+        auto resumeFromPause = [&]() {
+            pauseMenuSelection = 0;
+            step(enter, 2); step(none, 2);
+            bool counting = (countdown == 3);
+            step(none, 160);
+            return counting && !paused && countdown == -1;
+        };
+
+        // 起始：标题屏，建立干净 BGM 上下文（prev 标志全 false）
+        chapterMgr.selectChapter(0);
+        resetGame(); atStartScreen = true;
+        step(none, 3);
+        bool titleClean = !bgmPrevCh2 && !bgmPrevCh3 && !bgmPrevCutscene && bgmRiseCh2 == 0 &&
+                          bgmRiseCh3 == 0 && bgmRiseCutscene == 0;
+
+        // ---------- (1) Ch3 探索：暂停 → OPTIONS → SOUND → 返回 → RESUME ----------
+        nodeResetCh3();
+        step(none, 4);
+        bool ch3On = bgmLastCh3 && !bgmLastMuted && bgmRiseCh3 == 1;
+        step(none, 1, true);                         // ESC → 暂停
+        bool ch3Paused = paused;
+        pauseMenuSelection = 4;                      // OPTIONS
+        step(enter, 2); step(none, 2);
+        bool optNoReset = atOptionScreen && optionFromPause && bgmLastCh3 && bgmLastMuted &&
+                          bgmRiseCh3 == 1;
+        step(down, 2); step(none, 2);
+        step(down, 2); step(none, 2);
+        step(down, 2); step(none, 2);
+        step(down, 2); step(none, 2);                // cursor → SOUND（OPTIONS 5 行：0 AIM / 1 VOICE / 2 SHAKE / 3 FLASH / 4 SOUND）
+        step(enter, 2); step(none, 2);
+        bool sndNoReset = atSoundMenu && bgmLastCh3 && bgmLastMuted && bgmRiseCh3 == 1;
+        step(esc, 2); step(none, 2);                 // SOUND → OPTIONS
+        step(esc, 2); step(none, 2);                 // OPTIONS → 暂停
+        bool backNoReset = paused && !atOptionScreen && !atSoundMenu && bgmLastCh3 &&
+                           bgmLastMuted && bgmRiseCh3 == 1;
+        bool ch3Resumed = resumeFromPause();
+        bool ch3Cont = ch3Resumed && bgmLastCh3 && !bgmLastMuted && bgmRiseCh3 == 1;
+        check(titleClean && ch3On && ch3Paused && optNoReset && sndNoReset && backNoReset && ch3Cont,
+              "Ch3 explore: pause -> OPTIONS/SOUND -> RESUME keeps BGM clock (no reset)");
+
+        // Ch3 暂停 → SAVE GAME（写 SLOT 5）→ GAME SAVED 自动返回 → RESUME；BGM 不重置
+        step(none, 1, true);                         // ESC → 暂停
+        pauseMenuSelection = 1;                      // SAVE GAME
+        step(enter, 2); step(none, 2);
+        bool ch3SaveScreen = atSaveLoadScreen && saveMenuFromPause && bgmLastCh3 &&
+                             bgmLastMuted && bgmRiseCh3 == 1;
+        saveMenu.cursor = 4;                         // SLOT 5（空槽）
+        step(enter, 2); step(none, 2);               // 保存 → GAME SAVED 停留
+        bool ch3Saved = atSaveLoadScreen && saveSuccessHold > 0 && saveMenu.statusText == "GAME SAVED";
+        step(none, SAVE_SUCCESS_HOLD_FRAMES + 8);    // 自动返回暂停页
+        bool ch3Back = paused && !atSaveLoadScreen && saveMenu.statusTimer > 0 &&
+                       bgmLastCh3 && bgmRiseCh3 == 1;
+        bool ch3Resumed2 = resumeFromPause();
+        bool ch3Cont2 = ch3Resumed2 && bgmLastCh3 && bgmRiseCh3 == 1;
+        check(ch3SaveScreen && ch3Saved && ch3Back && ch3Cont2,
+              "Ch3 explore: pause -> SAVE GAME -> GAME SAVED auto-return -> RESUME keeps BGM clock");
+
+        // ---------- (2) Ch2 追逐战：暂停 → OPTIONS / SAVE → RESUME；LOAD 到 Ch3 存档重置 ----------
+        chapterMgr.selectChapter(1);
+        resetGame(); atStartScreen = false; isNormalPlay = true;
+        alienMgr.applyChapterConfig(chapterMgr.getConfig());
+        bulletMgr.updateParams(1); shockwaveMgr.updateParams(1);
+        ch2Flow = C2_CHASE; dChaseQueued = true;
+        player = &nightElf; nightElf.reset();
+        step(none, 4);
+        bool ch2On = bgmLastCh2 && !bgmLastCh3 && !bgmLastCutscene && !bgmLastMuted && bgmRiseCh2 == 1;
+        step(none, 1, true);                         // ESC → 暂停
+        bool ch2Paused = paused;
+        pauseMenuSelection = 4;                      // OPTIONS
+        step(enter, 2); step(none, 2);
+        bool ch2Opt = atOptionScreen && optionFromPause && bgmLastCh2 && bgmLastMuted && bgmRiseCh2 == 1;
+        step(esc, 2); step(none, 2);                 // OPTIONS → 暂停
+        bool ch2Back = paused && bgmLastCh2 && bgmLastMuted && bgmRiseCh2 == 1;
+        bool ch2Resumed = resumeFromPause();
+        bool ch2Cont = ch2Resumed && bgmLastCh2 && !bgmLastMuted && bgmRiseCh2 == 1;
+        // 暂停 → SAVE GAME → BACK → RESUME：不重置
+        step(none, 1, true);
+        pauseMenuSelection = 1; step(enter, 2); step(none, 2);
+        bool ch2SaveScreen = atSaveLoadScreen && saveMenuFromPause && bgmLastCh2 && bgmLastMuted &&
+                             bgmRiseCh2 == 1;
+        step(esc, 2); step(none, 2);                 // ESC 返回暂停
+        bool ch2SaveBack = paused && !atSaveLoadScreen && bgmLastCh2 && bgmRiseCh2 == 1;
+        bool ch2Resumed2 = resumeFromPause();
+        bool ch2Cont2 = ch2Resumed2 && bgmLastCh2 && bgmRiseCh2 == 1;
+        check(ch2On && ch2Paused && ch2Opt && ch2Back && ch2Cont && ch2SaveScreen &&
+              ch2SaveBack && ch2Cont2,
+              "Ch2 chase: pause -> OPTIONS / SAVE -> BACK -> RESUME keeps BGM clock (no reset)");
+
+        // 暂停 → LOAD SLOT 5（Ch3 存档）→ 读档进入另一章：finishLoad 视为新会话 → Ch3 BGM 重置
+        step(none, 1, true);                         // ESC → 暂停
+        pauseMenuSelection = 2;                      // LOAD GAME
+        step(enter, 2); step(none, 2);               // 进入 LOAD 列表
+        saveMenu.cursor = 5;                         // SLOT 5（上面存的 Ch3 存档）
+        step(enter, 2); step(none, 2);               // 选中 → 确认框
+        bool loadConfirm = saveMenu.confirmActive;
+        step(enter, 2); step(none, 3);               // 确认读档 → finishLoad（暂停 + 新会话）
+        bool loadedCh3 = chapterMgr.getCurrentIndex() == 2 && paused && bgmLastCh3 &&
+                         !bgmLastCh2 && !bgmLastCutscene && bgmRiseCh3 == 1;
+        check(loadConfirm && loadedCh3,
+              "loading a Ch3 save from Ch2 pause resets BGM context (finishLoad = new session)");
+
+        // ---------- (3) Ch2 结尾过场：暂停 → SAVE → BACK → RESUME；过场 BGM 上下文不丢 ----------
+        qaStartCh2Ending();                          // 第二章结尾过场开场（C2_ENDING）
+        step(none, 4);
+        bool cutOn = bgmLastCutscene && !bgmLastCh2 && !bgmLastCh3 && !bgmLastMuted &&
+                     bgmRiseCutscene == 1;
+        step(none, 1, true);                         // ESC → 暂停
+        bool cutPaused = paused;
+        pauseMenuSelection = 1;                      // SAVE GAME
+        step(enter, 2); step(none, 2);
+        bool cutSaveScreen = atSaveLoadScreen && saveMenuFromPause && bgmLastCutscene &&
+                             bgmLastMuted && bgmRiseCutscene == 1;
+        step(esc, 2); step(none, 2);                 // BACK → 暂停
+        bool cutBack = paused && !atSaveLoadScreen && bgmLastCutscene && bgmLastMuted &&
+                       bgmRiseCutscene == 1;
+        bool cutResumed = resumeFromPause();
+        bool cutCont = cutResumed && ch2Flow == C2_ENDING && bgmLastCutscene && !bgmLastMuted &&
+                       bgmRiseCutscene == 1;
+        check(cutOn && cutPaused && cutSaveScreen && cutBack && cutCont,
+              "Ch2 ending: pause -> SAVE -> BACK -> RESUME keeps cutscene BGM clock (no reset)");
+
+        // ---------- (4) 返回主菜单 / 主菜单 OPTIONS / 主菜单 LOAD：切换与静音正常 ----------
+        step(none, 1, true);                         // ESC → 暂停
+        pauseMenuSelection = 5;                      // BACK TO MAIN MENU
+        step(enter, 2); step(none, 2);
+        bool backToTitle = atStartScreen && !paused && !bgmLastCh2 && !bgmLastCh3 &&
+                           !bgmLastCutscene && bgmLastStart && !bgmLastMuted;
+        // 主菜单 → OPTIONS：标题曲继续（startTheme），游戏 BGM 不残留
+        int optIdx = -1;
+        for (int i = 0; i < startItemCount; ++i) if (startItemId[i] == SI_OPTIONS) optIdx = i;
+        if (optIdx >= 0) startMenuSelection = optIdx;
+        step(enter, 2); step(none, 2);
+        bool menuOpt = atOptionScreen && !optionFromPause && bgmLastStart &&
+                       !bgmLastCh2 && !bgmLastCh3 && !bgmLastCutscene && !bgmLastMuted;
+        step(esc, 2); step(none, 2);                 // 回主菜单
+        bool menuBack = atStartScreen && bgmLastStart && !bgmLastCutscene && !bgmLastCh2 &&
+                        !bgmLastCh3 && !bgmLastMuted;
+        // 主菜单 → LOAD 屏：标题曲/游戏 BGM 静音（与原行为一致）
+        openLoadScreen(false);
+        step(none, 2);
+        bool menuLoad = atSaveLoadScreen && !saveMenuFromPause && bgmLastMuted &&
+                        !bgmLastStart && !bgmLastCh2 && !bgmLastCh3 && !bgmLastCutscene;
+        step(esc, 2); step(none, 2);                 // ESC 返回主菜单
+        bool loadBack = atStartScreen && !atSaveLoadScreen;
+        check(backToTitle && menuOpt && menuBack && menuLoad && loadBack,
+              "back-to-title / main-menu OPTIONS / main-menu LOAD keep title & mute behavior");
+
+        resetGame();
+        atStartScreen = true;
+        return failures;
+    }
+
 
     // ======== 节点存档生成器（--mknodes）========
     // 目的：替代过时的 TEST 模式。每个节点先把游戏摆到该处状态（必要时空跑若干帧让其
@@ -1777,7 +2744,7 @@ public:
         return s + std::string((size_t)(width - w), ' ');
     }
 
-    static const int NODE_COUNT = 34;
+    static const int NODE_COUNT = 35;
     static const NodeDef* nodeTable() {
         static const NodeDef t[NODE_COUNT] = {
             // ---- 第一章：透视空战 ----
@@ -1815,7 +2782,9 @@ public:
             {"n31_ch2_boss_intro.sav",   "第二章 · Aggregatrix 登场", "章节 Boss AGGREGATRIX 从核心侧组装六边形盾与游离盾"},
             {"n32_ch2_boss_fight.sav",   "第二章 · Aggregatrix 战斗", "满血：主体弹幕 + 游离盾错开 0.5s 的扫描/锁定/激光"},
             {"n33_ch2_boss_split.sav",   "第二章 · Aggregatrix 分裂", "半血：二变四有丝分裂，四盾各自 5~7 秒激光"},
-            {"n34_ch2_boss_dying.sav",   "第二章 · Aggregatrix 击破", "链式爆炸演出 → 纯画面结尾过场 → MISSION COMPLETE"}
+            {"n34_ch2_boss_dying.sav",   "第二章 · Aggregatrix 击破", "链式爆炸演出 → 纯画面结尾过场 → MISSION COMPLETE"},
+            // ---- 第三章：镜宫（迷宫门口默认入口存档） ----
+            {"n35_ch3_start.sav",        "第三章 · 迷宫门口",         "1A THE THRESHOLD 入口：开场旁白与醒来演出后，站在 1A 起点可直接探索（全初始状态）"}
         };
         return t;
     }
@@ -1896,6 +2865,26 @@ public:
         shockwaveMgr.updateParams(1);
         player = &ch2Trainer;
         ch2Trainer.reset();
+    }
+    // 第三章公共底座：跳过 12 页开场旁白与 1A 醒来演出，落在 1A 入口探索状态（全初始）。
+    void nodeResetCh3() {
+        chapterMgr.selectChapter(2);
+        resetGame();
+        atStartScreen = false; atChapterSelect = false; atTestSelect = false;
+        isNormalPlay = true;
+        alienMgr.applyChapterConfig(chapterMgr.getConfig());
+        bulletMgr.updateParams(0);
+        shockwaveMgr.updateParams(0);
+        startChapterNarration();
+        std::vector<Uint8> enter(SDL_NUM_SCANCODES, 0);
+        for (int n = 0; n < 6000 && inNarration; ++n) {
+            enter[SDL_SCANCODE_RETURN] = (n % 2 == 0) ? 1 : 0;
+            updateNarration(enter.data());
+        }
+        enter[SDL_SCANCODE_RETURN] = 0;
+        inNarration = false;
+        dialogueSys.reset();
+        ch3Scene.qaSkipIntro();          // PH_EXPLORE / 1A 起点 / 满血 / 无道具 / openLocks=0
     }
     // 旧 TEST 模式的手工外星飞船布场（入场动画/无敌标记与正常出怪一致）
     void nodeSpawnCh1Aliens(int n) {
@@ -2151,6 +3140,12 @@ public:
                 nodeRun(k, 40);
                 nodeHealCh2();
                 break;
+
+            // ---------- 第三章 ----------
+            case 34:  // 第三章 · 迷宫门口（1A 入口，开场后可直接探索）
+                nodeResetCh3();
+                nodeRun(k, 30);           // 让 1A 房间淡入/标题卡/初始对象稳定
+                break;
         }
     }
 
@@ -2300,6 +3295,25 @@ public:
                               (int)aggregatrixBoss.escorts.size()); return buf;
             case 33: if (aggregatrixBoss.getState() == Ch2AggregatrixBoss::DYING && !aggregatrixBoss.isDefeated()) return nullptr;
                      snprintf(buf, n, "expect aggregatrix DYING (state=%d defeated=%d)", (int)aggregatrixBoss.getState(), aggregatrixBoss.isDefeated() ? 1 : 0); return buf;
+            case 34:
+                if (chapterMode() == 2 && ch3Scene.getPhase() == Ch3GlassPalace::EXPLORE &&
+                    ch3Scene.getRoomId() == ch3::R_1A && ch3Scene.isRoomVisited(ch3::R_1A) &&
+                    ch3Scene.getPx() >= 399.0 && ch3Scene.getPx() <= 401.0 &&
+                    ch3Scene.getPy() >= 507.0 && ch3Scene.getPy() <= 509.0 &&
+                    !ch3Scene.hasPrismCannon() && !ch3Scene.hasBigKey() &&
+                    !ch3Scene.hasMapItem() && !ch3Scene.hasCompassItem() &&
+                    ch3Scene.getSmallKeys() == 0 && ch3Scene.getFragments() == 0 &&
+                    ch3Scene.getOpenLocks() == 0u && ch3Scene.getHpInt() == ch3::START_HP &&
+                    !ch3Scene.isMapOpen() &&
+                    ch3Scene.getMirrorState() == ch3::MIRROR_IDLE &&
+                    ch3Scene.getCrystal20Hits(0) == 0 && ch3Scene.getCrystal20Hits(1) == 0 &&
+                    !ch3Scene.isCrystal8Full() && !ch3Scene.isCrystal8DoorLit())
+                    return nullptr;
+                snprintf(buf, n, "expect CH3 1A entrance (mode=%d phase=%d room=%d pos=%.0f,%.0f keys=%d hp=%d locks=%u)",
+                         chapterMode(), ch3Scene.getPhase(), ch3Scene.getRoomId(),
+                         ch3Scene.getPx(), ch3Scene.getPy(),
+                         ch3Scene.getSmallKeys(), ch3Scene.getHpInt(), ch3Scene.getOpenLocks());
+                return buf;
         }
         return "unknown node";
     }
@@ -2311,6 +3325,8 @@ public:
         std::string readme;
         readme += std::string(GAME_TITLE) + " — 节点存档说明\n";
         readme += "=====================================\n\n";
+        readme += "范围：第一章 / 第二章 / 第三章（n35_ch3_start.sav = 第三章 · 迷宫门口，\n";
+        readme += "      读档后直接站在 1A THE THRESHOLD 入口，全初始状态，可立即开始探索）。\n\n";
         readme += "这些存档由 ./shooter --mknodes 自动生成，等价于以前的 TEST 模式跳关，\n";
         readme += "但状态是完整合法的（含飞行中的子弹/敌人/对话进度）。\n\n";
         readme += "读取方式：主菜单 → LOAD GAME → BROWSE FILE... → 选 saves/ 里的对应文件 →\n";
@@ -2329,7 +3345,10 @@ public:
             // 2) 落盘
             std::string path = dir + "/" + table[i].file;
             std::string err;
-            bool ok = saveToPath(path, err);
+            // 节点存档不轮换 .bak（keepBackup=false），并清掉可能遗留的 .bak/.tmp，
+            // 保证 saves/ 保持 = n01–n35 + NODES_README（不碰 auto/slot/save_* 等其它存档）。
+            SaveSystem::removeSidecars(path);
+            bool ok = saveToPath(path, err, /*keepBackup=*/false);
             // 3) 回读摘要：确认文件可读且章节/分数与预期一致
             SaveMeta chk; std::string merr;
             bool metaOk = ok && SaveSystem::readMeta(path, chk, merr);
@@ -2413,15 +3432,14 @@ private:
     }
 
     void updateStartScreen(const Uint8* keys, bool& running) {
-        static bool sJustEntered = true;
         if (startItemCount == 0) buildStartMenu();
         bool upNow = keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP];
         bool downNow = keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN];
         bool enterNow = keys[SDL_SCANCODE_RETURN];
 
-        if (sJustEntered) {
+        if (startJustEntered) {
             upWas = upNow; downWas = downNow; enterWas = enterNow;
-            sJustEntered = false;
+            startJustEntered = false;
         }
         if (upNow && !upWas && startMenuSelection > 0) { startMenuSelection--; audio.sndMenuMove(); }
         if (downNow && !downWas && startMenuSelection < startItemCount - 1) { startMenuSelection++; audio.sndMenuMove(); }
@@ -2436,24 +3454,24 @@ private:
                 shockwaveMgr.updateParams(0);
                 startChapterNarration();
                 pendingAutoSave = true;      // 章节起点写入 AUTO 槽
-                sJustEntered = true;
+                startJustEntered = true;
             } else if (act == SI_CHAPTER) {
                 atStartScreen = false; atChapterSelect = true;
-                chapterSelection = 0; sJustEntered = true;
+                chapterSelection = 0; startJustEntered = true;
             } else if (act == SI_TEST) {
                 atStartScreen = false; atTestSelect = true;
                 testScoreSelection = 0; testChapterSelection = 0;
-                testAtChapterSelect = true; sJustEntered = true;
+                testAtChapterSelect = true; startJustEntered = true;
             } else if (act == SI_LOAD) {
                 refreshSlotMeta();
                 atStartScreen = false; atSaveLoadScreen = true;
                 saveMenuFromPause = false; saveMenu.openLoad();
                 upWas = downWas = enterWas = escWas = true;
-                sJustEntered = true;
+                startJustEntered = true;
             } else if (act == SI_OPTIONS) {
                 atStartScreen = false; atOptionScreen = true;
                 optionFromPause = false; optionCursor = 0;
-                optionJustEntered = true; sJustEntered = true;
+                optionJustEntered = true; startJustEntered = true;
             } else running = false;
         }
         upWas = upNow; downWas = downNow; enterWas = enterNow;
@@ -2465,60 +3483,56 @@ private:
         if (background) background->drawStarsFullscreen(r);
 
         ArtFX::BlendGuard guard(r);
-        // 顶部/底部仪器框：给极简标题画面一个"驾驶舱终端"的舞台。
-        ArtFX::bracket(r, 30, 24, WIN_WIDTH - 60, WIN_HEIGHT - 48, 26, 72, 190, 116, 120);
+        // 底部轻压暗：让操作提示/版本号在星场上稳定可读，同时保留上方深空与行星。
+        uistyle::gradientV(r, 0, 430, WIN_WIDTH, 170, uistyle::INK, uistyle::C{2, 3, 6}, 0, 150);
+        // 顶部/底部仪器框：给极简标题画面一个"驾驶舱终端"的舞台（冷钢，去绿）。
+        uistyle::frame(r, 30, 24, WIN_WIDTH - 60, WIN_HEIGHT - 48, 26, 100);
 
-        // 标题：HUNTRESS 作为唯一主标题，放大到 scale 7；冒号与副标题
-        // 作为次级信息居中排列，避免新旧两行标题势均力敌。
+        // 标题：HUNTRESS 作为唯一主标题，放大到 scale 7（冰白 + 墨影）；副标题
+        // 用冷钢蓝作次级信息居中排列，避免新旧两行标题势均力敌。
         int titleW = (int)strlen(GAME_TITLE_MAIN) * 6 * 7;
         int titleX = CENTER_X - titleW / 2;
-        font.drawStringColor(r, GAME_TITLE_MAIN, titleX + 4, 62, 7, 8, 45, 31, 220);
-        font.drawStringColor(r, GAME_TITLE_MAIN, titleX, 58, 7, 232, 255, 241, 255);
+        font.drawStringColor(r, GAME_TITLE_MAIN, titleX + 4, 62, 7, 4, 8, 14, 225);
+        font.drawStringColor(r, GAME_TITLE_MAIN, titleX, 58, 7,
+                             uistyle::TEXT_HI.r, uistyle::TEXT_HI.g, uistyle::TEXT_HI.b, 255);
 
         int subW = (int)strlen(GAME_TITLE_SUBTITLE) * 6 * 3;
         int subX = CENTER_X - subW / 2;
-        font.drawStringColor(r, GAME_TITLE_SUBTITLE, subX + 2, 121, 3, 10, 30, 24, 200);
-        font.drawStringColor(r, GAME_TITLE_SUBTITLE, subX, 118, 3, 176, 255, 211, 240);
+        font.drawStringColor(r, GAME_TITLE_SUBTITLE, subX + 2, 121, 3, 4, 8, 14, 205);
+        font.drawStringColor(r, GAME_TITLE_SUBTITLE, subX, 118, 3, 158, 196, 214, 248);
 
-        // 主标题两侧短刻线，强化 HUNTRESS 的视觉层级。
-        SDL_SetRenderDrawColor(r, 71, 208, 136, 150);
-        SDL_RenderDrawLine(r, titleX - 36, 83, titleX - 12, 83);
-        SDL_RenderDrawLine(r, titleX + titleW + 12, 83, titleX + titleW + 36, 83);
+        // 主标题两侧短刻线（冷钢），强化 HUNTRESS 的视觉层级。
+        uistyle::fill(r, titleX - 36, 83, 24, 1, uistyle::LINE_HI, 155);
+        uistyle::fill(r, titleX + titleW + 12, 83, 24, 1, uistyle::LINE_HI, 155);
 
-        // 分隔线中央留一个菱形准星。
-        SDL_SetRenderDrawColor(r, 54, 168, 108, 180);
-        SDL_RenderDrawLine(r, 196, 166, 389, 166);
-        SDL_RenderDrawLine(r, 411, 166, 604, 166);
-        SDL_Point dia[4] = {{400, 161}, {406, 166}, {400, 171}, {394, 166}};
-        SDL_SetRenderDrawColor(r, 142, 255, 184, 220);
-        SDL_RenderDrawLines(r, dia, 4);
-        SDL_RenderDrawLine(r, dia[3].x, dia[3].y, dia[0].x, dia[0].y);
+        // 分隔线：冷钢细线 + 中央琥珀焦点刻度（ui_style 统一语法）。
+        uistyle::rule(r, CENTER_X, 166, 204, uistyle::LINE, 175, true);
 
-        // 右侧缓慢旋转的战术准星，增加菜单层的纵深与生命感。
+        // 右侧缓慢旋转的战术准星（冷钢/冰青低对比），增加菜单层的纵深与生命感。
         {
             int cx = 688, cy = 366;
             int tick = (int)(SDL_GetTicks() / 40);
             for (int ring = 0; ring < 2; ++ring) {
                 int rr = 42 + ring * 13;
-                int alpha = ring == 0 ? 48 : 30;
+                int alpha = ring == 0 ? 56 : 34;
                 int px = cx + rr, py = cy;
                 for (int i = 1; i <= 48; ++i) {
                     double a = 2.0 * M_PI * i / 48.0 + tick * 0.004 * (ring ? -1 : 1);
                     int nx = cx + (int)(rr * std::cos(a));
                     int ny = cy + (int)(rr * std::sin(a));
                     if (i % 6) {
-                        SDL_SetRenderDrawColor(r, 54, 184, 118, (Uint8)alpha);
+                        uistyle::set(r, ring == 0 ? uistyle::LINE_HI : uistyle::CYAN, alpha);
                         SDL_RenderDrawLine(r, px, py, nx, ny);
                     }
                     px = nx; py = ny;
                 }
             }
-            SDL_SetRenderDrawColor(r, 90, 232, 151, 75);
+            uistyle::set(r, uistyle::CYAN, 84);
             SDL_RenderDrawLine(r, cx - 68, cy, cx - 18, cy);
             SDL_RenderDrawLine(r, cx + 18, cy, cx + 68, cy);
             SDL_RenderDrawLine(r, cx, cy - 68, cx, cy - 18);
             SDL_RenderDrawLine(r, cx, cy + 18, cx, cy + 68);
-            ArtFX::starGlint(r, cx, cy, 2, 110, 255, 172, 110);
+            ArtFX::starGlint(r, cx, cy, 2, 150, 214, 236, 110);
         }
 
         if (startItemCount == 0) buildStartMenu();
@@ -2528,11 +3542,11 @@ private:
             int w = (int)strlen(startItemLabel(startItemId[i])) * 6 * 4;
             if (w > maxW) maxW = w;
         }
-        // 一整块切角玻璃菜单底板：选中项在其内部形成一层更亮的浮起面板。
+        // 一整块墨玻璃菜单底板（冷钢细线）：选中项由 uistyle::selection 浮起（琥珀焦点）。
         int menuPanelW = maxW + 112;
         int menuPanelH = (startItemCount - 1) * GAP + 62;
-        ArtFX::techPanel(r, CENTER_X - menuPanelW / 2, MENU_Y0 - 16,
-                         menuPanelW, menuPanelH, 3, 11, 12, 47, 150, 98, 235);
+        uistyle::panel(r, CENTER_X - menuPanelW / 2, MENU_Y0 - 16,
+                       menuPanelW, menuPanelH, uistyle::LINE, 238);
         for (int i = 0; i < startItemCount; ++i) {
             const char* label = startItemLabel(startItemId[i]);
             int itemW = (int)strlen(label) * 6 * 4;
@@ -2540,31 +3554,25 @@ private:
             int itemY = MENU_Y0 + i * GAP;
             bool sel = (i == startMenuSelection);
             if (sel) {
-                ArtFX::techPanel(r, CENTER_X - maxW / 2 - 30, itemY - 8,
-                                 maxW + 60, 42, 4, 18, 17, 84, 234, 148, 245);
-                ArtFX::bracket(r, CENTER_X - maxW / 2 - 38, itemY - 13,
-                               maxW + 76, 52, 12, 126, 255, 176, 145);
+                uistyle::selection(r, CENTER_X - maxW / 2 - 30, itemY - 8, maxW + 60, 42);
+                font.drawStringColor(r, label, itemX, itemY, 4,
+                                     uistyle::AMBER_HI.r, uistyle::AMBER_HI.g,
+                                     uistyle::AMBER_HI.b, 255);
+            } else {
+                font.drawStringColor(r, label, itemX, itemY, 4, 172, 192, 208, 235);
             }
-            font.drawStringColor(r, label, itemX, itemY, 4,
-                                 sel ? 238 : 130, sel ? 255 : 167, sel ? 245 : 158,
-                                 sel ? 255 : 185);
             if (sel) {
                 UIRenderer::drawMenuCursor(r, itemX - 42, itemY + 14, 12);
                 UIRenderer::drawMenuUnderline(r, itemX, itemY + 33, itemW);
             }
         }
 
-        // 底部主导航提示 + 几何状态灯。保留功能提示，不添加装饰性小字。
-        SDL_SetRenderDrawColor(r, 34, 92, 68, 120);
-        SDL_RenderDrawLine(r, 64, 486, 736, 486);
+        // 底部主导航提示 + 版本/在线状态灯（冷钢 + 薄荷点）。保留功能提示，不加装饰小字。
         const char* help = "W/S SELECT   ENTER CONFIRM   F2 CRT";
-        int helpW = (int)strlen(help) * 6 * 2;
-        font.drawStringColor(r, help, CENTER_X - helpW / 2, 500, 2, 118, 183, 149, 220);
-        font.drawStringColor(r, "Ver 1.3.1", 55, WIN_HEIGHT - 52, 2, 83, 126, 106, 170);
-        SDL_SetRenderDrawColor(r, 83, 238, 141, 195);
-        SDL_Rect l1 = {54, 204, 3, 3}; SDL_RenderFillRect(r, &l1);
-        SDL_SetRenderDrawColor(r, 238, 164, 76, 160);
-        SDL_Rect l2 = {742, 410, 3, 3}; SDL_RenderFillRect(r, &l2);
+        uistyle::hint(r, font, help, 500);
+        uistyle::dot(r, 47, 560, uistyle::MINT, 205);
+        font.drawStringColor(r, "Ver 1.3.2", 58, 553, 2,
+                             uistyle::FAINT.r, uistyle::FAINT.g, uistyle::FAINT.b, 225);
     }
 
     // ======== CHAPTER SCREEN ========
@@ -2596,58 +3604,63 @@ private:
         renderer.setColor(0, 0, 0); renderer.clear();
         if (background) background->drawStarsFullscreen(r);
         ArtFX::BlendGuard guard(r);
-        ArtFX::bracket(r, 30, 24, WIN_WIDTH - 60, WIN_HEIGHT - 48, 24, 64, 188, 118, 112);
-        const char* title = "SELECT CHAPTER";
-        int tw = (int)strlen(title) * 6 * 4;
-        font.drawStringColor(r, title, CENTER_X - tw / 2, 50, 4, 228, 247, 237, 255);
-        SDL_SetRenderDrawColor(r, 49, 166, 106, 185);
-        SDL_RenderDrawLine(r, CENTER_X - 180, 98, CENTER_X + 180, 98);
+        uistyle::scrim(r, 66);
+        uistyle::frame(r, 30, 24, WIN_WIDTH - 60, WIN_HEIGHT - 48, 24, 100);
+        uistyle::title(r, font, "SELECT CHAPTER", 50, 4);
+        uistyle::rule(r, CENTER_X, 96, 190, uistyle::LINE, 170, true);
 
+        // 章节条目：左 = CHAPTER n（冰白/琥珀焦点），中 = 章节副标题（钢灰），
+        // 右 = 状态（薄荷 OPEN / 钢灰 LOCKED + 锁形图标）。5 章与输入逻辑不变。
         const char* chLabels[5] = {"CHAPTER 1", "CHAPTER 2", "CHAPTER 3", "CHAPTER 4", "CHAPTER 5"};
-        const int Y0 = 150, GAP = 56;
-        ArtFX::techPanel(r, 92, 128, WIN_WIDTH - 184, 294,
-                         3, 11, 12, 47, 150, 98, 235);
+        const int Y0 = 160, GAP = 58;
+        uistyle::panel(r, 92, 130, WIN_WIDTH - 184, 318, uistyle::LINE, 238);
+        uistyle::frame(r, 87, 125, WIN_WIDTH - 174, 328, 16, 72);
         for (int i = 0; i < 5; ++i) {
             bool locked = !chapterMgr.isUnlocked(i);
             bool sel = (i == chapterSelection);
-            int itemW = (int)strlen(chLabels[i]) * 6 * 3;
-            int itemX = CENTER_X - itemW / 2;
             int itemY = Y0 + i * GAP;
+            int rowTop = itemY - 8;
             if (sel) {
-                ArtFX::techPanel(r, 108, itemY - 8, WIN_WIDTH - 216, 42,
-                                 4, 18, 17, 84, 234, 148, 245);
-                ArtFX::bracket(r, 100, itemY - 13, WIN_WIDTH - 200, 52,
-                               12, 126, 255, 176, 145);
-            } else {
-                SDL_SetRenderDrawColor(r, 36, 88, 65, 70);
-                SDL_RenderDrawLine(r, 128, itemY + 35, WIN_WIDTH - 128, itemY + 35);
+                uistyle::selection(r, 106, rowTop, WIN_WIDTH - 212, 42);
+            } else if (i < 4) {
+                uistyle::fill(r, 138, rowTop + 43, WIN_WIDTH - 276, 1, uistyle::LINE, 42);
             }
-            font.drawStringColor(r, chLabels[i], itemX, itemY, 3,
-                                 locked ? 86 : (sel ? 228 : 165),
-                                 locked ? 103 : (sel ? 255 : 195),
-                                 locked ? 94 : (sel ? 194 : 178),
-                                 locked ? 145 : 230);
+            // 左列：章节序号
+            const uistyle::C* lc = &uistyle::TEXT;
+            int la = 240;
+            if (locked && !sel) { lc = &uistyle::DIM; la = 200; }
+            if (sel) { lc = &uistyle::AMBER_HI; la = 255; }
+            font.drawStringColor(r, chLabels[i], 138, itemY, 3, lc->r, lc->g, lc->b, la);
+            // 中列：章节副标题（钢灰；选中时提亮到冰白）
+            const char* sub = chapterMgr.getChapterConfig(i).title;
+            const uistyle::C* sc = locked ? &uistyle::FAINT : &uistyle::DIM;
+            int sa = locked ? 225 : 242;
+            if (sel) { sc = &uistyle::TEXT; sa = 242; }
+            font.drawStringColor(r, sub, 324, itemY + 6, 2, sc->r, sc->g, sc->b, sa);
+            // 右列：状态（锁 = 钢灰；可进入 = 薄荷点 + OPEN）
             if (locked) {
-                // 不用装饰性小字“LOCKED”，以简洁锁形图标表达锁定状态。
-                int lx = 704, ly = itemY + 4;
-                SDL_SetRenderDrawColor(r, 150, 76, 68, 190);
+                int lx = 596, ly = itemY + 5;
+                uistyle::set(r, uistyle::LINE_HI, 195);
                 SDL_Rect body = {lx, ly + 6, 11, 9};
                 SDL_RenderDrawRect(r, &body);
                 SDL_RenderDrawLine(r, lx + 3, ly + 6, lx + 3, ly + 2);
                 SDL_RenderDrawLine(r, lx + 8, ly + 6, lx + 8, ly + 2);
                 SDL_RenderDrawLine(r, lx + 3, ly + 2, lx + 8, ly + 2);
-                SDL_SetRenderDrawColor(r, 235, 133, 110, 210);
-                SDL_Rect key = {lx + 5, ly + 9, 2, 4};
-                SDL_RenderFillRect(r, &key);
+                uistyle::fill(r, lx + 5, ly + 9, 2, 4, uistyle::LINE_HI, 200);
+                font.drawStringColor(r, "LOCKED", 614, itemY + 6, 2,
+                                     uistyle::FAINT.r, uistyle::FAINT.g, uistyle::FAINT.b, 235);
+            } else {
+                uistyle::dot(r, 629, itemY + 13, uistyle::MINT, 235);
+                font.drawStringColor(r, "OPEN", 641, itemY + 6, 2,
+                                     uistyle::MINT.r, uistyle::MINT.g, uistyle::MINT.b, 242);
             }
             if (sel) {
-                UIRenderer::drawMenuCursor(r, itemX - 30, itemY + 10, 10);
-                UIRenderer::drawMenuUnderline(r, itemX, itemY + 26, itemW);
+                UIRenderer::drawMenuCursor(r, 118, itemY + 11, 10);
+                int lw = (int)strlen(chLabels[i]) * 6 * 3;
+                UIRenderer::drawMenuUnderline(r, 138, itemY + 26, lw);
             }
         }
-        const char* hint = "W/S:SELECT   ENTER:START   ESC:BACK";
-        int hw = (int)strlen(hint) * 12;
-        font.drawStringColor(r, hint, CENTER_X - hw / 2, 492, 2, 112, 172, 139, 218);
+        uistyle::hint(r, font, "W/S:SELECT   ENTER:START   ESC:BACK", 548);
     }
 
     // ======== TEST SCREEN ========
@@ -3097,11 +4110,10 @@ private:
             SaveMeta m;
             std::string err;
             if (SaveSystem::readMeta(path, m, err)) {
-                m.broken = false;
+                // 主档有效，或主档损坏/缺失但 .bak 有效（m.fromBackup=true → 槽位显示 BACKUP）
                 slotMeta[i] = m;
-            } else if (SaveSystem::fileExists(path)) {
-                // 文件在但读不出：损坏或版本不符 → 列表里明确提示，不要显示成"空槽位"
-                m.broken = true;
+            } else if (SaveSystem::hasSaveOrBackup(path)) {
+                // 文件（或备份）在但读不出：m 已带明确原因（OLD SAVE / NEWER SAVE / DAMAGED - ...）
                 slotMeta[i] = m;
             } else {
                 slotMeta[i] = SaveMeta();
@@ -3109,26 +4121,97 @@ private:
         }
     }
 
-    bool saveToPath(const std::string& path, std::string& err) {
+    // 落盘：原子写 + 旧档轮换 .bak（keepBackup=false 用于 --mknodes，不留下节点 .bak）
+    bool saveToPath(const std::string& path, std::string& err, bool keepBackup = true, double* msOut = nullptr) {
         if (inNarration) { err = "CANNOT SAVE DURING NARRATION"; return false; }
         SaveArchive ar(true);
         serializeAll(ar);
         if (ar.bad) { err = "SERIALIZE FAILED"; return false; }
         std::vector<unsigned char> file = SaveSystem::pack(ar.buf);
-        if (!SaveSystem::writeBytes(path, file)) { err = "WRITE FAILED"; return false; }
+        std::string werr;
+        double ms = 0.0;
+        if (!SaveSystem::writeBytes(path, file, keepBackup, &werr, &ms)) {
+            err = werr.empty() ? std::string("WRITE FAILED") : werr;
+            if (msOut) *msOut = ms;
+            return false;
+        }
+        if (msOut) *msOut = ms;
         return true;
     }
 
-    bool loadFromPath(const std::string& path, std::string& err) {
+    // ---- 读档失败回滚（S1：CRC 合法但 payload 结构不符/截短/多余时绝不留下半加载状态）----
+    // 读档前把当前完整状态序列化留作快照；serializeAll 读失败时用同一套 visit 整份写回。
+    // 不改 v10 字段顺序/长度，也不要求旧档迁移。
+    bool captureStateSnapshot(std::vector<unsigned char>& out) {
+        SaveArchive w(true);
+        serializeAll(w);
+        if (w.bad) return false;
+        out.swap(w.buf);
+        return true;
+    }
+    bool restoreStateSnapshot(const std::vector<unsigned char>& in) {
+        if (in.empty()) return false;
+        SaveArchive r(false);
+        r.buf = in;
+        serializeAll(r);
+        if (r.bad || r.rp != r.buf.size()) return false;
+        // 与 finishLoad 相同的读档后指针重绑
+        if (sphereBossActive) {
+            sphereBoss.init(sideBg, player);
+            sphereBoss.normalizeHpToCells();
+        }
+        return true;
+    }
+
+    // 单次尝试（不尝试 .bak）。失败时保证内存状态回到尝试前（或兜底回主菜单）。
+    bool loadFromPathOnce(const std::string& path, std::string& err) {
         std::vector<unsigned char> file;
         if (!SaveSystem::readBytes(path, file)) { err = "CANNOT READ FILE"; return false; }
         SaveArchive ar(false);
         // 版本 / 长度 / CRC 校验全部通过后才动游戏状态
         if (!SaveSystem::unpack(file, ar, err)) return false;
+        // 结构预检（快照）：payload 可能在 CRC 合法的情况下截短/错位/尾部多余；
+        // 不能先改成员再检查 —— 失败时通过读档前快照整份回滚。
+        std::vector<unsigned char> rollback;
+        if (!captureStateSnapshot(rollback)) { err = "CANNOT SNAPSHOT CURRENT STATE"; return false; }
         serializeAll(ar);
-        if (ar.bad) { err = "SAVE DATA CORRUPTED"; return false; }
+        bool badStruct = ar.bad;
+        bool extraData = (!badStruct && ar.rp != ar.buf.size());
+        if (badStruct || extraData) {
+            err = badStruct ? "SAVE DATA CORRUPTED" : "SAVE DATA CORRUPTED (TRAILING PAYLOAD)";
+            if (!restoreStateSnapshot(rollback)) {
+                // 极端兜底：回滚也失败 → 回主菜单，绝不带着半状态游玩
+                resetGame();
+                atStartScreen = true;
+                paused = false;
+                err += " - RETURNED TO MAIN MENU";
+            }
+            return false;
+        }
         finishLoad();
         return true;
+    }
+
+    // 读档入口：主文件失败时自动回退 .bak；loadedFromBackup 回写是否来自备份。
+    // 成功时 finishLoad() 已切到暂停画面；失败时状态保持读档前（或安全回主菜单）。
+    bool loadFromPath(const std::string& path, std::string& err, bool* loadedFromBackup = nullptr) {
+        if (loadedFromBackup) *loadedFromBackup = false;
+        std::string perr;
+        if (loadFromPathOnce(path, perr)) { err.clear(); return true; }
+        const std::string bak = SaveSystem::backupPath(path);
+        if (SaveSystem::fileExists(bak)) {
+            std::string berr;
+            if (loadFromPathOnce(bak, berr)) {
+                if (loadedFromBackup) *loadedFromBackup = true;
+                err = "LOADED FROM BACKUP";
+                return true;
+            }
+            if (perr == "CANNOT READ FILE") err = berr;
+            else err = perr + " (BACKUP FAILED)";
+            return false;
+        }
+        err = perr;
+        return false;
     }
 
     // 读档收尾：定格在"暂停 + 暂停菜单"，玩家 RESUME 后走 3-2-1 倒计时
@@ -3143,6 +4226,11 @@ private:
         saveMenuFromPause = true;
         gameOver = false;
         pendingAutoSave = false;
+        autoSaveFailed = false;
+        autoSaveRetryCooldown = 0;
+        autoSaveFailFlash = 0;
+        saveSuccessHold = 0;
+        saveMenu.clearStatus();
         // 读档瞬间按住的键不允许触发菜单/对话跳过
         upWas = downWas = enterWas = escWas = leftWas = rightWas = true;
         pUpWas = pDownWas = pEnterWas = pLeftWas = pRightWas = true;
@@ -3158,7 +4246,17 @@ private:
             sphereBoss.init(sideBg, player);   // 重新绑定读档后的机体指针
             sphereBoss.normalizeHpToCells();   // 旧档 maxHp=500 → 剩余菱形数
         }
+        // Ch3：读档后按住的 E/Shift 不算新按下（必须由调用方显式抑制；visit 读路径保持纯函数，
+        // 不改写已序列化的 interactWas 字节，保证读档字节往返无损）。
+        ch3Scene.suppressHeldInput();
         audio.stopVoice();
+        // A3：读档视为新会话 —— 强制下一次 stepFrame 重新建立 BGM 上下文，让 audio.h
+        // 的上升沿 reset 生效（不把读档前的播放相位带进读档后的场景/过场时间轴；
+        // 仅"暂停子菜单往返"保持连续）。
+        audio.setCh3Bgm(false);
+        audio.setCutsceneMusic(false);
+        audio.setCh2Bgm(false);
+        bgmPrevCh2 = bgmPrevCh3 = bgmPrevCutscene = false;
     }
 
     // ---- 存/读档界面 ----
@@ -3182,26 +4280,61 @@ private:
         saveMenu.openLoad();
     }
 
+    // 从存/读档界面返回暂停页（fromPause）或主菜单；清掉保存停留计时并复位边沿，
+    // 防止停留期间按住的 ENTER 在返回瞬间直接触发暂停菜单某项。
+    void closeSaveLoadScreen() {
+        saveSuccessHold = 0;
+        atSaveLoadScreen = false;
+        if (saveMenuFromPause) { paused = true; countdown = -1; }
+        else { atStartScreen = true; startJustEntered = true; }
+        upWas = downWas = enterWas = escWas = bkspWas = true;
+        pUpWas = pDownWas = pEnterWas = pLeftWas = pRightWas = true;
+    }
+
     void doSaveTo(const std::string& path) {
         std::string err;
-        if (saveToPath(path, err)) {
+        double ms = 0.0;
+        if (saveToPath(path, err, true, &ms)) {
+            lastSaveMs = ms;
             refreshSlotMeta();
-            saveMenu.setStatus("GAME SAVED");
-            atSaveLoadScreen = false;
-            if (saveMenuFromPause) paused = true;
-            else atStartScreen = true;
+            // U1：保存成功不再立刻关屏（否则 GAME SAVED 被吞掉）。状态条在保存界面停留
+            // SAVE_SUCCESS_HOLD_FRAMES 后自动返回；退回暂停页后剩余 statusTimer 继续显示 toast。
+            saveMenu.setStatus("GAME SAVED", SaveMenu::ST_SUCCESS);
+            saveSuccessHold = SAVE_SUCCESS_HOLD_FRAMES;
+            printf("[save] %s ok (%.2f ms)\n", path.c_str(), ms);
         } else {
-            saveMenu.setStatus("SAVE FAILED: " + err);
+            lastSaveMs = ms;
+            saveMenu.setStatus("SAVE FAILED: " + err, SaveMenu::ST_ERROR);
+            saveSuccessHold = 0;    // 失败：留在当前界面显示错误
+            printf("[save] %s FAILED: %s\n", path.c_str(), err.c_str());
         }
     }
 
     void doLoadFrom(const std::string& path) {
         std::string err;
-        if (loadFromPath(path, err)) return;      // finishLoad() 已切到暂停画面
-        saveMenu.setStatus("LOAD FAILED: " + err);
+        bool fromBackup = false;
+        if (loadFromPath(path, err, &fromBackup)) {
+            // finishLoad() 已切到暂停画面；来自 .bak 时在暂停页保留提示
+            if (fromBackup) {
+                saveMenu.setStatus("LOADED FROM BACKUP", SaveMenu::ST_NOTICE);
+                printf("[load] %s: main file damaged/missing - loaded backup copy\n", path.c_str());
+            }
+            return;
+        }
+        saveMenu.setStatus("LOAD FAILED: " + err, SaveMenu::ST_ERROR);
+        printf("[load] %s FAILED: %s\n", path.c_str(), err.c_str());
     }
 
     void updateSaveLoadScreen(const Uint8* keys) {
+        // 保存成功后的确认停留（U1）：GAME SAVED 状态条显示约 0.9s 后自动返回。
+        // 期间忽略输入；失败不进入此分支（留在界面显示 SAVE FAILED）。
+        if (saveSuccessHold > 0) {
+            --saveSuccessHold;
+            upWas = downWas = enterWas = escWas = bkspWas = true;
+            if (saveSuccessHold > 0) return;
+            closeSaveLoadScreen();
+            return;
+        }
         bool upNow = keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP];
         bool downNow = keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN];
         bool enterNow = keys[SDL_SCANCODE_RETURN];
@@ -3214,18 +4347,26 @@ private:
         upWas = upNow; downWas = downNow; enterWas = enterNow;
         escWas = escNow; bkspWas = bkspNow;
 
-        saveMenu.tickStatus();
         int act = saveMenu.update(upP, downP, enterP, escP, bkspP);
 
         switch (act) {
             case SaveMenu::ACT_PICK_LOAD: {
                 int slot = saveMenu.pickedSlot;
-                if (!slotMeta[slot].valid && !slotMeta[slot].broken) { saveMenu.setStatus("SLOT IS EMPTY"); break; }
+                const SaveMeta& sm = slotMeta[slot];
+                if (!sm.valid && !sm.broken) { saveMenu.setStatus("SLOT IS EMPTY", SaveMenu::ST_ERROR); break; }
+                if (!sm.valid) {
+                    // 必败读档不再弹 "LOAD ANYWAY"：明确告知原因（旧档 / 新档 / 损坏）
+                    saveMenu.setStatus("CANNOT LOAD: " + sm.brokenText(), SaveMenu::ST_ERROR);
+                    break;
+                }
                 pendingSaveAction = 2; pendingSlot = slot;
-                saveMenu.askConfirm(slotMeta[slot].broken
-                                    ? std::string("THIS FILE MAY BE INCOMPATIBLE. LOAD ANYWAY?")
-                                    : std::string("LOAD ") + SaveSystem::slotLabel(slot) +
-                                      "? CURRENT PROGRESS WILL BE LOST");
+                if (sm.fromBackup) {
+                    saveMenu.askConfirm(std::string("MAIN SAVE DAMAGED. LOAD BACKUP ") +
+                                        SaveSystem::slotLabel(slot) + "?");
+                } else {
+                    saveMenu.askConfirm(std::string("LOAD ") + SaveSystem::slotLabel(slot) +
+                                        "? CURRENT PROGRESS WILL BE LOST");
+                }
                 break;
             }
             case SaveMenu::ACT_PICK_SAVE: {
@@ -3233,6 +4374,11 @@ private:
                 if (slotMeta[slot].valid) {
                     pendingSaveAction = 1; pendingSlot = slot;
                     saveMenu.askConfirm(std::string("OVERWRITE ") + SaveSystem::slotLabel(slot) + "?");
+                } else if (slotMeta[slot].broken) {
+                    // 旧版本/损坏槽位也可覆盖写入，但必须先确认（不静默覆盖）
+                    pendingSaveAction = 1; pendingSlot = slot;
+                    saveMenu.askConfirm(std::string("OVERWRITE ") + SaveSystem::slotLabel(slot) +
+                                        "? (INCOMPATIBLE SAVE)");
                 } else {
                     doSaveTo(SaveSystem::slotPath(slot));
                 }
@@ -3240,11 +4386,24 @@ private:
             }
             case SaveMenu::ACT_BROWSE_LOAD: saveMenu.openBrowser(false); break;
             case SaveMenu::ACT_BROWSE_SAVE: saveMenu.openBrowser(true); break;
-            case SaveMenu::ACT_LOAD_FILE:
-                if (!SaveSystem::fileExists(saveMenu.pickedPath)) { saveMenu.setStatus("FILE NOT FOUND"); break; }
+            case SaveMenu::ACT_LOAD_FILE: {
+                if (!SaveSystem::fileExists(saveMenu.pickedPath)) {
+                    saveMenu.setStatus("FILE NOT FOUND", SaveMenu::ST_ERROR); break;
+                }
+                // 先探测摘要：读不出的文件直接给出原因，不让玩家确认一个必败的读档
+                SaveMeta fm; std::string ferr;
+                if (!SaveSystem::readMeta(saveMenu.pickedPath, fm, ferr)) {
+                    saveMenu.setStatus("CANNOT LOAD: " +
+                                       (fm.broken ? fm.brokenText() : std::string("UNREADABLE")),
+                                       SaveMenu::ST_ERROR);
+                    break;
+                }
                 pendingSaveAction = 4; pendingPath = saveMenu.pickedPath;
-                saveMenu.askConfirm("LOAD THIS FILE? CURRENT PROGRESS WILL BE LOST");
+                saveMenu.askConfirm(fm.fromBackup
+                                    ? "MAIN FILE DAMAGED. LOAD BACKUP COPY?"
+                                    : "LOAD THIS FILE? CURRENT PROGRESS WILL BE LOST");
                 break;
+            }
             case SaveMenu::ACT_SAVE_FILE:
                 if (SaveSystem::fileExists(saveMenu.pickedPath)) {
                     pendingSaveAction = 3; pendingPath = saveMenu.pickedPath;
@@ -3268,9 +4427,7 @@ private:
                     if (saveMenu.browser.saveMode) saveMenu.openSave();
                     else saveMenu.openLoad();
                 } else {
-                    atSaveLoadScreen = false;
-                    if (saveMenuFromPause) { paused = true; countdown = -1; }
-                    else atStartScreen = true;
+                    closeSaveLoadScreen();
                 }
                 break;
             default: break;
@@ -3289,12 +4446,14 @@ private:
         MenuKeys mk(keys);
         if (oJustEntered) { upWas=mk.up; downWas=mk.down; enterWas=mk.enter; escWas=mk.esc; oJustEntered=false; }
         if (mk.up && !upWas && optionCursor > 0)    { optionCursor--; audio.sndMenuMove(); }
-        if (mk.down && !downWas && optionCursor < 2) { optionCursor++; audio.sndMenuMove(); }
+        if (mk.down && !downWas && optionCursor < 4) { optionCursor++; audio.sndMenuMove(); }
         if (mk.enter && !enterWas) {
             audio.sndMenuConfirm();
             if (optionCursor == 0) { aimAssistOn = !aimAssistOn; storeSettings(); }
             else if (optionCursor == 1) { voiceLang = (voiceLang + 1) % 3; storeSettings(); }   // 0=中文 1=English 2=OFF
-            else if (optionCursor == 2) { atSoundMenu = true; oJustEntered = true; }
+            else if (optionCursor == 2) { reduceShakeOn = !reduceShakeOn; storeSettings(); applyAccessibility(); }
+            else if (optionCursor == 3) { reduceFlashOn = !reduceFlashOn; storeSettings(); applyAccessibility(); }
+            else if (optionCursor == 4) { atSoundMenu = true; oJustEntered = true; }
         }
         if (mk.esc && !escWas) {
             audio.sndMenuBack();
@@ -3310,51 +4469,63 @@ private:
         renderer.setColor(0, 0, 0); renderer.clear();
         if (background) background->drawStarsFullscreen(r);
         ArtFX::BlendGuard guard(r);
-        ArtFX::bracket(r, 30, 24, WIN_WIDTH - 60, WIN_HEIGHT - 48, 24, 64, 188, 118, 112);
-        const char* title = "OPTIONS";
-        int tw = (int)strlen(title) * 6 * 4;
-        font.drawStringColor(r, title, CENTER_X - tw / 2, 42, 4, 228, 247, 237, 255);
-        SDL_SetRenderDrawColor(r, 49, 166, 106, 185);
-        SDL_RenderDrawLine(r, CENTER_X - 180, 84, CENTER_X + 180, 84);
+        uistyle::scrim(r, 66);
+        uistyle::frame(r, 30, 24, WIN_WIDTH - 60, WIN_HEIGHT - 48, 24, 100);
+        uistyle::title(r, font, "OPTIONS", 42, 4);
+        uistyle::rule(r, CENTER_X, 86, 190, uistyle::LINE, 170, true);
 
-        const char* labels[3] = {"AIM ASSIST", "VOICE LANG", "SOUND"};
-        const int Y0 = 134, GAP = 76;
-        ArtFX::techPanel(r, CENTER_X - 300, 112, 600, 218,
-                         3, 11, 12, 47, 150, 98, 235);
-        for (int i = 0; i < 3; ++i) {
+        // 5 行：AIM ASSIST / VOICE LANG / REDUCE SHAKE / REDUCE FLASH / SOUND（无障碍两项直接放 OPTIONS）
+        const char* labels[5] = {"AIM ASSIST", "VOICE LANG", "REDUCE SHAKE", "REDUCE FLASH", "SOUND"};
+        const int Y0 = 128, GAP = 63;
+        uistyle::panel(r, CENTER_X - 300, 104, 600, 334, uistyle::LINE, 238);
+        uistyle::frame(r, CENTER_X - 305, 99, 610, 344, 16, 72);
+        for (int i = 0; i < 5; ++i) {
             int ly = Y0 + i * GAP;
             int lx = CENTER_X - 230;
             bool sel = (i == optionCursor);
             if (sel) {
-                ArtFX::techPanel(r, CENTER_X - 284, ly - 11, 568, 46,
-                                 4, 18, 17, 84, 234, 148, 245);
-                ArtFX::bracket(r, CENTER_X - 292, ly - 15, 584, 54, 12, 126, 255, 176, 145);
+                uistyle::selection(r, CENTER_X - 284, ly - 11, 568, 46);
+                font.drawStringColor(r, labels[i], lx, ly, 3,
+                                     uistyle::AMBER_HI.r, uistyle::AMBER_HI.g,
+                                     uistyle::AMBER_HI.b, 255);
+            } else {
+                font.drawStringColor(r, labels[i], lx, ly, 3, 176, 196, 210, 238);
             }
-            font.drawStringColor(r, labels[i], lx, ly, 3,
-                                 sel ? 224 : 158, sel ? 255 : 192, sel ? 237 : 180, 240);
-            if (i == 0) {
+            if (i == 0 || i == 2 || i == 3) {
+                bool on = (i == 0) ? aimAssistOn : (i == 2 ? reduceShakeOn : reduceFlashOn);
                 int tx = CENTER_X + 120;
-                ArtFX::techPanel(r, tx, ly - 3, 70, 28, 3, 13, 12, 65, 204, 121);
-                font.drawStringColor(r, aimAssistOn ? "ON" : "OFF", tx + 17, ly + 3, 2,
-                                     aimAssistOn ? 126 : 216, aimAssistOn ? 255 : 116,
-                                     aimAssistOn ? 171 : 94, 245);
+                // ON = 薄荷（启用/成功）；OFF = 冷钢灰。
+                uistyle::togglePill(r, font, tx, ly - 3, 70, 28, on, on ? "ON" : "OFF");
             } else if (i == 1) {
                 const char* vlLabels[3] = {"ZH", "EN", "OFF"};
                 int tx = CENTER_X + 120;
-                ArtFX::techPanel(r, tx, ly - 3, 70, 28, 3, 13, 12, 65, 204, 121);
-                font.drawStringColor(r, vlLabels[voiceLang], tx + 22, ly + 3, 2, 168, 230, 255, 240);
+                // 语言 = 信息值：冷青胶囊；OFF 时退回钢灰。
+                bool vlOn = (voiceLang != 2);
+                ArtFX::techPanel(r, tx, ly - 3, 70, 28, 8, 14, 18,
+                                 vlOn ? uistyle::CYAN.r : uistyle::LINE.r,
+                                 vlOn ? uistyle::CYAN.g : uistyle::LINE.g,
+                                 vlOn ? uistyle::CYAN.b : uistyle::LINE.b, 255);
+                if (vlOn) uistyle::fill(r, tx + 4, ly + 1, 2, 20, uistyle::CYAN_HI, 190);
+                const char* vl = vlLabels[voiceLang];
+                int vw = (int)strlen(vl) * 12;
+                font.drawStringColor(r, vl, tx + (70 - vw) / 2, ly + 4, 2,
+                                     vlOn ? uistyle::CYAN_HI.r : uistyle::DIM.r,
+                                     vlOn ? uistyle::CYAN_HI.g : uistyle::DIM.g,
+                                     vlOn ? uistyle::CYAN_HI.b : uistyle::DIM.b, 245);
             } else {
-                font.drawStringColor(r, ">", CENTER_X + 130, ly, 3, 118, 244, 157, 240);
+                // SOUND 子菜单入口：琥珀箭头 = 可进入的交互项。
+                font.drawStringColor(r, ">", CENTER_X + 130, ly, 3,
+                                     uistyle::AMBER.r, uistyle::AMBER.g, uistyle::AMBER.b,
+                                     sel ? 255 : 195);
             }
             if (sel) {
                 int itemW = (int)strlen(labels[i]) * 6 * 3;
-                UIRenderer::drawMenuCursor(r, lx - 22, ly + 10, 10);
+                UIRenderer::drawMenuCursor(r, lx - 22, ly + 11, 10);
                 UIRenderer::drawMenuUnderline(r, lx, ly + 25, itemW);
             }
         }
-        const char* hint = "W/S:SELECT   ENTER:CONFIRM   ESC:BACK";
-        int hw = (int)strlen(hint) * 12;
-        font.drawStringColor(r, hint, CENTER_X - hw / 2, 494, 2, 112, 172, 139, 218);
+        uistyle::hint(r, font, "W/S:SELECT   ENTER:CONFIRM   ESC:BACK", 548);
+        saveMenu.drawStatusOverlay(r, font);   // SETTINGS SAVE FAILED 等提示（全局计时）
     }
 
     // ======== SOUND MENU ========
@@ -3397,28 +4568,27 @@ private:
         renderer.setColor(0, 0, 0); renderer.clear();
         if (background) background->drawStarsFullscreen(r);
         ArtFX::BlendGuard guard(r);
-        ArtFX::bracket(r, 30, 24, WIN_WIDTH - 60, WIN_HEIGHT - 48, 24, 64, 188, 118, 112);
-        const char* title = "SOUND";
-        int tw = (int)strlen(title) * 6 * 4;
-        font.drawStringColor(r, title, CENTER_X - tw / 2, 40, 4, 228, 247, 237, 255);
-        SDL_SetRenderDrawColor(r, 49, 166, 106, 185);
-        SDL_RenderDrawLine(r, CENTER_X - 180, 84, CENTER_X + 180, 84);
+        uistyle::scrim(r, 66);
+        uistyle::frame(r, 30, 24, WIN_WIDTH - 60, WIN_HEIGHT - 48, 24, 100);
+        uistyle::title(r, font, "SOUND", 42, 4);
+        uistyle::rule(r, CENTER_X, 86, 190, uistyle::LINE, 170, true);
 
         const char* labels[6] = {"BGM VOL", "SFX VOL", "EQ LOW", "EQ MID", "EQ HIGH", "BACK"};
-        const int Y0 = 120, GAP = 54;
-        ArtFX::techPanel(r, CENTER_X - 306, 102, 612, 332,
-                         3, 11, 12, 47, 150, 98, 235);
+        const int Y0 = 124, GAP = 54;
+        uistyle::panel(r, CENTER_X - 306, 100, 612, 342, uistyle::LINE, 238);
+        uistyle::frame(r, CENTER_X - 311, 95, 622, 352, 16, 72);
         for (int i = 0; i < 6; ++i) {
             int ly = Y0 + i * GAP;
             int lx = CENTER_X - 225;
             bool sel = (i == soundCursor);
             if (sel) {
-                ArtFX::techPanel(r, CENTER_X - 288, ly - 10, 576, 42,
-                                 4, 18, 17, 84, 234, 148, 245);
-                ArtFX::bracket(r, CENTER_X - 296, ly - 14, 592, 50, 12, 126, 255, 176, 145);
+                uistyle::selection(r, CENTER_X - 288, ly - 10, 576, 42);
+                font.drawStringColor(r, labels[i], lx, ly, 3,
+                                     uistyle::AMBER_HI.r, uistyle::AMBER_HI.g,
+                                     uistyle::AMBER_HI.b, 255);
+            } else {
+                font.drawStringColor(r, labels[i], lx, ly, 3, 176, 196, 210, 238);
             }
-            font.drawStringColor(r, labels[i], lx, ly, 3,
-                                 sel ? 224 : 158, sel ? 255 : 192, sel ? 237 : 180, 240);
             int sx = CENTER_X + 50, sw = 160;
             char vbuf[8] = {0};
             if (i < 5) {
@@ -3435,20 +4605,25 @@ private:
                             UIRenderer::drawSlider(r, sx, ly+6, sw, audio.getEqHigh(), -5, 5, true); break;
                 }
                 font.drawStringColor(r, vbuf, sx + sw + 14, ly, 2,
-                                     sel ? 190 : 123, sel ? 255 : 174, sel ? 213 : 148, 235);
+                                     sel ? uistyle::TEXT_HI.r : uistyle::DIM.r,
+                                     sel ? uistyle::TEXT_HI.g : uistyle::DIM.g,
+                                     sel ? uistyle::TEXT_HI.b : uistyle::DIM.b, sel ? 250 : 225);
             } else {
-                font.drawStringColor(r, ">", sx, ly, 3, sel ? 124 : 68, sel ? 255 : 148,
-                                     sel ? 167 : 111, 235);
+                // BACK：可交互箭头（琥珀）。
+                font.drawStringColor(r, ">", sx, ly, 3,
+                                     sel ? uistyle::AMBER_HI.r : uistyle::AMBER.r,
+                                     sel ? uistyle::AMBER_HI.g : uistyle::AMBER.g,
+                                     sel ? uistyle::AMBER_HI.b : uistyle::AMBER.b,
+                                     sel ? 255 : 195);
             }
             if (sel) {
                 int itemW = (int)strlen(labels[i]) * 6 * 3;
-                UIRenderer::drawMenuCursor(r, lx - 22, ly + 10, 10);
+                UIRenderer::drawMenuCursor(r, lx - 22, ly + 11, 10);
                 UIRenderer::drawMenuUnderline(r, lx, ly + 25, itemW);
             }
         }
-        const char* hint = "W/S:SELECT   A/D:ADJUST   ENTER/ESC:BACK";
-        int hw = (int)strlen(hint) * 12;
-        font.drawStringColor(r, hint, CENTER_X - hw / 2, 494, 2, 112, 172, 139, 218);
+        uistyle::hint(r, font, "W/S:SELECT   A/D:ADJUST   ENTER/ESC:BACK", 548);
+        saveMenu.drawStatusOverlay(r, font);   // SETTINGS SAVE FAILED 等提示（全局计时）
     }
 
     // ======== GAMEPLAY UPDATE ========
@@ -4780,7 +5955,7 @@ private:
         renderer.setColor(0, 0, 0);
         renderer.clear();
         ch3Scene.draw(r, font);
-        drawFloatingTexts();
+        if (!suppressWorldFloats()) drawFloatingTexts();
         dialogueSys.draw(r, font);
     }
 
@@ -4789,7 +5964,7 @@ private:
         renderer.setColor(0, 0, 0);
         renderer.clear();
         ch4Scene.draw(r, font);
-        drawFloatingTexts();
+        if (!suppressWorldFloats()) drawFloatingTexts();
         dialogueSys.draw(r, font);
     }
 
@@ -5084,32 +6259,46 @@ private:
         UIRenderer::drawHalfTransparentOverlay(r, 198);
 
         const int px = 84, py = 112, pw = 632, ph = 374;
-        ArtFX::techPanel(r, px, py, pw, ph, 3, 10, 14, 255, 214, 104, 248);
-        ArtFX::bracket(r, px - 8, py - 8, pw + 16, ph + 16, 20, 255, 214, 104, 210);
+        // 新机体获得卡 = 奖励/焦点时刻：墨玻璃 + 琥珀细边；标题冰白、数值冰白、
+        // 升级后的装甲值用琥珀强调（"已获得/可交互"的唯一暖色信号）。
+        uistyle::panel(r, px, py, pw, ph, uistyle::AMBER, 248);
+        ArtFX::bracket(r, px - 8, py - 8, pw + 16, ph + 16, 20,
+                       uistyle::AMBER.r, uistyle::AMBER.g, uistyle::AMBER.b, 155);
 
         auto centerText = [&](const char* text, int y, int scale, int cr, int cg, int cb) {
             int w = (int)strlen(text) * 6 * scale;
             font.drawStringColor(r, text, CENTER_X - w / 2, y, scale, cr, cg, cb, 255);
         };
         auto row = [&](const char* label, const char* value, int y) {
-            font.drawStringColor(r, label, px + 58, y, 2, 255, 214, 104, 255);
-            font.drawStringColor(r, value, px + 270, y, 2, 201, 241, 255, 255);
+            font.drawStringColor(r, label, px + 58, y, 2,
+                                 uistyle::DIM.r, uistyle::DIM.g, uistyle::DIM.b, 245);
+            font.drawStringColor(r, value, px + 270, y, 2,
+                                 uistyle::TEXT_HI.r, uistyle::TEXT_HI.g, uistyle::TEXT_HI.b, 250);
         };
 
-        centerText("NIGHTELF ACQUIRED", 138, 3, 255, 232, 150);
-        centerText("NEXT-GENERATION PROTOTYPE INTERCEPTOR", 178, 2, 154, 232, 255);
-        SDL_SetRenderDrawColor(r, 255, 214, 104, 150);
-        SDL_RenderDrawLine(r, px + 38, 210, px + pw - 38, 210);
+        uistyle::title(r, font, "NIGHTELF ACQUIRED", 138, 3);
+        centerText("NEXT-GENERATION PROTOTYPE INTERCEPTOR", 178, 2,
+                   uistyle::CYAN.r, uistyle::CYAN.g, uistyle::CYAN.b);
+        uistyle::rule(r, CENTER_X, 210, 270, uistyle::LINE, 165, true);
 
-        row("ARMOR", "5 HP  //  trainer: 3", 230);
+        // ARMOR：升级后的 "5 HP" 用琥珀标出（新获得/提升），旧值保持钢灰。
+        {
+            font.drawStringColor(r, "ARMOR", px + 58, 230, 2,
+                                 uistyle::DIM.r, uistyle::DIM.g, uistyle::DIM.b, 245);
+            font.drawStringColor(r, "5 HP", px + 270, 230, 2,
+                                 uistyle::AMBER_HI.r, uistyle::AMBER_HI.g, uistyle::AMBER_HI.b, 255);
+            font.drawStringColor(r, "  //  trainer: 3", px + 270 + 4 * 12, 230, 2,
+                                 uistyle::DIM.r, uistyle::DIM.g, uistyle::DIM.b, 240);
+        }
         row("WHITE ENERGY", "Auto-charge: 15s to full", 266);
         row("TRIPLE FIRE", "15s charge -> 15s triple", 302);
         row("PULSE SKILL", "Retained from the sphere core", 338);
 
-        centerText("Built for Aggregatrix. Time to finish this.", 374, 2, 194, 236, 222);
-        SDL_SetRenderDrawColor(r, 255, 214, 104, 100);
-        SDL_RenderDrawLine(r, px + 58, 410, px + pw - 58, 410);
-        centerText("ENTER / ESC: CONTINUE", 436, 2, 255, 220, 132);
+        centerText("Built for Aggregatrix. Time to finish this.", 374, 2,
+                   uistyle::TEXT.r, uistyle::TEXT.g, uistyle::TEXT.b);
+        uistyle::line(r, px + 58, 410, px + pw - 58, 410, uistyle::LINE, 110);
+        centerText("ENTER / ESC: CONTINUE", 436, 2,
+                   uistyle::AMBER.r, uistyle::AMBER.g, uistyle::AMBER.b);
     }
 
     void drawPulseTutorial() {
@@ -5118,32 +6307,39 @@ private:
         UIRenderer::drawHalfTransparentOverlay(r, 188);
 
         const int px = 108, py = 142, pw = 584, ph = 306;
-        ArtFX::techPanel(r, px, py, pw, ph, 3, 12, 13, 76, 222, 140, 250);
-        ArtFX::bracket(r, px - 8, py - 8, pw + 16, ph + 16, 18, 126, 255, 176, 150);
+        // 技能获得卡：与 NightElf 卡同一"奖励/焦点"语法（墨玻璃 + 琥珀细边）。
+        uistyle::panel(r, px, py, pw, ph, uistyle::AMBER, 248);
+        ArtFX::bracket(r, px - 8, py - 8, pw + 16, ph + 16, 18,
+                       uistyle::AMBER.r, uistyle::AMBER.g, uistyle::AMBER.b, 150);
 
         auto centerText = [&](const char* text, int y, int scale, int cr, int cg, int cb) {
             int w = (int)strlen(text) * 6 * scale;
             font.drawStringColor(r, text, CENTER_X - w / 2, y, scale, cr, cg, cb, 255);
         };
 
-        centerText("PULSE SKILL ACQUIRED", 166, 3, 230, 255, 240);
-        SDL_SetRenderDrawColor(r, 76, 214, 137, 175);
-        SDL_RenderDrawLine(r, px + 42, 203, px + pw - 42, 203);
+        uistyle::title(r, font, "PULSE SKILL ACQUIRED", 166, 3);
+        uistyle::rule(r, CENTER_X, 203, 250, uistyle::LINE, 165, true);
 
-        centerText("Shift: release when bar is full", 226, 2, 196, 239, 224);
-        centerText("Clears enemy bullets in a radius", 252, 2, 196, 239, 224);
-        centerText("Auto-charge: full every 5 seconds", 278, 2, 196, 239, 224);
+        centerText("Shift: release when bar is full", 226, 2,
+                   uistyle::TEXT.r, uistyle::TEXT.g, uistyle::TEXT.b);
+        centerText("Clears enemy bullets in a radius", 252, 2,
+                   uistyle::TEXT.r, uistyle::TEXT.g, uistyle::TEXT.b);
+        centerText("Auto-charge: full every 5 seconds", 278, 2,
+                   uistyle::TEXT.r, uistyle::TEXT.g, uistyle::TEXT.b);
         // “1 HP” is the healing payoff: keep the sentence normal but flag HP in red.
         const char* hpPrefix = "Each release restores ";
         const char* hpValue = "0.5 HP";
         int hpPrefixW = (int)strlen(hpPrefix) * 6 * 2;
         int hpValueW = (int)strlen(hpValue) * 6 * 2;
         int hpX = CENTER_X - (hpPrefixW + hpValueW) / 2;
-        font.drawStringColor(r, hpPrefix, hpX, 308, 2, 168, 255, 196, 255);
-        font.drawStringColor(r, hpValue, hpX + hpPrefixW, 308, 2, 255, 78, 96, 255);
-        centerText("Damage: 1 per target", 334, 2, 240, 210, 184);
+        font.drawStringColor(r, hpPrefix, hpX, 308, 2,
+                             uistyle::TEXT.r, uistyle::TEXT.g, uistyle::TEXT.b, 255);
+        font.drawStringColor(r, hpValue, hpX + hpPrefixW, 308, 2, 255, 122, 132, 255);
+        centerText("Damage: 1 per target", 334, 2,
+                   uistyle::DIM.r, uistyle::DIM.g, uistyle::DIM.b);
 
-        centerText("Enter / Esc: continue", 402, 2, 126, 222, 168);
+        centerText("Enter / Esc: continue", 402, 2,
+                   uistyle::AMBER.r, uistyle::AMBER.g, uistyle::AMBER.b);
     }
 
     // 技能球核心可吸收时，在画面正中间下方显示呼吸提示。
@@ -5164,12 +6360,12 @@ private:
                     ? skillOrb.absorbTimer : playFrames;
         float breath = 0.5f + 0.5f * std::sin((float)phase * 0.14f);
         int a = 108 + (int)(137.0f * breath);
-        // 暗色投影保持可读，主文字用偏青的荧光绿做呼吸。
-        font.drawStringColor(r, text, tx + 1, ty + 2, 2, 2, 7, 5, (Uint8)(a * 65 / 100));
+        // 可交互按键提示 = 琥珀（暖色只留给"需要玩家操作"的提示），暗影保持可读。
+        font.drawStringColor(r, text, tx + 1, ty + 2, 2, 4, 6, 10, (Uint8)(a * 70 / 100));
         font.drawStringColor(r, text, tx, ty, 2,
-                             166 + (int)(40.0f * breath),
-                             255,
-                             200 + (int)(25.0f * breath), (Uint8)a);
+                             uistyle::AMBER.r + (int)(9.0f * breath),
+                             uistyle::AMBER.g + (int)(40.0f * breath),
+                             uistyle::AMBER.b + (int)(76.0f * breath), (Uint8)a);
     }
 
     // ======== DRAW GAMEPLAY ========
@@ -5179,7 +6375,17 @@ private:
     void drawCh2EndingFrame() {
         // 过场自己拥有世界画布 / 虚拟镜头 / 后处理 / 外框；
         // 不再叠加 labScene、粒子、DialogueSystem 或浮动文字。
+        // 无障碍：不改存档字段——渲染期间临时换成有效值（reduceShake → shake 0；
+        // reduceFlash → flashAlpha×0.35），渲染后原样恢复，存档字节 / 时间轴 / 音频不受影响。
+        int savedShakeX = endingCutscene.shakeX, savedShakeY = endingCutscene.shakeY;
+        int savedFlashAlpha = endingCutscene.flashAlpha;
+        endingCutscene.shakeX = endingCutscene.renderShakeX(reduceShakeOn);
+        endingCutscene.shakeY = endingCutscene.renderShakeY(reduceShakeOn);
+        endingCutscene.flashAlpha = endingCutscene.renderFlashAlpha(reduceFlashOn);
         endingCutscene.render(renderer.get(), font, labScene);
+        endingCutscene.shakeX = savedShakeX;
+        endingCutscene.shakeY = savedShakeY;
+        endingCutscene.flashAlpha = savedFlashAlpha;
     }
 
     void drawGameplayFrame() {
@@ -5308,8 +6514,8 @@ private:
                 drawCh2TransitionOverlay();
             } else player->draw(renderer.get());
 
-            // Floating texts
-            drawFloatingTexts();
+            // Floating texts（暂停 / 弹窗 / 结算时不再叠在世界层：避免提示残影透出 UI 面板）
+            if (!suppressWorldFloats()) drawFloatingTexts();
 
             // NightElf 换机金光 / 能量环 / 中央爆闪（覆盖 HUD，突出升级瞬间）
             if (!gameOver && isSide && ch2Flow == C2_LAB && labUpgradeState == 1)
@@ -5340,6 +6546,8 @@ private:
             SDL_SetRenderTarget(renderer.get(), NULL);
             int shX = ch2Shake ? aggregatrixBoss.getShakeX() : boss.getShakeX();
             int shY = ch2Shake ? aggregatrixBoss.getShakeY() : boss.getShakeY();
+            // 无障碍：REDUCE SHAKE → 整屏震动位移归零（shakeTex 仍完整渲染，只是不偏移，避免边缘露出）
+            if (reduceShakeOn) { shX = 0; shY = 0; }
             SDL_Rect dst = {shX, shY, WIN_WIDTH, WIN_HEIGHT};
             SDL_RenderCopy(renderer.get(), shakeTex, NULL, &dst);
             SDL_DestroyTexture(shakeTex);
@@ -5354,6 +6562,12 @@ private:
         int lev = score / 30;
         float eFill = (lev >= 6) ? 1.0f : (float)(score % 30) / 30.0f;
         HUDBase::drawEnergyBar(r, WIN_WIDTH - 10, 46, 10*14, 6, eFill);
+    }
+
+    // 世界层飘字在暂停 / 模态弹窗 / 结算时隐藏：它们此刻冻结不动，继续绘制只会
+    // 透过 UI 面板与半透明遮罩形成残影（如 AUTOSAVE FAILED / LEVEL UP! 浮在暂停页上）。
+    bool suppressWorldFloats() const {
+        return paused || gameOver || pulseTutorialActive || nightElfInfoPopupActive;
     }
 
     void drawFloatingTexts() {
@@ -5623,6 +6837,7 @@ private:
                 countdown--;
                 if (countdown <= 0) {
                     paused = false; countdown = -1;
+                    ch3Scene.suppressHeldInput();   // 暂停恢复首帧：按住的 E/Shift 不算新按下
                     if (score >= 30) shockwaveMgr.setPending(true);
                 }
             }
@@ -5665,56 +6880,71 @@ private:
         SDL_Renderer* r = renderer.get();
         UIRenderer::drawHalfTransparentOverlay(r, 180);
         ArtFX::BlendGuard guard(r);
+        // 再压一层冷墨：让世界层（HUD/子弹/光效）退成安静的背景，墨玻璃面板成为唯一焦点。
+        uistyle::fill(r, 0, 0, WIN_WIDTH, WIN_HEIGHT, uistyle::C{2, 4, 8}, 120);
 
-        // 左右两块独立仪器面板：菜单和通讯记录互不干扰，同时压住背景高频线条。
-        ArtFX::techPanel(r, 26, 82, 368, 384, 3, 10, 11, 52, 168, 106);
-        ArtFX::techPanel(r, 406, 82, 368, 384, 3, 10, 11, 52, 148, 172);
-        ArtFX::bracket(r, 20, 76, 380, 396, 12, 96, 236, 142, 115);
-        ArtFX::bracket(r, 400, 76, 380, 396, 12, 96, 182, 214, 115);
+        // 左右两块独立墨玻璃仪器面板：菜单和通讯记录互不干扰，同时压住背景高频线条。
+        bool menuFocus = !pauseHistoryFocused;
+        uistyle::panel(r, 26, 82, 368, 384, uistyle::LINE, 238);
+        uistyle::panel(r, 406, 82, 368, 384, uistyle::LINE, 238);
+        uistyle::frame(r, 21, 77, 378, 394, 12, 82);
+        uistyle::frame(r, 401, 77, 378, 394, 12, 82);
 
         // === Left half: menu ===
-        bool menuFocus = !pauseHistoryFocused;
-        font.drawStringColor(r, "PAUSED", 50, 100, 3, 226, 248, 238, 255);
-        SDL_SetRenderDrawColor(r, 45, 143, 91, 130);
-        SDL_RenderDrawLine(r, 48, 134, 372, 134);
+        uistyle::dot(r, 40, 110, menuFocus ? uistyle::AMBER : uistyle::LINE_HI,
+                     menuFocus ? 240 : 170);
+        font.drawStringColor(r, "PAUSED", 48, 100, 3,
+                             uistyle::TEXT_HI.r, uistyle::TEXT_HI.g, uistyle::TEXT_HI.b, 255);
+        uistyle::line(r, 48, 134, 372, 134, uistyle::LINE, 118);
+        if (menuFocus) uistyle::fill(r, 48, 133, 10, 3, uistyle::AMBER, 215);
         const char* items[7] = {"RESUME", "SAVE GAME", "LOAD GAME", "RESTART",
                                 "OPTIONS", "BACK TO MAIN MENU", "EXIT"};
         const int MENU_Y0 = 150, GAP = 38;
         for (int i = 0; i < 7; ++i) {
             int itemW = (int)strlen(items[i]) * 6 * 3;
-            int itemX = 50;
+            int itemX = 68;
             int itemY = MENU_Y0 + i * GAP;
             bool sel = menuFocus && i == pauseMenuSelection;
             if (sel) {
-                ArtFX::techPanel(r, 36, itemY - 6, 342, 34,
-                                 4, 18, 17, 84, 234, 148, 245);
-                ArtFX::bracket(r, 30, itemY - 10, 354, 42, 10, 126, 255, 176, 145);
-                UIRenderer::drawMenuCursor(r, itemX - 20, itemY + 10, 8);
+                uistyle::selection(r, 44, itemY - 6, 336, 34);
+                font.drawStringColor(r, items[i], itemX, itemY, 3,
+                                     uistyle::AMBER_HI.r, uistyle::AMBER_HI.g,
+                                     uistyle::AMBER_HI.b, 255);
+            } else if (menuFocus) {
+                font.drawStringColor(r, items[i], itemX, itemY, 3, 176, 196, 210, 238);
+            } else {
+                // 历史聚焦时菜单仍可读但退为钢灰。
+                font.drawStringColor(r, items[i], itemX, itemY, 3, 146, 164, 180, 228);
+            }
+            if (sel) {
+                UIRenderer::drawMenuCursor(r, 54, itemY + 10, 8);
                 UIRenderer::drawMenuUnderline(r, itemX, itemY + 24, itemW);
             }
-            font.drawStringColor(r, items[i], itemX, itemY, 3,
-                                 sel ? 230 : 158, sel ? 255 : 190, sel ? 241 : 178, 235);
         }
         font.drawStringColor(r, "A/D:SWITCH  W/S:MENU  ENTER:CONFIRM", 42, 480, 2,
-                             108, 166, 134, 218);
+                             uistyle::DIM.r, uistyle::DIM.g, uistyle::DIM.b, 235);
 
         // === Right half: dialogue history ===
         const int RX = 420;
-        font.drawStringColor(r, "HISTORY DIALOGUE", RX, 100, 3, 186, 226, 242, 250);
-        SDL_SetRenderDrawColor(r, 49, 117, 152, 115);
-        SDL_RenderDrawLine(r, RX, 136, 756, 136);
+        uistyle::dot(r, 412, 110, pauseHistoryFocused ? uistyle::AMBER : uistyle::CYAN,
+                     pauseHistoryFocused ? 240 : 195);
+        font.drawStringColor(r, "HISTORY DIALOGUE", RX, 100, 3,
+                             uistyle::TEXT_HI.r, uistyle::TEXT_HI.g, uistyle::TEXT_HI.b, 255);
+        uistyle::line(r, RX, 136, 756, 136, uistyle::LINE, 118);
+        if (pauseHistoryFocused) uistyle::fill(r, RX, 135, 10, 3, uistyle::AMBER, 215);
 
         auto& hist = dialogueSys.history;
         int total = (int)hist.size();
         if (total == 0) {
             font.drawStringColor(r, "NO TRANSMISSIONS", RX + 8, 184, 2,
-                                 86, 122, 133, 185);
+                                 uistyle::DIM.r, uistyle::DIM.g, uistyle::DIM.b, 225);
         } else {
             const int CH_W = 12, CH_H = 14;
             const int RY_TOP = 152;
             const int LINE_GAP = 14;
-            const int TR = 54, TG = 177, TB = 123;
-            const int SR = 164, SG = 218, SB = 240;
+            const int BOTTOM_LIMIT = 456;   // 面板内沿（82+384-10），防止长历史溢出面板
+            // 正文 = 冰/象牙白（可读优先）；角色名按 speaker 语义着色（见 dialogue_style）。
+            const int TR = 228, TG = 240, TB = 248;
 
             int bottomIdx = total - 1 - dialogueSys.history.scroll;
             if (bottomIdx < 0) { bottomIdx = 0; dialogueSys.history.scroll = total - 1; }
@@ -5730,17 +6960,11 @@ private:
                 auto& hl = hist[idx];
 
                 int dist = (s > fSlot) ? s - fSlot : fSlot - s;
-                int alpha = 100;
-                if (dist == 1) alpha = 50;
-                else if (dist >= 2) alpha = 30;
-                if (!pauseHistoryFocused) alpha = 30;
-
-                int rr = (int)(TR * alpha / 100.0);
-                int gg = (int)(TG * alpha / 100.0);
-                int bb = (int)(TB * alpha / 100.0);
-                int sr2 = (int)(SR * alpha / 100.0);
-                int sg2 = (int)(SG * alpha / 100.0);
-                int sb2 = (int)(SB * alpha / 100.0);
+                // 可读性：聚焦时 100/82/68，未聚焦时 68（不再压到 30 几乎不可见）。
+                int pct = 68;
+                if (pauseHistoryFocused) pct = (dist == 0) ? 100 : (dist == 1 ? 82 : 68);
+                int aBody = pct * 255 / 100;
+                int aSpk  = (pct == 100 ? 100 : (pct >= 82 ? 92 : 80)) * 255 / 100;
 
                 std::vector<std::string> wlines;
                 for (auto& line : hl.lines) {
@@ -5758,8 +6982,17 @@ private:
                 int itemH = wNum * CH_H + (wNum - 1) * 4;
                 if (!hl.speaker.empty()) itemH += CH_H + 2;
                 int itemY = curY;
+                if (curY + itemH > BOTTOM_LIMIT) break;   // 极端长历史不越出面板
+
+                // 聚焦条目：琥珀焦点框（与菜单选中同一语法）。
+                if (pauseHistoryFocused && s == fSlot) {
+                    uistyle::selection(r, RX - 10, curY - 6, 342, itemH + 12);
+                }
+
                 if (!hl.speaker.empty()) {
-                    SDL_SetRenderDrawColor(r, (Uint8)sr2, (Uint8)sg2, (Uint8)sb2, 255);
+                    int sr = 168, sg = 234, sb = 214;
+                    dialogue_style::speakerRGB(hl.speaker, sr, sg, sb);
+                    SDL_SetRenderDrawColor(r, (Uint8)sr, (Uint8)sg, (Uint8)sb, (Uint8)aSpk);
                     int tx = RX, ty = itemY;
                     for (char c : hl.speaker) {
                         if (c == ' ') { tx += CH_W; continue; }
@@ -5768,7 +7001,7 @@ private:
                     }
                     itemY += CH_H + 2;
                 }
-                SDL_SetRenderDrawColor(r, (Uint8)rr, (Uint8)gg, (Uint8)bb, 255);
+                SDL_SetRenderDrawColor(r, (Uint8)TR, (Uint8)TG, (Uint8)TB, (Uint8)aBody);
                 for (int li = 0; li < wNum; ++li) {
                     auto& line = wlines[li];
                     int tx = RX;
@@ -5782,6 +7015,21 @@ private:
                 curY += itemH + LINE_GAP;
             }
         }
+
+        // 自动存档失败告警：AUTO 写盘失败不静默（游玩中另有 HUD 红字飘字 AUTOSAVE FAILED）。
+        // 失败后保留 pendingAutoSave，RESUME 后在下一次 gameplay 帧自动重试。
+        if (autoSaveFailed) {
+            const char* warn = "AUTOSAVE FAILED - WILL RETRY";
+            int ww = (int)strlen(warn) * 12;
+            int wx = CENTER_X - ww / 2;
+            font.drawStringColor(r, warn, wx + 1, 506, 2, 4, 6, 10, 225);
+            font.drawStringColor(r, warn, wx, 505, 2,
+                                 uistyle::DANGER_HI.r, uistyle::DANGER_HI.g,
+                                 uistyle::DANGER_HI.b, 250);
+            uistyle::dot(r, wx - 12, 512, uistyle::DANGER_HI, 245);
+        }
+        // 保存成功 toast（从保存界面自动返回后继续显示）/ LOADED FROM BACKUP 等（U1）
+        saveMenu.drawStatusOverlay(r, font);
     }
 
     void drawCountdown() {
@@ -5792,50 +7040,69 @@ private:
         double eased = 1.0 - std::pow(1.0 - progress, 2.5);
         char digit = '0' + countdown;
 
-        // 准星式倒计时环，进度向右收束，增强"重新进入战斗"的节奏。
+        // 准星式倒计时环：冷钢轨道 + 琥珀剩余弧（暖色 = 正在进行的焦点动作），
+        // 冰白数字 + 冷色残影；节奏/帧数（45f/数字）与几何完全沿用旧版。
         int rr = 92 + (int)(eased * 18.0);
-        for (int ring = 0; ring < 2; ++ring) {
-            int radius = rr + ring * 9;
-            int alpha = ring == 0 ? 115 : 55;
+        ArtFX::BlendGuard guard(r);
+        // 外环：完整冷钢轨道（静态）。
+        {
+            int radius = rr + 9;
             SDL_Point prev = {CENTER_X + radius, WIN_HEIGHT / 2};
             for (int i = 1; i <= 48; ++i) {
                 double a = 2.0 * M_PI * i / 48.0;
                 SDL_Point next = {CENTER_X + (int)(radius * std::cos(a)),
                                   WIN_HEIGHT / 2 + (int)(radius * std::sin(a))};
-                if (i <= (int)(48 * (1.0 - progress)) || ring == 1) {
-                    SDL_SetRenderDrawColor(r, ring == 0 ? 94 : 44, ring == 0 ? 238 : 132,
-                                           ring == 0 ? 145 : 94, (Uint8)alpha);
-                    SDL_RenderDrawLine(r, prev.x, prev.y, next.x, next.y);
+                uistyle::line(r, prev.x, prev.y, next.x, next.y, uistyle::LINE, 110);
+                prev = next;
+            }
+        }
+        // 内环：冷钢底轨 + 随进度收束的琥珀弧。
+        {
+            SDL_Point prev = {CENTER_X + rr, WIN_HEIGHT / 2};
+            for (int i = 1; i <= 48; ++i) {
+                double a = 2.0 * M_PI * i / 48.0;
+                SDL_Point next = {CENTER_X + (int)(rr * std::cos(a)),
+                                  WIN_HEIGHT / 2 + (int)(rr * std::sin(a))};
+                bool on = (i <= (int)(48 * (1.0 - progress)));
+                if (on) {
+                    uistyle::line(r, prev.x, prev.y, next.x, next.y, uistyle::AMBER, 225);
+                } else {
+                    uistyle::line(r, prev.x, prev.y, next.x, next.y, uistyle::LINE, 72);
                 }
                 prev = next;
             }
         }
-        // 四向刻度。
+        // 四向刻度：冰白。
         for (int k = 0; k < 4; ++k) {
             double a = k * M_PI / 2.0;
             int x0 = CENTER_X + (int)((rr + 7) * std::cos(a));
             int y0 = WIN_HEIGHT / 2 + (int)((rr + 7) * std::sin(a));
             int x1 = CENTER_X + (int)((rr + 17) * std::cos(a));
             int y1 = WIN_HEIGHT / 2 + (int)((rr + 17) * std::sin(a));
-            SDL_SetRenderDrawColor(r, 122, 255, 172, 165);
-            SDL_RenderDrawLine(r, x0, y0, x1, y1);
+            uistyle::line(r, x0, y0, x1, y1, uistyle::LINE_HI, 180);
         }
 
         int mainScale = 3 + (int)(eased * 13);
         for (int i = 2; i >= 0; --i) {
             double t = (double)(i + 1) / 3.0;
             int gs = mainScale + (int)(t * eased * 25.0);
-            int alpha = (int)(150.0 * (1.0 - t) * (1.0 - eased * 0.4));
+            int alpha = (int)(122.0 * (1.0 - t) * (1.0 - eased * 0.4));
             if (alpha < 8) continue;
             int gw = 5 * gs, gh = 7 * gs;
             int gx = CENTER_X - gw / 2, gy = WIN_HEIGHT / 2 - gh / 2;
-            SDL_SetRenderDrawColor(r, (Uint8)(alpha / 3), (Uint8)alpha, (Uint8)(alpha / 2), 255);
+            // 冷色残影（冰青，低对比），不再泛绿。
+            uistyle::set(r, uistyle::C{alpha / 3, alpha * 2 / 3, alpha}, 255);
             font.drawChar(r, digit, gx, gy, gs);
         }
         int dw = 5 * mainScale, dh = 7 * mainScale;
         int dx = CENTER_X - dw / 2, dy = WIN_HEIGHT / 2 - dh / 2;
-        font.drawStringColor(r, "RESUMING", CENTER_X - 48, WIN_HEIGHT / 2 + 82, 2, 173, 224, 191, 220);
-        SDL_SetRenderDrawColor(r, 225, 255, 236, 255);
+        // RESUMING：钢冰字 + 墨影，压在残影上仍清晰可读。
+        uistyle::centered(r, font, "RESUMING", WIN_HEIGHT / 2 + 83, 2, uistyle::C{4, 7, 12}, 210);
+        uistyle::centered(r, font, "RESUMING", WIN_HEIGHT / 2 + 82, 2, uistyle::C{198, 216, 230}, 245);
+        // 数字：先墨影再冰白（保证在亮/暗背景上都清晰）。
+        uistyle::set(r, uistyle::C{4, 8, 14}, 210);
+        font.drawChar(r, digit, dx + 3, dy + 4, mainScale);
+        uistyle::set(r, uistyle::TEXT_HI, 255);
         font.drawChar(r, digit, dx, dy, mainScale);
     }
 
@@ -5871,16 +7138,20 @@ private:
     void drawGameOverScreen() {
         SDL_Renderer* r = renderer.get();
         UIRenderer::drawHalfTransparentOverlay(r, 200);
-        ArtFX::techPanel(r, 142, 116, 516, 300, 8, 13, 12, 184, 60, 54);
-        ArtFX::bracket(r, 134, 108, 532, 316, 16, 236, 96, 78, 170);
-        int titleW = 9 * 6 * 4;
-        font.drawStringColor(r, "GAME OVER", CENTER_X - titleW / 2, 140, 4, 255, 116, 96, 255);
-        SDL_SetRenderDrawColor(r, 162, 56, 51, 180);
-        SDL_RenderDrawLine(r, CENTER_X - 160, 186, CENTER_X + 160, 186);
+        ArtFX::BlendGuard guard(r);
+        // 墨玻璃面板 + 绯红细边（失败 = danger；暖色只留给下方选中项）。
+        uistyle::panel(r, 142, 116, 516, 300, uistyle::C{150, 56, 64}, 240);
+        ArtFX::bracket(r, 134, 108, 532, 316, 16,
+                       uistyle::DANGER.r, uistyle::DANGER.g, uistyle::DANGER.b, 155);
+        uistyle::title(r, font, "GAME OVER", 140, 4, uistyle::DANGER_HI);
+        uistyle::line(r, CENTER_X - 160, 186, CENTER_X + 160, 186, uistyle::C{168, 62, 68}, 175);
+        uistyle::fill(r, CENTER_X - 4, 184, 8, 4, uistyle::DANGER_HI, 210);
         char buf[32];
         snprintf(buf, sizeof(buf), "SCORE:%-4d", score);
         int scoreW = (int)strlen(buf) * 6 * 3;
-        font.drawStringColor(r, buf, CENTER_X - scoreW/2, 216, 3, 226, 239, 232, 240);
+        font.drawStringColor(r, buf, CENTER_X - scoreW/2 + 2, 219, 3, 4, 8, 14, 190);
+        font.drawStringColor(r, buf, CENTER_X - scoreW/2, 216, 3,
+                             uistyle::TEXT_HI.r, uistyle::TEXT_HI.g, uistyle::TEXT_HI.b, 255);
         const char* items[2] = {"PLAY AGAIN", "BACK TO MAIN MENU"};
         const int MENU_Y0 = 312;
         for (int i = 0; i < 2; ++i) {
@@ -5889,17 +7160,17 @@ private:
             int itemY = MENU_Y0 + i * 60;
             bool sel = i == menuSelection;
             if (sel) {
-                ArtFX::techPanel(r, CENTER_X - itemW / 2 - 34, itemY - 7, itemW + 68, 36,
-                                 5, 18, 15, 176, 56, 51);
-                UIRenderer::drawMenuCursor(r, itemX - 20, itemY + 10, 8);
+                uistyle::selection(r, itemX - 34, itemY - 7, itemW + 68, 36);
+                font.drawStringColor(r, items[i], itemX, itemY, 3,
+                                     uistyle::AMBER_HI.r, uistyle::AMBER_HI.g,
+                                     uistyle::AMBER_HI.b, 255);
+                UIRenderer::drawMenuCursor(r, itemX - 20, itemY + 11, 8);
                 UIRenderer::drawMenuUnderline(r, itemX, itemY + 24, itemW);
+            } else {
+                font.drawStringColor(r, items[i], itemX, itemY, 3, 176, 196, 210, 235);
             }
-            font.drawStringColor(r, items[i], itemX, itemY, 3,
-                                 sel ? 244 : 155, sel ? 236 : 171, sel ? 223 : 163, 235);
         }
-        const char* hint = "W/S:SELECT   ENTER:CONFIRM";
-        int hw = (int)strlen(hint) * 12;
-        font.drawStringColor(r, hint, CENTER_X - hw / 2, 474, 2, 201, 139, 121, 220);
+        uistyle::hint(r, font, "W/S:SELECT   ENTER:CONFIRM", 474);
     }
 
     // ======== MISSION COMPLETE ========
@@ -5914,21 +7185,23 @@ private:
         SDL_Renderer* r = renderer.get();
         int fadeAlpha = defeatFadeTimer * 3;
         if (fadeAlpha > 220) fadeAlpha = 220;
-        SDL_SetRenderDrawColor(r, 0, 0, 0, (Uint8)fadeAlpha);
-        SDL_Rect dr = {0, 0, WIN_WIDTH, WIN_HEIGHT};
-        SDL_RenderFillRect(r, &dr);
+        {
+            ArtFX::BlendGuard guard(r);
+            uistyle::fill(r, 0, 0, WIN_WIDTH, WIN_HEIGHT, uistyle::C{2, 4, 8}, fadeAlpha);
+        }
         if (fadeAlpha > 160) {
-            ArtFX::techPanel(r, 146, 118, 508, 314, 8, 18, 14, 74, 214, 130);
-            ArtFX::bracket(r, 138, 110, 524, 330, 18, 146, 255, 180, 165);
-            const char* title = "MISSION COMPLETE";
-            int titleW = (int)strlen(title) * 6 * 3;
-            font.drawStringColor(r, title, CENTER_X - titleW / 2, 148, 3, 168, 255, 193, 255);
-            SDL_SetRenderDrawColor(r, 105, 216, 145, 175);
-            SDL_RenderDrawLine(r, CENTER_X - 160, 192, CENTER_X + 160, 192);
+            ArtFX::BlendGuard guard(r);
+            // 墨玻璃面板 + 薄荷（完成/成功）细边；标题冰白、选择项琥珀。
+            uistyle::panel(r, 146, 118, 508, 314, uistyle::MINT, 240);
+            ArtFX::bracket(r, 138, 110, 524, 330, 18,
+                           uistyle::MINT.r, uistyle::MINT.g, uistyle::MINT.b, 135);
+            uistyle::title(r, font, "MISSION COMPLETE", 148, 3);
+            uistyle::rule(r, CENTER_X, 192, 160, uistyle::MINT, 170, true);
             char scoreBuf[48];
             snprintf(scoreBuf, sizeof(scoreBuf), "SCORE %-4d", score);
             int sw = (int)strlen(scoreBuf) * 6 * 2;
-            font.drawStringColor(r, scoreBuf, CENTER_X - sw / 2, 238, 2, 226, 240, 232, 235);
+            font.drawStringColor(r, scoreBuf, CENTER_X - sw / 2, 238, 2,
+                                 uistyle::TEXT_HI.r, uistyle::TEXT_HI.g, uistyle::TEXT_HI.b, 250);
             const int MENU_Y = 300, MENU_GAP = 44;
             // 第四章是当前可玩章节的终点：不再显示 NEXT CHAPTER（Ch5 仍是占位）。
             bool atLastChapter = chapterMgr.getCurrentIndex() >= 3;
@@ -5940,18 +7213,17 @@ private:
                 int itemW = (int)strlen(items[i]) * 6 * 2;
                 int ix = CENTER_X - itemW / 2;
                 if (sel) {
-                    ArtFX::techPanel(r, CENTER_X - itemW / 2 - 28, iy - 7, itemW + 56, 34,
-                                     5, 18, 15, 65, 218, 132);
-                    UIRenderer::drawMenuCursor(r, ix - 20, iy + 8, 8);
+                    uistyle::selection(r, ix - 28, iy - 7, itemW + 56, 34);
+                    font.drawStringColor(r, items[i], ix, iy, 2,
+                                         uistyle::AMBER_HI.r, uistyle::AMBER_HI.g,
+                                         uistyle::AMBER_HI.b, 255);
+                    UIRenderer::drawMenuCursor(r, ix - 20, iy + 9, 8);
                     UIRenderer::drawMenuUnderline(r, ix, iy + 20, itemW);
+                } else {
+                    font.drawStringColor(r, items[i], ix, iy, 2, 176, 196, 210, 235);
                 }
-                font.drawStringColor(r, items[i], ix, iy, 2,
-                                     sel ? 236 : 154, sel ? 255 : 196,
-                                     sel ? 219 : 177, 235);
             }
-            const char* hint = "W/S:SELECT   ENTER:CONFIRM";
-            int hw = (int)strlen(hint) * 12;
-            font.drawStringColor(r, hint, CENTER_X - hw / 2, 402, 2, 111, 174, 137, 215);
+            uistyle::hint(r, font, "W/S:SELECT   ENTER:CONFIRM", 402, uistyle::DIM, 225, false);
         }
     }
 
@@ -6049,14 +7321,10 @@ private:
         renderer.setColor(0, 0, 0);
         renderer.clear();
         if (background) background->drawStarsFullscreen(r);
+        // 轻压暗星场：让墨玻璃旁白面板与冰白正文成为视觉焦点（Ch2 式宁静深空）。
+        uistyle::scrim(r, 64);
         narration.draw(r, font);
-        const char* hint = "ENTER : CONTINUE";
-        int hw = (int)strlen(hint) * 12;
-        font.drawStringColor(r, hint, CENTER_X - hw / 2, WIN_HEIGHT - 42, 2,
-                             116, 184, 147, 220);
-        SDL_SetRenderDrawColor(r, 40, 116, 76, 100);
-        SDL_RenderDrawLine(r, CENTER_X - hw / 2 - 22, WIN_HEIGHT - 27,
-                           CENTER_X + hw / 2 + 22, WIN_HEIGHT - 27);
+        uistyle::hint(r, font, "ENTER : CONTINUE", WIN_HEIGHT - 42);
     }
 
 };

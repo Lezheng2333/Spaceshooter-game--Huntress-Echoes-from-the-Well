@@ -1,0 +1,147 @@
+[selftest] save/load round-trip verification
+[selftest] save dir: /tmp/sfss_selftest
+[audio] mode=ch1 rms=0.0240 peak=0.0752
+[audio] mode=ch2 rms=0.0184 peak=0.0342
+[audio] mode=boss rms=0.0257 peak=0.0716
+[audio] mode=title rms=0.0091 peak=0.0229
+[audio] mode=upgrade rms=0.0335 peak=0.1057
+[audio] mode=cutscene scene=0 rms=0.0314 peak=0.1034
+[audio] mode=cutscene scene=1 rms=0.0001 peak=0.0005 (silence)
+[audio] mode=cutscene scene=2 rms=0.0467 peak=0.1349
+[audio] mode=cutscene scene=3 rms=0.0619 peak=0.1955
+[audio] mode=cutscene scene=4 rms=0.0379 peak=0.1202
+[audio] mode=cutscene scene=5 rms=0.0274 peak=0.1124
+[audio] mode=cutscene scene=6 rms=0.0435 peak=0.1301
+[audio] mode=cutscene scene=7 rms=0.0325 peak=0.0966
+[audio] mode=cutscene musicRmsMin=0.0274 musicPeakMax=0.1955 silenceRms=0.0001 silencePeak=0.0005
+[audio] mode=ch3 scene=0 explore   rms=0.0329 peak=0.1137 zcr=0.0446 diffRms=0.0041
+[audio] mode=ch3 scene=1 boss      rms=0.0545 peak=0.2156 zcr=0.0406 diffRms=0.0091
+[audio] mode=ch3 scene=2 boss_apex rms=0.0750 peak=0.2874 zcr=0.0348 diffRms=0.0120
+[audio] mode=ch3 scene=3 cutscene  rms=0.0412 peak=0.1461 zcr=0.0370 diffRms=0.0049
+[audio] mode=ch3 scene=4 afterglow rms=0.0324 peak=0.1059 zcr=0.0314 diffRms=0.0037
+[audio] mode=ch3 rms: explore=0.0329 boss=0.0545 apex=0.0750 cutscene=0.0412 afterglow=0.0324
+[audio] 48-voice stress peak=0.7282 limiter=PASS
+[selftest] scene ch2-chase: aliens=2 danmaku=1 ebullets=41 pbullets=0 particles=0
+[selftest] ch2-chase  bytes=OK  frame=OK  maxdiff=0 bad=0.000% mutated=yes meta=OK payload=17865
+[selftest] scene ch2-gate: flow=0 stage=0 dialogueActive=1
+[selftest] ch2-gate   bytes=OK  frame=OK  maxdiff=0 bad=0.000% mutated=yes meta=OK payload=17331
+[selftest] scene ch2-aggregatrix: bossState=2 hp=500 bossBullets=36 escorts=2 aliens=0
+[selftest] aggregatrix laser: hit=1 miss=1
+[selftest] ch2-aggregatrix bytes=OK  frame=OK  maxdiff=0 bad=0.000% mutated=yes meta=OK payload=16779
+[selftest] scene ch1-boss: bossHp=476 aliens=4 shockwaves=1 particles=133
+[selftest] ch1-boss   bytes=OK  frame=OK  maxdiff=0 bad=0.000% mutated=yes meta=OK payload=21886
+[selftest] ui flow (synthetic keys)
+[selftest] ui write-auto=ok  main menu -> LOAD GAME: ok
+[selftest] ui confirm-box=ok  loaded(paused)=ok  score=77 (expect 77)
+[selftest] ui countdown-start=ok  resumed=ok
+[save] /tmp/sfss_selftest/slot1.sav ok (0.49 ms)
+[save] /tmp/sfss_selftest/slot1.sav ok (0.61 ms)
+[selftest] ui esc-pause=ok  save-screen=ok  slot1-score=42  saved-visible=ok  auto-return=ok  toast=ok
+[selftest] ui overwrite-confirm=ok  overwrite-saved=ok  overwrite-return=ok  resume=ok/ok
+[selftest] ui browser-open=ok rows=3  esc-back=ok
+[selftest] ui settings-persist=ok (aim=1 voice=2 bgm=3 sfx=9 eq=-2/4/1 reduce=1/1 v2)
+[selftest] ui accessibility=PASS (defaultOff=1 enter=1 shakeUI=1 flashUI=1 persist=1 clamp=1 v1=1 restored=1)
+[selftest] ui cross-chapter-load=ok render=ok chapter=1 side=1
+[selftest] ui menu-items normal=5(hidden-test=hidden) dev-test=shown
+[selftest] ui list-back-to-menu=ok
+[selftest] ui ch1-history-prefill=ok entries=18
+[selftest] ui browse-load-node: wrote=ok row=ok confirm=ok loaded=ok score=66
+[selftest] screenshots -> /tmp/sfss_shots/0{1..5,9}_*.bmp
+[selftest] extra UI screens -> /tmp/sfss_shots/1{0..9}_*.bmp, 20_ch2_dialogue.bmp, 2{1,2}_*.bmp
+[selftest] persistence integrity (backup fallback / corrupt rollback / autosave fail / settings)
+[persist] save rotates previous good file to hidden .bak           PASS  bak=yes bakScore=55
+[persist] readMeta/slot meta falls back to .bak when primary corrupt PASS  fromBackup=1
+[persist] loadFromPath falls back to .bak and reports loadedFromBackup PASS  fromBackup=1 score=55
+[persist] primary missing + .bak present -> recovers backup        PASS  score=55
+[persist] primary + .bak both corrupt -> load fails, memory state untouched PASS  err=CHECKSUM MISMATCH (BACKUP FAILED)
+[load] /tmp/sfss_selftest/slot4.sav: main file damaged/missing - loaded backup copy
+[persist] UI backup fallback: BACKUP slot label + confirm + LOADED FROM BACKUP toast PASS  status=LOADED FROM BACKUP
+[persist] CRC-valid truncated payload -> rejected, chapter/state rolled back PASS  err=SAVE DATA CORRUPTED
+[persist] CRC-valid payload + 1 trailing byte -> rejected, state rolled back PASS  err=SAVE DATA CORRUPTED (TRAILING PAYLOAD)
+[persist] file with 1 trailing byte -> rejected (trailing data)    PASS  err=TRAILING DATA
+[persist] newer save (fmtVer 11) -> rejected, state untouched      PASS  err=NEWER SAVE (v11) - UPDATE GAME
+[persist] old save (fmtVer 9) -> rejected, state untouched         PASS  err=OLD SAVE (v9) - INCOMPATIBLE
+[persist] AUTO write failure visible: HUD float + pending retry kept PASS  autoSaveFailed=1
+[persist] AUTO failure warning rendered on pause page (06_autosave_failed.bmp) PASS
+[persist] AUTO retries at next safe gameplay boundary and succeeds PASS  autoSaveMs=0.7ms
+[persist] old-version slot: clear reason shown, load refused without doomed LOAD ANYWAY PASS  status=CANNOT LOAD: OLD SAVE (v9) - INCOMPATIBLE
+[save] /tmp/sfss_selftest/autosave_blocked FAILED: TARGET IS NOT A FILE
+[persist] manual save failure stays on screen with SAVE FAILED reason PASS  status=SAVE FAILED: TARGET IS NOT A FILE
+[selftest] bgm continuity across pause submenus (A3)
+[bgm] Ch3 explore: pause -> OPTIONS/SOUND -> RESUME keeps BGM clock (no reset) PASS
+[save] /tmp/sfss_selftest/slot5.sav ok (2.51 ms)
+[bgm] Ch3 explore: pause -> SAVE GAME -> GAME SAVED auto-return -> RESUME keeps BGM clock PASS
+[bgm] Ch2 chase: pause -> OPTIONS / SAVE -> BACK -> RESUME keeps BGM clock (no reset) PASS
+[bgm] loading a Ch3 save from Ch2 pause resets BGM context (finishLoad = new session) PASS
+[bgm] Ch2 ending: pause -> SAVE -> BACK -> RESUME keeps cutscene BGM clock (no reset) PASS
+[bgm] back-to-title / main-menu OPTIONS / main-menu LOAD keep title & mute behavior PASS
+[ch2-qa] gate ESC pauses without skipping: PASS
+[ch2-qa] pause freezes corridor background: PASS
+[ch2-qa] gate ESC resumes via countdown: PASS
+[ch2-qa] countdown returns to gate: PASS
+[ch2-qa] load menu ESC does not skip gate: PASS
+[ch2-qa] TAB skips gate and consumes pulse energy: PASS
+[ch2-qa] queued reinforcements block lab transition: PASS
+[ch2-qa] side-scroll stays on screen: PASS
+[ch2-qa] restart clears NightElf state: PASS
+[ch2-qa] trainer hitbox body center: PASS
+[ch2-qa] trainer hitbox body forward: PASS
+[ch2-qa] trainer hitbox ignores wingtip: PASS
+[ch2-qa] trainer hitbox ignores nose tip: PASS
+[ch2-qa] NightElf hitbox body: PASS
+[ch2-qa] NightElf hitbox ignores nose tip: PASS
+[ch2-qa] NightElf hitbox ignores wingtip: PASS
+[ch2-qa] gate pulse sequence reached: PASS
+[ch2-qa] gate scan beam locked: PASS
+[ch2-qa] gate panels opening: PASS
+[ch2-qa] natural gate dialogue/pulse/scan/open sequence: PASS
+[ch2-qa] gate to corridor with autosave marker: PASS
+[ch2-qa] corridor to sphere fight: PASS
+[ch2-qa] sphere drops 3 diamonds per hit with HP sync: PASS
+[ch2-qa] sphere black body ghost phase: PASS
+[ch2-qa] sphere debris all grounded before shaking: PASS
+[ch2-qa] sphere shatter to chase: PASS
+[ch2-qa] corridor airlock scan and open: PASS
+[ch2-qa] waves/orb/absorption/reinforcements to lab: PASS
+[ch2-qa] pulse tutorial shown after orb absorption: PASS
+[ch2-qa] gold flash swaps trainer to NightElf at 5 HP: PASS
+[ch2-qa] NightElf initial HP is 5: PASS
+[ch2-qa] NightElf upgrade gold-flash sequence played: PASS
+[ch2-qa] NightElf skill card shown after upgrade music/fx: PASS
+[ch2-qa] lab upgrades to NightElf and starts Aggregatrix: PASS
+[ch2-qa] Aggregatrix max HP is 500: PASS
+[ch2-qa] phase1 escorts stagger scan start by 0.5s: PASS
+[ch2-qa] Aggregatrix split threshold: PASS
+[ch2-qa] Aggregatrix splits into four escorts: PASS
+[ch2-qa] pulse release heals 0.5 HP: PASS
+[ch2-qa] Bryssa wingman joins Aggregatrix fight: PASS
+[ch2-qa] wingman reaches laser phase: PASS
+[ch2-qa] wingman laser deals no damage: PASS
+[ch2-qa] wingman laser lasts about 0.5s: PASS
+[ch2-qa] wingman locks and fires every 5 seconds: PASS
+[ch2-qa] Aggregatrix death enters ending cutscene: PASS
+[ch2-qa] ending cutscene auto-plays without dialogue or ENTER: PASS
+[ch2-qa] ending cutscene state round-trips through save: PASS
+[ch2-qa] trainer crosses the horizon (silver bell rung): PASS
+[ch2-qa] well implodes; comms array revealed intact: PASS
+[ch2-qa] comms array locks onto NightElf: PASS
+[ch2-qa] cutscene auto-plays through to C2_ENDED (no Ch2 epilogue narration): PASS
+[ch2-qa] cutscene hands off directly to mission complete: PASS
+[ch2-qa] chapter 3 opening recaps chapter 2 ending and starts at the wreck: PASS
+[ch2-qa] chapter 3 starts the top-down module: PASS
+[ch2-qa] chapter 3 enters room 1A (Eastern Palace entrance): PASS
+[ch2-qa] chapter 3 state round-trips in Game::serializeAll: PASS
+[ch2-qa] chapter 3 boss can be defeated in-game: PASS
+[ch2-qa] chapter 3 boss defeat triggers the mirror cutscene: PASS
+[ch2-qa] chapter 3 rolls its closing narration: PASS
+[ch2-qa] chapter 3 reaches mission complete: PASS
+[ch2-qa] mission complete NEXT advances from chapter 3 to chapter 4: PASS
+[ch2-qa] chapter 4 starts the vertical module: PASS
+[ch2-qa] chapter 4 escape sequence can be cleared in-game: PASS
+[ch2-qa] chapter 4 rolls its closing narration: PASS
+[ch2-qa] chapter 4 reaches mission complete: PASS
+[ch2-qa] chapter 4 RETURN TO MAIN MENU goes back to title: PASS
+[ch2-qa] white energy auto-charges in 15s: PASS
+[ch2-qa] white energy hits no longer charge: PASS
+[ch2-qa] pulse auto-charges in 5s: PASS
+[selftest] RESULT: PASS

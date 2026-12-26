@@ -476,6 +476,20 @@ public:
     int  getPhase() const { return phaseFor(timer); }
     int  getTimer() const { return timer; }
 
+    // ---- 无障碍（非存档）：渲染期有效值；reduce 只缩放/清零，绝不修改存档字段 ----
+    // Game::drawCh2EndingFrame 渲染前临时把 shakeX/Y 与 flashAlpha 换成这里的有效值，渲染后恢复；
+    // 因此存档字节、时间轴、事件、音频均不受 REDUCE SHAKE / FLASH 影响。
+    static const int ACC_FLASH_PCT = 35;     // REDUCE FLASH 保留 35% 白闪强度（仍可读）
+    int renderShakeX(bool reduceShake) const { return reduceShake ? 0 : shakeX; }
+    int renderShakeY(bool reduceShake) const { return reduceShake ? 0 : shakeY; }
+    int renderFlashAlpha(bool reduceFlash) const {
+        if (flashAlpha <= 0) return 0;
+        if (!reduceFlash) return flashAlpha > 255 ? 255 : flashAlpha;
+        int v = (int)(flashAlpha * ACC_FLASH_PCT / 100);
+        if (v < 1) v = 1;
+        return v > 255 ? 255 : v;
+    }
+
     // BGM 场景（Ch2CutsceneAudio）：0 假胜利 / 1 寂静 / 2 异常 / 3 黑洞诞生 /
     // 4 外逃 / 5 失去 / 6 坍缩 / 7 归航。
     int getMusicScene() const {
@@ -1219,6 +1233,11 @@ public:
                                 cam.fx + OX, cam.fy + OY, shakeX, shakeY);
 
         // ---- 4) 背景 → 引力透镜；角色层在透镜之后清晰合成 ----
+        // 坐标约定：composeCamera 已把 (cam.fx+OX, cam.fy+OY) 放到屏幕 (400+shakeX, 300+shakeY)，
+        // 因此 sPicBg 里黑洞位于 (lensSX + shakeX, lensSY + shakeY)；而 warpLens 的 (cx,cy) 是
+        // 源帧坐标、末尾的 shake 参数又是"输出整帧偏移"。若再把 shake 传给 warpLens，背景会被震
+        // 第二次（2×）、角色仍是 1×，且透镜中心相对黑洞错位 1×shake。所以这里把透镜中心对齐
+        // 到源帧里的黑洞、输出不再叠加 shake：背景与角色都只震 1×，透镜中心 = 黑洞屏幕位置。
         SDL_SetRenderTarget(r, sComposite);
         SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
         SDL_RenderClear(r);
@@ -1226,7 +1245,7 @@ public:
         double lensSX = 400.0 + ((double)HOLE_X - cam.fx) * cam.zoom;
         double lensSY = 300.0 + ((double)HOLE_Y - cam.fy) * cam.zoom;
         if (warp > 0.02) {
-            Ch2EndFX::warpLens(r, sPicBg, lensSX, lensSY, warp, shakeX, shakeY);
+            Ch2EndFX::warpLens(r, sPicBg, lensSX + shakeX, lensSY + shakeY, warp, 0, 0);
         } else {
             SDL_RenderCopy(r, sPicBg, NULL, NULL);
         }

@@ -70,68 +70,50 @@ inline void buildRooms(std::vector<Ch3RoomDef>& rooms) {
     rooms.resize(ROOM_COUNT);
 
     // ======================= 1F · 1A THE THRESHOLD ==========================
+    // 2026-12 改版（docs/镜宫修改意见.txt）：空厅 + 中央巨镜 + 巨镜→北门能量管线。
+    // 罐子 / 开关 / 残骸 / 断崖门洞 / 侧镜 / 雕像 / 马赛克 / 吊灯 / 拱门全部移除。
     {
         Ch3RoomDef d = Ch3RoomDef();
         d.id = R_1A; d.floorNum = 1; d.code = "1A"; d.name = "THE THRESHOLD";
-        d.hint = "Wreck of the trainer. Three ways north.";
+        d.hint = "A mirror in the dark. A door without light.";
         d.startX = 400; d.startY = 508;
-        // 十字形大厅：四角镜墙 + 北廊收窄；北墙左/右各留一条通向深渊的断崖门洞
-        addSolid(d, 56, 84, 90, 150);
-        addSolid(d, 250, 84, 46, 150);
-        addSolid(d, 504, 84, 46, 150);
-        addSolid(d, 654, 84, 90, 150);
-        addSolid(d, 56, 390, 240, 150);
-        addSolid(d, 504, 390, 240, 150);
-        addSolid(d, 296, 84, 64, 120);
-        addSolid(d, 440, 84, 64, 120);
-        // 残骸（开场演出；偏左放置，正北通往开关罐/北门的路保持畅通）
-        addSolid(d, 295, 448, 76, 34);
-        d.doors.push_back(mkDoor(1, SIDE_N, 400, R_1B, DL_SEALED, "POT SWITCH"));
-        // 罐子：中罐藏开关
-        d.pots.push_back(mkPot(330, 330, 0, 0, -1));
-        d.pots.push_back(mkPot(400, 330, 1, 0, 1));
-        d.pots.push_back(mkPot(470, 330, 0, 0, -1));
-        d.plates.push_back(mkPlate(400, 330, PL_UNDER_POT, LB_PAIR_1, 1, 0, 0));
-        d.props.push_back(mkProp(PROP_WRECK, 333, 466, 76, 34, 0));
-        d.props.push_back(mkProp(PROP_LEDGE_GAP, 198, 100, 104, 30, 0));
-        d.props.push_back(mkProp(PROP_LEDGE_GAP, 602, 100, 104, 30, 0));
-        d.props.push_back(mkProp(PROP_MIRROR_PANEL, 150, 250, 54, 86, 0));
-        d.props.push_back(mkProp(PROP_MIRROR_PANEL, 650, 250, 54, 86, 0));
-        d.props.push_back(mkProp(PROP_STATUE, 120, 360, 40, 56, 0));
-        d.props.push_back(mkProp(PROP_STATUE, 680, 360, 40, 56, 0));
-        d.props.push_back(mkProp(PROP_MOSAIC, 400, 275, 160, 70, 0));
-        d.props.push_back(mkProp(PROP_ARCH, 400, 96, 96, 44, 0));
-        d.props.push_back(mkProp(PROP_CHANDELIER, 400, 240, 0, 0, 0));
+        // 中央巨镜的镜座 / 镜框：只挡中间，左右两侧留出绕行到北门的路。
+        addSolid(d, 262, 146, 276, 184);
+        d.doors.push_back(mkDoor(1, SIDE_N, 400, R_1B, DL_SEALED, "MIRROR CONDUIT"));
+        // 剧情巨镜（Ch3MirrorSystem::eventMirror）：靠近按 Shift 触发演出；
+        // 完成后能量管线从镜背通到北门，点亮并解锁 pair 1。
+        d.props.push_back(mkProp(PROP_MIRROR_EVENT, 400, 238, 288, 200, 0));
         d.chest.present = 0; d.floorShard = 0; d.dark = 0; d.bossRoom = 0; d.telepathy = 0; d.clearLock = 0;
         rooms[R_1A] = d;
     }
 
     // ======================= 1F · 1B THE GLASS BRIDGE ========================
+    // 2026-12 改版（docs/镜宫修改意见.txt）：无怪 / 无吊灯；左右上墙镜可映出靠近的
+    // 倒影；下方两尊雕像改为暗淡的「水晶20」（正二十面体），中央桥面暗砖改为挡路的
+    // 「水晶8」（正八面体）。Space 打水晶20 → 光子沿管线充水晶8 → 两枚打满后
+    // 水晶8 觉醒（慢速 Bezier 旋转 / 范围1 快转 / 范围2 分裂让路）并点亮北门。
     {
         Ch3RoomDef d = Ch3RoomDef();
         d.id = R_1B; d.floorNum = 1; d.code = "1B"; d.name = "THE GLASS BRIDGE";
-        d.hint = "Three Popos hold the span. One slab is darker.";
+        d.hint = "Two crystals feed the span. One heart holds the way.";
         d.startX = 400; d.startY = 508;
         // 深渊带（中间留桥 x358..442）
         addPit(d, 56, 236, 302, 158);
         addPit(d, 442, 236, 302, 158);
-        d.doors.push_back(mkDoor(1, SIDE_S, 400, R_1A, DL_SEALED, "POT SWITCH"));
-        d.doors.push_back(mkDoor(2, SIDE_N, 400, R_1C, DL_SEALED, "BRIDGE TILE"));
-        // 桥面暗砖
-        d.plates.push_back(mkPlate(400, 320, PL_BRIDGE, LB_PAIR_2, -1, 0, 1));
-        d.spawns.push_back(mkSpawn(EN_POPO, 385, 276, 0));
-        d.spawns.push_back(mkSpawn(EN_POPO, 416, 330, 0));
-        d.spawns.push_back(mkSpawn(EN_POPO, 388, 380, 0));
+        d.doors.push_back(mkDoor(1, SIDE_S, 400, R_1A, DL_SEALED, "MIRROR CONDUIT"));
+        d.doors.push_back(mkDoor(2, SIDE_N, 400, R_1C, DL_SEALED, "CRYSTALS"));
+        // 廊桥四角矮柱（保留桥的造型；不阻挡通行）
         d.props.push_back(mkProp(PROP_PILLAR, 348, 236, 26, 56, 0));
         d.props.push_back(mkProp(PROP_PILLAR, 452, 236, 26, 56, 0));
         d.props.push_back(mkProp(PROP_PILLAR, 348, 394, 26, 56, 0));
         d.props.push_back(mkProp(PROP_PILLAR, 452, 394, 26, 56, 0));
+        // 上方左右墙面镜（PROP_MIRROR_PANEL）：靠近时映出 Bryssa 的倒影
         d.props.push_back(mkProp(PROP_MIRROR_PANEL, 170, 160, 80, 100, 1));
         d.props.push_back(mkProp(PROP_MIRROR_PANEL, 630, 160, 80, 100, 1));
-        d.props.push_back(mkProp(PROP_STATUE, 140, 460, 40, 56, 0));
-        d.props.push_back(mkProp(PROP_STATUE, 660, 460, 40, 56, 0));
-        d.props.push_back(mkProp(PROP_CHANDELIER, 280, 160, 0, 0, 1));
-        d.props.push_back(mkProp(PROP_CHANDELIER, 520, 160, 0, 0, 1));
+        // 下方两枚水晶20（原雕像位）+ 中央水晶8（原桥面暗砖位）
+        d.props.push_back(mkProp(PROP_CRYSTAL20, 140, 460, 48, 56, 0));
+        d.props.push_back(mkProp(PROP_CRYSTAL20, 660, 460, 48, 56, 1));
+        d.props.push_back(mkProp(PROP_CRYSTAL8, 400, 320, 64, 72, 0));
         d.chest.present = 0; d.floorShard = 0; d.dark = 0; d.bossRoom = 0; d.telepathy = 0; d.clearLock = 0;
         rooms[R_1B] = d;
     }

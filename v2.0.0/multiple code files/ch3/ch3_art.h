@@ -3,22 +3,32 @@
 // ============================================================================
 // ch3_art.h — Chapter 3「镜宫 / THE GLASS PALACE」· non-boss, non-cutscene art
 //
+//   ART DIRECTION 2026-12-26 — "COLD GLASS, QUIET SIGNAL"
+//     Ch3 keeps its palace grandeur through GEOMETRY (pilasters, cornices,
+//     arches, mirror frames, sigils, chandeliers, mosaics) rendered in cold
+//     pewter / blue-steel / ice / cyan / violet with 2–3 line weights and
+//     generous negative space — not through warm rose-gold fills or bloom.
+//     Semantic colour: AMBER/GOLD = interactive / ready / collectible / focus
+//     ONLY; FRAME/SILVER/STEEL/CYAN = structure + non-interactive decor;
+//     EMERALD = awake / solved energy; CRIMSON = danger; VIOLET = mirror/echo.
+//
 //   ch3art::drawGame(r, font, v)  renders PH_INTRO + PH_EXPLORE:
-//     · 21 hand-built Mirror Palace rooms (black glass floor, silver filigree,
-//       rose-gold frames, cyan/teal reflections, violet shadow, prism glints,
-//       warm candle gold) — every room has its own focal floor motif.
-//     · Mirror walls / solids, abyss pits, rose-gold arches & door states
-//       (open, small-key, big-key, sealed shutter, one-way mirror seam,
-//       ambush/boss seal), walk-through portal mirrors, wall mirrors, banners,
-//       chandeliers, chains.
+//     · 21 hand-built Mirror Palace rooms (calm dark-glass floor, thin pewter
+//       filigree, cold steel arches, sparse ice highlights, violet shadow) —
+//       every room has its own restrained focal floor motif; amber appears
+//       only where a real interactable / ready state lives.
+//     · Mirror walls / solids, abyss pits, cold arches & door states
+//       (open = cool/mint, key locks = amber, sealed = steel/violet,
+//       one-way = violet, ambush/boss = crimson), walk-through portal mirrors,
+//       wall mirrors, banners, chandeliers, chains.
 //     · Props: altars, displays, pedestals, statues, knights, sleeping Eyegore
 //       idols, bones, trainer wreck, stairs, tracks, mosaics, braziers, pots,
 //       plates, telepathy tile, ledges over the abyss.
 //     · Actors: Bryssa (ch3paint), Popo, Stalfos, Eyegore / key-bearer /
 //       Red Eyegore, Bubble, Skull; chests, pickups, hazards, bullets.
 //     · Lock-on / prism beam (ch3paint), dark-room lighting, room fade,
-//       white flash, death fade, vignette, prismatic corner light.
-//     · Intro: 1A wreck, floating glass shards, Bryssa waking, title card.
+//       white flash, death fade, vignette, restrained cool corner light.
+//     · Intro: 1A giant mirror (see ch3_scenes_1a1b.h), title card.
 //
 //   Pure drawing: no state mutation, no rand(), deterministic from the view.
 //   Boss arena (2F) and cutscene live in ch3_cinema.h and reuse ch3_paint.h.
@@ -190,40 +200,42 @@ static inline void softShadow(SDL_Renderer* r, double cx, double cy, double rx, 
     ellipseC(r, cx, cy, rx * 0.7, ry * 0.7, INK, (int)(a * 0.5));
 }
 
-// room accent palette
+// Room structural accent (COLD): ties a room's architecture / door frames /
+// stairs together without spending warm amber on decoration. Amber is never a
+// room accent — it is reserved for real interactables, cues and ready states.
 static inline Col roomAccent(int id) {
     switch (id) {
         case ch3::R_1A: return CYAN;
         case ch3::R_1B: return CYAN;
-        case ch3::R_1C: return ROSE;
-        case ch3::R_1D: return ROSE;
+        case ch3::R_1C: return FRAME;
+        case ch3::R_1D: return FRAME;
         case ch3::R_1E: return VIOLET_HI;
         case ch3::R_1F: return CYAN;
-        case ch3::R_1G: return GOLD;
+        case ch3::R_1G: return CYAN;
         case ch3::R_1H: return CYAN;
         case ch3::R_1J: return VIOLET;
-        case ch3::R_1K: return GOLD;
+        case ch3::R_1K: return CYAN;
         case ch3::R_1L: return CYAN;
-        case ch3::R_1M: return ROSE;
-        case ch3::R_1N: return GOLD;
-        case ch3::R_1O: return GOLD;
+        case ch3::R_1M: return FRAME;
+        case ch3::R_1N: return FRAME_HI;
+        case ch3::R_1O: return FRAME;
         case ch3::R_1P: return CYAN;
-        case ch3::R_2A: return ROSE;
-        case ch3::R_2B: return ROSE;
-        case ch3::R_2C: return ROSE;
+        case ch3::R_2A: return FRAME;
+        case ch3::R_2B: return FRAME;
+        case ch3::R_2C: return FRAME;
         case ch3::R_2D: return CRIMSON;
-        case ch3::R_2E: return ROSE;
-        case ch3::R_2F: return ROSE;
+        case ch3::R_2E: return FRAME;
+        case ch3::R_2F: return FRAME;
         default: return CYAN;
     }
 }
 
 // ============================================================================
 //  0.5  3D DIORAMA HELPERS — projection, material, classification, light
-//       ("3渲2 obsidian-and-rose-gold diorama": stage floor = play rect 56..744 /
+//       ("3渲2 black-glass & pewter diorama": stage floor = play rect 56..744 /
 //        84..540; north wall face y 56..86; side pilasters x 0..56 / 744..800;
 //        south foreground lip y 540..600. Solids extrude upward inside their
-//        collision footprint; key light upper-left cool cyan; warm rose-gold
+//        collision footprint; key light upper-left cool ice/cyan; cold steel
 //        bounce lower-right; cast shadows fall lower-right; amber/gold = interact.)
 // ============================================================================
 static inline bool onSolid(const Scene& s, double x, double y) {
@@ -283,10 +295,10 @@ static inline int classifyBlock(const Scene& s, const ch3::Ch3Rect& b) {
     return 0;
 }
 
-// Soft colored floor light pool (warm gold for interactables/candles, cyan for structure).
+// Soft colored floor light pool (low-key cool pools; amber only for interactables).
 static inline void lightPool(SDL_Renderer* r, double cx, double cy, double rx, double ry, const Col& c, int a) {
     glow(r, cx, cy, rx, c, a, ry / std::max(1.0, rx));
-    ellRingC(r, cx, cy, rx * 0.74, ry, c, (int)(a * 0.42), 1.2, 32);
+    ellRingC(r, cx, cy, rx * 0.74, ry, c, (int)(a * 0.34), 1.2, 32);
 }
 
 // ============================================================================
@@ -294,77 +306,71 @@ static inline void lightPool(SDL_Renderer* r, double cx, double cy, double rx, d
 // ============================================================================
 static inline void drawBackdrop(const Scene& s) {
     SDL_Renderer* r = s.r;
-    vgrad(r, 0, 0, 800, 600, Col{8, 13, 23}, 255, Col{2, 4, 8}, 255);
-    // stage glow behind the proscenium
-    glow(r, 400, 70, 420, Col{24, 48, 68}, 34, 0.5);
+    // Deep near-black navy (Chapter 2 calm): the stage architecture carries the palace.
+    vgrad(r, 0, 0, 800, 600, Col{6, 10, 17}, 255, Col{2, 3, 6}, 255);
+    // faint cool stage bloom behind the proscenium + soft cold corner vignettes
+    glow(r, 400, 70, 420, Col{18, 38, 56}, 22, 0.5);
     double p = 0.5 + 0.5 * std::sin(s.anim * 0.012);
-    glow(r, 0, 60, 240, CYAN, (int)(20 + 10 * p));
-    glow(r, 800, 70, 230, ROSE, (int)(18 + 8 * p));
-    glow(r, 0, 600, 220, VIOLET, (int)(20 + 9 * p));
-    glow(r, 800, 600, 220, CYAN, (int)(14 + 8 * p));
+    glow(r, 0, 60, 230, CYAN, (int)(10 + 5 * p));
+    glow(r, 800, 70, 230, Col{72, 112, 152}, (int)(10 + 5 * p));
+    glow(r, 0, 600, 210, VIOLET, (int)(11 + 5 * p));
+    glow(r, 800, 600, 210, CYAN, (int)(8 + 4 * p));
 }
 
-// 3D proscenium: side pilasters (base/shaft/fluting/glass slit/sconces/capital),
-// north wall face + rose-gold cornice + dentils, south foreground lip + brackets.
+// 3D proscenium: cold black-glass & pewter architecture — side pilasters
+// (base/shaft/fluting/glass-slit light inlay/capital), north wall face + slim
+// steel cornice + sparse dentils, corner blocks, south foreground lip.
+// Grandeur through silhouette & proportion; 2-3 line weights, sparse ice
+// highlights, NO candle sconces, NO gold studs/glows. The HUD-safe top band
+// (x 62..150 and 650..738, y 60..82) stays plain and quiet.
 static inline void drawOuterFrame(const Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
     const int id = s.roomId;
-    const bool lilac = (id == ch3::R_2D);
-    Col rim = lilac ? CRIMSON_HI : ROSE;
-    Col rimD = lilac ? CRIMSON : ROSE_LO;
+    const bool danger = (id == ch3::R_2D);
+    const Col rim  = danger ? CRIMSON_HI : FRAME;
+    const Col rimD = danger ? CRIMSON : FRAME_LO;
 
     // ---------- floor-edge AO (drawn first; sits on the floor) ----------
-    for (int i = 0; i < 18; ++i) fillR(r, 56, 84 + i, 688, 1, INK, (int)(96 * (1.0 - i / 18.0)));
-    for (int i = 0; i < 14; ++i) fillR(r, 56 + i, 84, 1, 456, INK, (int)(86 * (1.0 - i / 14.0)));
-    for (int i = 0; i < 14; ++i) fillR(r, 743 - i, 84, 1, 456, INK, (int)(86 * (1.0 - i / 14.0)));
-    for (int i = 0; i < 13; ++i) fillR(r, 56, 540 - i, 688, 1, INK, (int)(92 * (1.0 - i / 13.0)));
+    for (int i = 0; i < 18; ++i) fillR(r, 56, 84 + i, 688, 1, INK, (int)(92 * (1.0 - i / 18.0)));
+    for (int i = 0; i < 14; ++i) fillR(r, 56 + i, 84, 1, 456, INK, (int)(82 * (1.0 - i / 14.0)));
+    for (int i = 0; i < 14; ++i) fillR(r, 743 - i, 84, 1, 456, INK, (int)(82 * (1.0 - i / 14.0)));
+    for (int i = 0; i < 13; ++i) fillR(r, 56, 540 - i, 688, 1, INK, (int)(88 * (1.0 - i / 13.0)));
 
     // ---------- north wall: face y 66..86, cornice y 56..66 ----------
     {
         // wall face panels
-        vgrad(r, 0, 56, 800, 30, Col{18, 28, 42}, 255, Col{7, 12, 22}, 255);
-        // recessed panels with subtle perspective; the map/compass overlay band
-        // (x 62..150 and 650..738, y 60..82) stays plain/quiet for ch3_map.h widgets.
-        for (int x = 58; x < 742; x += 62) {
-            if (x <= 130 || x >= 620) {
-                fillR(r, x, 68, 48, 14, Col{10, 17, 28}, 175);
-                fillR(r, x, 68, 48, 1, SILVER_LO, 34);
-                fillR(r, x, 81, 48, 1, KEYLIGHT, 22);
-                continue;
-            }
-            fillR(r, x, 68, 48, 14, Col{12, 20, 32}, 200);
-            fillR(r, x, 68, 48, 1, SILVER_LO, 70);
-            fillR(r, x, 81, 48, 1, KEYLIGHT, 36);
-            diamond(r, x + 24, 75, 2.4, 3.0, rimD, 170);
-            diamond(r, x + 24, 75, 1.0, 1.4, GOLD, 150);
-            // rivets
-            fillR(r, x + 3, 70, 2, 2, SILVER, 120);
-            fillR(r, x + 43, 70, 2, 2, SILVER, 120);
-            fillR(r, x + 3, 79, 2, 2, SILVER, 90);
-            fillR(r, x + 43, 79, 2, 2, SILVER, 90);
+        vgrad(r, 0, 56, 800, 30, Col{15, 22, 34}, 255, Col{6, 9, 16}, 255);
+        // recessed panels only in the central span; HUD-safe bands stay plain/quiet.
+        for (int x = 166; x + 54 <= 640; x += 78) {
+            fillR(r, x, 68, 54, 13, Col{10, 15, 25}, 175);
+            fillR(r, x, 68, 54, 1, SILVER_LO, 52);
+            fillR(r, x, 80, 54, 1, KEYLIGHT, 24);
+            fillR(r, x, 68, 1, 13, SILVER_LO, 40);
+            fillR(r, x + 53, 68, 1, 13, SHADOW_C, 150);
+            diamond(r, x + 27, 75, 2.2, 2.8, FRAME_LO, 190);
+            diamond(r, x + 27, 75, 0.9, 1.2, FRAME_HI, 140);
         }
-        // rose-gold cornice (3D molding bands)
-        vgrad(r, 0, 56, 800, 10, Col{92, 70, 60}, 255, Col{34, 26, 26}, 255);
-        fillR(r, 0, 56, 800, 1, AMBER_HI, 110);
-        fillR(r, 0, 58, 800, 1, ROSE_HI, 180);
-        fillR(r, 0, 60, 800, 1, ROSE_LO, 220);
-        fillR(r, 0, 62, 800, 2, Col{26, 20, 20}, 220);
-        fillR(r, 0, 64, 800, 1, ROSE, 170);
+        // slim cold steel cornice (2 molding bands + 1 shadow, no warm)
+        vgrad(r, 0, 56, 800, 9, Col{50, 60, 76}, 255, Col{18, 24, 36}, 255);
+        fillR(r, 0, 56, 800, 1, KEYLIGHT, 130);
+        fillR(r, 0, 58, 800, 1, FRAME, 170);
+        fillR(r, 0, 60, 800, 1, FRAME_LO, 210);
+        fillR(r, 0, 62, 800, 2, Col{12, 16, 24}, 225);
+        fillR(r, 0, 64, 800, 1, FRAME_LO, 135);
         fillR(r, 0, 65, 800, 1, SHADOW_C, 220);
-        // dentil brackets under the cornice
-        for (int x = 54; x < 748; x += 26) {
-            fillR(r, x, 62, 12, 4, Col{50, 38, 34}, 235);
-            fillR(r, x, 62, 12, 1, ROSE_HI, 140);
-            fillR(r, x + 10, 63, 2, 3, SHADOW_C, 180);
+        // sparse dentil brackets under the cornice (central span only; HUD bands quiet)
+        for (int x = 168; x < 636; x += 52) {
+            fillR(r, x, 62, 10, 4, Col{34, 44, 58}, 225);
+            fillR(r, x, 62, 10, 1, FRAME_HI, 95);
+            fillR(r, x + 8, 63, 2, 3, SHADOW_C, 175);
         }
         // base trim where the wall meets the floor
-        fillR(r, 0, 83, 800, 1, rim, 225);
-        fillR(r, 0, 84, 800, 2, Col{18, 15, 17}, 240);
-        fillR(r, 0, 86, 800, 1, rimD, 190);
-        // ambient wall light bands (cool from upper-left, warm bounce right)
-        for (int i = 0; i < 8; ++i) fillR(r, 60 + i * 46, 66 + i, 26, 1, KEYLIGHT, 34 - i * 3);
-        glow(r, 700, 76, 90, AMBER, 26, 0.4);
+        fillR(r, 0, 83, 800, 1, rim, 205);
+        fillR(r, 0, 84, 800, 2, Col{12, 13, 18}, 240);
+        fillR(r, 0, 86, 800, 1, rimD, 165);
+        // cool ambient wall light bands from upper-left (4, low alpha)
+        for (int i = 0; i < 4; ++i) fillR(r, 150 + i * 70, 66 + i, 26, 1, KEYLIGHT, 24 - i * 4);
     }
 
     // ---------- side pilasters (x 0..56 / 744..800) ----------
@@ -372,153 +378,136 @@ static inline void drawOuterFrame(const Scene& s) {
         int px = side ? 744 : 0;
         int w = 56;
         // shadow cast by pilaster onto floor
-        for (int i = 0; i < 16; ++i) fillR(r, side ? 728 : 56, 88, 16 - i, 448, INK, (int)(86 * (1.0 - i / 16.0)));
+        for (int i = 0; i < 16; ++i) fillR(r, side ? 728 : 56, 88, 16 - i, 448, INK, (int)(80 * (1.0 - i / 16.0)));
         // column body
-        vgrad(r, px, 56, w, 544, Col{22, 32, 46}, 255, Col{6, 10, 18}, 255);
+        vgrad(r, px, 56, w, 544, Col{18, 26, 38}, 255, Col{5, 8, 14}, 255);
         // outer dark reveal
-        fillR(r, side ? px + w - 5 : px, 96, 5, 448, Col{4, 7, 13}, 220);
-        fillR(r, side ? px + w - 6 : px + 5, 96, 1, 448, SILVER_LO, 80);
+        fillR(r, side ? px + w - 5 : px, 96, 5, 448, Col{3, 6, 11}, 220);
+        fillR(r, side ? px + w - 6 : px + 5, 96, 1, 448, SILVER_LO, 64);
         // ---- base block y 468..566 ----
-        vgrad(r, px + 2, 468, w - 4, 100, Col{46, 56, 72}, 255, Col{13, 18, 28}, 255);
-        fillR(r, px + 2, 468, w - 4, 2, rim, 240);
-        fillR(r, px + 2, 470, w - 4, 2, rimD, 230);
-        fillR(r, px + 2, 472, w - 4, 1, KEYLIGHT, 130);
-        fillR(r, px + 2, 486, w - 4, 2, rimD, 210);
+        vgrad(r, px + 2, 468, w - 4, 100, Col{38, 48, 62}, 255, Col{11, 15, 24}, 255);
+        fillR(r, px + 2, 468, w - 4, 2, rim, 225);
+        fillR(r, px + 2, 470, w - 4, 2, rimD, 210);
+        fillR(r, px + 2, 472, w - 4, 1, KEYLIGHT, 95);
+        fillR(r, px + 2, 486, w - 4, 2, rimD, 190);
         for (int k = 0; k < 3; ++k) {
             int bx = px + 9 + k * 14;
-            fillR(r, bx, 492, 9, 44, Col{7, 11, 19}, 235);
-            fillR(r, bx, 492, 2, 44, KEYLIGHT, 72);
-            fillR(r, bx + 7, 492, 2, 44, RIMWARM, 84);
-            diamond(r, bx + 4, 548, 3.6, 4.2, rim, 220);
+            fillR(r, bx, 492, 9, 44, Col{6, 9, 16}, 235);
+            fillR(r, bx, 492, 2, 44, KEYLIGHT, 56);
+            fillR(r, bx + 7, 492, 2, 44, FRAME_LO, 110);
+            diamond(r, bx + 4, 548, 3.0, 3.6, rim, 185);
         }
-        fillR(r, px + 6, 558, w - 12, 3, rimD, 235);
-        fillR(r, px + 6, 558, w - 12, 1, rim, 170);
+        fillR(r, px + 6, 558, w - 12, 3, rimD, 220);
+        fillR(r, px + 6, 558, w - 12, 1, rim, 145);
         // ---- shaft y 100..468 ----
-        vgrad(r, px + 8, 100, w - 16, 368, side ? Col{18, 28, 42} : Col{28, 42, 60}, 255,
-              side ? Col{8, 13, 22} : Col{12, 20, 32}, 255);
+        vgrad(r, px + 8, 100, w - 16, 368, side ? Col{15, 23, 35} : Col{23, 34, 49}, 255,
+              side ? Col{7, 11, 19} : Col{10, 16, 26}, 255);
         // inner lit face (toward floor)
         {
             int inx = side ? 744 : 48;
-            hgrad(r, inx, 96, 8, 440, side ? Col{34, 54, 74} : Col{12, 20, 32}, 255,
-                  side ? Col{12, 20, 32} : Col{34, 54, 74}, 255);
-            fillR(r, side ? 744 : 55, 96, 1, 436, rim, 220);
-            fillR(r, side ? 745 : 56, 96, 1, 436, KEYLIGHT, 85);
+            hgrad(r, inx, 96, 8, 440, side ? Col{28, 44, 62} : Col{10, 16, 26}, 255,
+                  side ? Col{10, 16, 26} : Col{28, 44, 62}, 255);
+            fillR(r, side ? 744 : 55, 96, 1, 436, rim, 185);
+            fillR(r, side ? 745 : 56, 96, 1, 436, KEYLIGHT, 62);
         }
-        // fluting
+        // fluting (3 shallow cold flutes)
         for (int k = 0; k < 3; ++k) {
             int fx = px + 14 + k * 10;
-            fillR(r, fx, 112, 6, 350, Col{6, 10, 18}, 175);
-            fillR(r, fx, 112, 1, 350, KEYLIGHT, 64);
-            fillR(r, fx + 5, 112, 1, 350, RIMWARM, 76);
+            fillR(r, fx, 112, 6, 350, Col{5, 8, 14}, 155);
+            fillR(r, fx, 112, 1, 350, KEYLIGHT, 44);
+            fillR(r, fx + 5, 112, 1, 350, FRAME_LO, 90);
         }
-        // glass inlay slit with moving sheen
+        // one subtle cool light inlay: tall black-glass slit with slow sheen
         {
             int gx = px + 24, gy = 124, gw = 10, gh = 320;
-            vgrad(r, gx, gy, gw, gh, Col{42, 78, 100}, 255, Col{10, 26, 40}, 255);
-            fillR(r, gx, gy, gw, 1, KEYLIGHT, 170);
-            fillR(r, gx, gy, 1, gh, rim, 200);
-            fillR(r, gx + gw - 1, gy, 1, gh, rimD, 210);
-            for (int k = 0; k < 5; ++k) {
+            vgrad(r, gx, gy, gw, gh, Col{30, 60, 80}, 255, Col{8, 20, 32}, 255);
+            fillR(r, gx, gy, gw, 1, KEYLIGHT, 135);
+            fillR(r, gx, gy, 1, gh, FRAME_LO, 190);
+            fillR(r, gx + gw - 1, gy, 1, gh, SHADOW_C, 210);
+            for (int k = 0; k < 3; ++k) {
                 double ph = std::fmod(anim * 0.006 + k * 0.2 + side * 0.13, 1.0);
                 int yy = gy + (int)(ph * (gh - 18));
-                fillR(r, gx + 2, yy, gw - 4, 8, CYAN_HI, 46);
+                fillR(r, gx + 2, yy, gw - 4, 8, CYAN_HI, 32);
             }
-            glow(r, gx + 5, 300, 26, CYAN, 28, 1.6);
+            glow(r, gx + 5, 300, 24, CYAN, 17, 1.6);
         }
-        // rose-gold rings + studs
-        for (int k = 0; k < 5; ++k) {
-            int ry = 140 + k * 78;
-            fillR(r, px + 6, ry, w - 12, 5, rimD, 245);
-            fillR(r, px + 6, ry, w - 12, 2, rim, 235);
-            fillR(r, px + 6, ry, w - 12, 1, (lilac ? CRIMSON_HI : ROSE_HI), 185);
-            fillR(r, px + 6, ry + 5, w - 12, 1, SHADOW_C, 210);
-            fillR(r, px + 6, ry, 2, 5, KEYLIGHT, 80);
-            diamond(r, px + w / 2, ry + 3, 4.4, 4.8, GOLD_HI, 235);
-            glow(r, px + w / 2, ry + 3, 10, AMBER, 74);
+        // slim pewter collar bands (3, no studs / no warm glow)
+        for (int k = 0; k < 3; ++k) {
+            int ry = 156 + k * 136;
+            fillR(r, px + 6, ry, w - 12, 3, rimD, 215);
+            fillR(r, px + 6, ry, w - 12, 1, rim, 190);
+            fillR(r, px + 6, ry + 3, w - 12, 1, SHADOW_C, 200);
+            fillR(r, px + 6, ry, 2, 3, KEYLIGHT, 60);
+            diamond(r, px + w / 2, ry + 1, 2.6, 3.0, FRAME_HI, 165);
         }
         // capital y 62..104
-        vgrad(r, px, 62, w, 42, Col{70, 62, 58}, 255, Col{26, 24, 26}, 255);
-        fillR(r, px, 62, w, 2, rim, 245);
-        fillR(r, px + 2, 66, w - 4, 2, (lilac ? CRIMSON_HI : ROSE_HI), 170);
-        fillR(r, px + 4, 72, w - 8, 2, rimD, 225);
-        fillR(r, px + 4, 78, w - 8, 1, KEYLIGHT, 110);
+        vgrad(r, px, 62, w, 42, Col{56, 66, 82}, 255, Col{20, 26, 38}, 255);
+        fillR(r, px, 62, w, 2, rim, 225);
+        fillR(r, px + 2, 66, w - 4, 2, danger ? CRIMSON_HI : FRAME_HI, 120);
+        fillR(r, px + 4, 72, w - 8, 2, rimD, 205);
+        fillR(r, px + 4, 78, w - 8, 1, KEYLIGHT, 80);
         // volutes
-        ellArc(r, px + (side ? 15 : w - 15), 86, 9, 9, side ? -1.2 : ch3::PI - 1.2, side ? 1.2 : ch3::PI + 1.2, rim, 235, 2.4, 12);
-        ellArc(r, px + (side ? 15 : w - 15), 86, 5, 5, 0, 2 * ch3::PI, GOLD, 205, 1.5, 12);
-        diamond(r, px + (side ? 15 : w - 15), 86, 2.8, 3.0, AMBER_HI, 220);
-        fillR(r, px + 4, 100, w - 8, 3, rimD, 235);
-        // sconce candles on the inner face
-        for (int k = 0; k < 3; ++k) {
-            double sx = side ? 742 : 58;
-            double sy = 188 + k * 128;
-            double fl = 0.5 + 0.5 * std::sin(anim * 0.19 + k * 1.9 + side * 1.3);
-            fillR(r, (int)(side ? 734 : 50), (int)sy, 10, 4, rimD, 250);
-            fillR(r, (int)(side ? 734 : 50), (int)sy, 10, 1, rim, 220);
-            fillR(r, (int)sx - 2, (int)sy - 10, 4, 10, Col{210, 202, 184}, 250);
-            fillR(r, (int)sx - 2, (int)sy - 10, 1, 10, WHITE, 200);
-            glow(r, sx, sy - 16, 24 + 6 * fl, AMBER, (int)(120 + 60 * fl));
-            triC(r, sx - 3.4, sy - 11, sx + 3.4, sy - 11, sx + 0.9 * std::sin(anim * 0.31 + k + side), sy - 21 - 4 * fl, AMBER_HI, 248);
-            triC(r, sx - 1.6, sy - 11, sx + 1.6, sy - 11, sx, sy - 15 - 2 * fl, WHITE, 245);
-            // light spill on floor edge
-            glow(r, side ? 720 : 80, sy + 140, 44, AMBER, 26, 0.7);
-        }
-        // slow glints
-        for (int k = 0; k < 3; ++k) {
-            double tw = 0.5 + 0.5 * std::sin(anim * 0.03 + k * 2.1 + side * 1.7);
-            if (tw > 0.72) star(r, px + 28 + 8 * (k - 1), 124 + k * 112, 3.6 + 2.4 * (tw - 0.72) / 0.28, CYAN_HI, (int)(90 + 120 * (tw - 0.72) / 0.28));
+        ellArc(r, px + (side ? 15 : w - 15), 86, 9, 9, side ? -1.2 : ch3::PI - 1.2, side ? 1.2 : ch3::PI + 1.2, rim, 220, 2.2, 12);
+        ellArc(r, px + (side ? 15 : w - 15), 86, 5, 5, 0, 2 * ch3::PI, FRAME_LO, 190, 1.4, 12);
+        diamond(r, px + (side ? 15 : w - 15), 86, 2.4, 2.8, danger ? CRIMSON_HI : FRAME_HI, 190);
+        fillR(r, px + 4, 100, w - 8, 3, rimD, 220);
+        // one sparse ice glint per pilaster (slow, low alpha)
+        {
+            double tw = 0.5 + 0.5 * std::sin(anim * 0.03 + side * 1.7);
+            if (tw > 0.74) star(r, px + 28, 402, 3.2 + 2.0 * (tw - 0.74) / 0.26, CYAN_HI, (int)(70 + 100 * (tw - 0.74) / 0.26));
         }
     }
 
     // ---------- corner blocks (pilaster meets north wall) ----------
     for (int side = 0; side < 2; ++side) {
         int cx = side ? 744 : 0;
-        vgrad(r, cx, 52, 56, 54, Col{58, 52, 56}, 255, Col{18, 20, 28}, 255);
-        fillR(r, cx, 52, 56, 2, rim, 240);
-        fillR(r, cx, 54, 56, 1, (lilac ? CRIMSON_HI : ROSE_HI), 170);
-        fillR(r, cx, 84, 56, 2, rimD, 225);
+        vgrad(r, cx, 52, 56, 54, Col{46, 56, 72}, 255, Col{14, 19, 29}, 255);
+        fillR(r, cx, 52, 56, 2, rim, 225);
+        fillR(r, cx, 54, 56, 1, danger ? CRIMSON_HI : FRAME_HI, 130);
+        fillR(r, cx, 84, 56, 2, rimD, 210);
         fillR(r, cx, 86, 56, 3, SHADOW_C, 200);
-        ellRingC(r, cx + 28, 71, 13, 13, rim, 225, 2.2, 24);
-        ellRingC(r, cx + 28, 71, 7, 7, GOLD, 205, 1.6, 18);
-        diamond(r, cx + 28, 71, 4.2, 4.8, AMBER_HI, 240);
-        glow(r, cx + 28, 71, 16, AMBER, 74);
+        ellRingC(r, cx + 28, 71, 13, 13, rim, 210, 2.0, 24);
+        ellRingC(r, cx + 28, 71, 6.5, 6.5, FRAME_LO, 195, 1.4, 18);
+        diamond(r, cx + 28, 71, 3.4, 4.0, danger ? CRIMSON_HI : FRAME_HI, 210);
+        diamond(r, cx + 28, 71, 1.2, 1.5, KEYLIGHT, 160);
         // cast shadow of corner block onto floor (lower-right)
-        for (int i = 0; i < 12; ++i) fillR(r, side ? 716 : 56, 88 + i, 32, 1, INK, (int)(72 * (1.0 - i / 12.0)));
+        for (int i = 0; i < 12; ++i) fillR(r, side ? 716 : 56, 88 + i, 32, 1, INK, (int)(68 * (1.0 - i / 12.0)));
     }
 
     // ---------- south foreground lip (y 540..600) ----------
     {
         // top ledge
-        vgrad(r, 0, 540, 800, 16, Col{46, 50, 64}, 255, Col{18, 22, 32}, 255);
-        fillR(r, 0, 540, 800, 1, KEYLIGHT, 160);
-        fillR(r, 0, 542, 800, 1, rim, 185);
-        fillR(r, 0, 546, 800, 1, rimD, 170);
-        fillR(r, 0, 552, 800, 2, rimD, 225);
-        fillR(r, 0, 554, 800, 1, (lilac ? CRIMSON_HI : ROSE_HI), 150);
+        vgrad(r, 0, 540, 800, 16, Col{38, 46, 60}, 255, Col{14, 18, 28}, 255);
+        fillR(r, 0, 540, 800, 1, KEYLIGHT, 130);
+        fillR(r, 0, 542, 800, 1, rim, 165);
+        fillR(r, 0, 546, 800, 1, rimD, 145);
+        fillR(r, 0, 552, 800, 2, rimD, 205);
+        fillR(r, 0, 554, 800, 1, danger ? CRIMSON_HI : FRAME_HI, 115);
         // front face
-        vgrad(r, 0, 556, 800, 44, Col{18, 24, 36}, 255, Col{4, 7, 14}, 255);
-        // brackets + diamonds along the lip
-        for (int x = 22; x < 788; x += 46) {
-            fillR(r, x, 545, 16, 7, Col{28, 34, 46}, 245);
-            fillR(r, x, 545, 16, 1, KEYLIGHT, 110);
+        vgrad(r, 0, 556, 800, 44, Col{14, 19, 30}, 255, Col{3, 5, 10}, 255);
+        // sparse brackets + pewter diamonds along the lip (no gold)
+        for (int x = 22; x < 788; x += 64) {
+            fillR(r, x, 545, 16, 7, Col{22, 28, 40}, 240);
+            fillR(r, x, 545, 16, 1, KEYLIGHT, 82);
             fillR(r, x, 551, 16, 1, SHADOW_C, 210);
-            diamond(r, x + 8, 548, 3.2, 3.2, rim, 200);
-            diamond(r, x + 8, 548, 1.4, 1.4, GOLD_HI, 180);
+            diamond(r, x + 8, 548, 2.8, 2.8, rim, 170);
+            diamond(r, x + 8, 548, 1.1, 1.1, FRAME_HI, 150);
         }
-        for (int x = 38; x < 782; x += 92) fillR(r, x, 558, 3, 14, rimD, 170);
+        for (int x = 38; x < 782; x += 128) fillR(r, x, 558, 3, 14, rimD, 150);
         // stage corner blocks
         for (int side = 0; side < 2; ++side) {
             int cx = side ? 736 : 0;
-            vgrad(r, cx, 536, 64, 64, Col{50, 52, 66}, 255, Col{12, 16, 26}, 255);
-            fillR(r, cx, 536, 64, 2, rim, 245);
-            fillR(r, cx, 538, 64, 1, (lilac ? CRIMSON_HI : ROSE_HI), 165);
-            fillR(r, cx, 548, 64, 2, rimD, 225);
+            vgrad(r, cx, 536, 64, 64, Col{42, 50, 64}, 255, Col{10, 13, 22}, 255);
+            fillR(r, cx, 536, 64, 2, rim, 225);
+            fillR(r, cx, 538, 64, 1, danger ? CRIMSON_HI : FRAME_HI, 125);
+            fillR(r, cx, 548, 64, 2, rimD, 205);
             fillR(r, cx, 550, 64, 1, SHADOW_C, 200);
-            diamond(r, cx + 32, 543, 8.4, 6.2, rimD, 245);
-            diamond(r, cx + 32, 543, 4.8, 3.6, AMBER_HI, 230);
-            glow(r, cx + 32, 543, 16, AMBER, 64);
-            if (side) fillR(r, cx, 536, 1, 64, rim, 175); else fillR(r, cx + 63, 536, 1, 64, rim, 175);
+            diamond(r, cx + 32, 543, 7.4, 5.4, rimD, 235);
+            diamond(r, cx + 32, 543, 4.0, 3.0, danger ? CRIMSON_HI : FRAME_HI, 205);
+            diamond(r, cx + 32, 543, 1.4, 1.1, KEYLIGHT, 160);
+            if (side) fillR(r, cx, 536, 1, 64, rim, 150); else fillR(r, cx + 63, 536, 1, 64, rim, 150);
         }
-        fillR(r, 0, 599, 800, 1, rimD, 120);
+        fillR(r, 0, 599, 800, 1, rimD, 100);
     }
 }
 
@@ -531,18 +520,19 @@ static inline void drawFloorBase(Scene& s) {
     const int anim = s.anim;
     const double fx0 = 56.0, fy0 = 84.0, fx1 = 744.0, fy1 = 540.0;
 
-    // base glass gradient, tinted per floor / room mood
-    Col top = Col{16, 31, 46}, bot = Col{6, 14, 24};
-    if (s.floorNum == 2) { top = Col{24, 31, 47}; bot = Col{9, 13, 25}; }
-    if (id == ch3::R_1J) { top = Col{21, 22, 41}; bot = Col{8, 9, 21}; }
-    if (id == ch3::R_1L || id == ch3::R_1M) { top = Col{10, 19, 31}; bot = Col{4, 10, 18}; }
-    if (id == ch3::R_1O) { top = Col{18, 20, 33}; bot = Col{7, 9, 19}; }
-    if (id == ch3::R_2D) { top = Col{36, 21, 34}; bot = Col{14, 8, 18}; }
-    if (id == ch3::R_2E) { top = Col{32, 24, 41}; bot = Col{12, 10, 21}; }
+    // base glass gradient: deep near-black steel-navy, tinted per floor / room mood
+    // (low saturation so the field reads as calm dark glass, not coloured wash)
+    Col top = Col{13, 18, 25}, bot = Col{5, 6, 10};
+    if (s.floorNum == 2) { top = Col{15, 18, 28}; bot = Col{6, 8, 14}; }
+    if (id == ch3::R_1J) { top = Col{14, 14, 27}; bot = Col{5, 6, 13}; }
+    if (id == ch3::R_1L || id == ch3::R_1M) { top = Col{8, 12, 19}; bot = Col{4, 6, 10}; }
+    if (id == ch3::R_1O) { top = Col{12, 13, 21}; bot = Col{5, 6, 11}; }
+    if (id == ch3::R_2D) { top = Col{26, 15, 21}; bot = Col{9, 6, 10}; }
+    if (id == ch3::R_2E) { top = Col{19, 14, 26}; bot = Col{7, 6, 12}; }
     vgrad(r, (int)fx0, (int)fy0, (int)(fx1 - fx0), (int)(fy1 - fy0), top, 255, bot, 255);
 
     // ---- perspective grid: rows compress toward the top, rays fan from top-centre ----
-    const int ROWS = 10, COLS = 13;
+    const int ROWS = 9, COLS = 11;
     double rowY[ROWS + 1];
     for (int i = 0; i <= ROWS; ++i) {
         double t = (double)i / (double)ROWS;
@@ -555,24 +545,24 @@ static inline void drawFloorBase(Scene& s) {
         double sc = 0.80 + 0.48 * t;
         return 400.0 + (gx - 400.0) * sc;
     };
-    // per-tile tint (glass panes catching different light)
+    // per-tile tint (glass panes catching different light) — sparse & whisper-quiet
     for (int i = 0; i < ROWS; ++i) {
         double yA = rowY[i], yB = rowY[i + 1];
         for (int j = 0; j < COLS; ++j) {
             double xa0 = rayX(j, yA), xa1 = rayX(j + 1, yA);
             double xb0 = rayX(j, yB), xb1 = rayX(j + 1, yB);
             double hsh = phash01((unsigned)((j + 1) * 37 + (i + 1) * 53 + id * 17));
-            if (hsh > 0.78) quad(r, xa0 + 1, yA + 1, xa1 - 1, yA + 1, xb1 - 1, yB - 1, xb0 + 1, yB - 1, SILVER_HI, 7);
-            else if (hsh < 0.20) quad(r, xa0 + 1, yA + 1, xa1 - 1, yA + 1, xb1 - 1, yB - 1, xb0 + 1, yB - 1, INK, 26);
-            else if (hsh > 0.58) quad(r, xa0 + 1, yA + 1, xa1 - 1, yA + 1, xb1 - 1, yB - 1, xb0 + 1, yB - 1, CYAN, 5);
+            if (hsh > 0.84) quad(r, xa0 + 1, yA + 1, xa1 - 1, yA + 1, xb1 - 1, yB - 1, xb0 + 1, yB - 1, SILVER_HI, 6);
+            else if (hsh < 0.16) quad(r, xa0 + 1, yA + 1, xa1 - 1, yA + 1, xb1 - 1, yB - 1, xb0 + 1, yB - 1, INK, 24);
+            else if (hsh > 0.64) quad(r, xa0 + 1, yA + 1, xa1 - 1, yA + 1, xb1 - 1, yB - 1, xb0 + 1, yB - 1, CYAN, 4);
         }
     }
-    // horizontal grooves (beveled: highlight above, dark below)
+    // horizontal grooves (faint bevel: highlight above, dark below)
     for (int i = 0; i <= ROWS; ++i) {
         int y = (int)std::lround(rowY[i]);
-        fillR(r, (int)fx0, y - 1, (int)(fx1 - fx0), 1, KEYLIGHT, 34);
-        fillR(r, (int)fx0, y, (int)(fx1 - fx0), 1, CYAN_LO, 72);
-        fillR(r, (int)fx0, y + 1, (int)(fx1 - fx0), 1, INK, 120);
+        fillR(r, (int)fx0, y - 1, (int)(fx1 - fx0), 1, KEYLIGHT, 16);
+        fillR(r, (int)fx0, y, (int)(fx1 - fx0), 1, CYAN_LO, 36);
+        fillR(r, (int)fx0, y + 1, (int)(fx1 - fx0), 1, INK, 90);
     }
     // vertical ray grooves
     for (int j = 0; j <= COLS; ++j) {
@@ -590,45 +580,42 @@ static inline void drawFloorBase(Scene& s) {
         if (tB <= tA) continue;
         double x0 = xa + (xb - xa) * tA, y0 = fy0 + (fy1 - fy0) * tA;
         double x1 = xa + (xb - xa) * tB, y1 = fy0 + (fy1 - fy0) * tB;
-        lineC(r, x0 - 1, y0, x1 - 1, y1, KEYLIGHT, 26);
-        lineC(r, x0, y0, x1, y1, CYAN_LO, 64);
-        lineC(r, x0 + 1, y0, x1 + 1, y1, INK, 110);
+        lineC(r, x0 - 1, y0, x1 - 1, y1, KEYLIGHT, 14);
+        lineC(r, x0, y0, x1, y1, CYAN_LO, 32);
+        lineC(r, x0 + 1, y0, x1 + 1, y1, INK, 84);
     }
 
-    // ---- glass sheen sweeps ----
-    quad(r, fx0, 312, fx1, 96, fx1, 150, fx0, 372, CYAN_HI, 7);
-    quad(r, fx0, 474, fx1, 250, fx1, 284, fx0, 508, SILVER_HI, 6);
-    quad(r, 150, fy1, 470, fy0, 520, fy0, 200, fy1, ROSE_HI, 4);
-    // slow moving sheen band
+    // ---- glass sheen: one static diagonal whisper + one slow moving band ----
+    quad(r, fx0, 312, fx1, 96, fx1, 150, fx0, 372, CYAN_HI, 5);
+    quad(r, fx0, 474, fx1, 250, fx1, 284, fx0, 508, SILVER_HI, 4);
     {
         double ph = std::fmod(anim * 0.0016, 1.0);
         double sx = fx0 - 180 + ph * (fx1 - fx0 + 360);
-        quad(r, sx, fy0, sx + 120, fy0, sx + 40, fy1, sx - 80, fy1, CYAN_HI, 5);
+        quad(r, sx, fy0, sx + 120, fy0, sx + 40, fy1, sx - 80, fy1, CYAN_HI, 3);
     }
 
     // ---- edge AO (walls & lip) ----
-    for (int i = 0; i < 18; ++i) fillR(r, (int)fx0, (int)fy0 + i, (int)(fx1 - fx0), 1, INK, (int)(70 * (1.0 - i / 18.0)));
-    for (int i = 0; i < 14; ++i) fillR(r, (int)fx0 + i, (int)fy0, 1, (int)(fy1 - fy0), INK, (int)(62 * (1.0 - i / 14.0)));
-    for (int i = 0; i < 14; ++i) fillR(r, (int)fx1 - 1 - i, (int)fy0, 1, (int)(fy1 - fy0), INK, (int)(62 * (1.0 - i / 14.0)));
-    for (int i = 0; i < 12; ++i) fillR(r, (int)fx0, (int)fy1 - 1 - i, (int)(fx1 - fx0), 1, INK, (int)(66 * (1.0 - i / 12.0)));
+    for (int i = 0; i < 18; ++i) fillR(r, (int)fx0, (int)fy0 + i, (int)(fx1 - fx0), 1, INK, (int)(66 * (1.0 - i / 18.0)));
+    for (int i = 0; i < 14; ++i) fillR(r, (int)fx0 + i, (int)fy0, 1, (int)(fy1 - fy0), INK, (int)(58 * (1.0 - i / 14.0)));
+    for (int i = 0; i < 14; ++i) fillR(r, (int)fx1 - 1 - i, (int)fy0, 1, (int)(fy1 - fy0), INK, (int)(58 * (1.0 - i / 14.0)));
+    for (int i = 0; i < 12; ++i) fillR(r, (int)fx0, (int)fy1 - 1 - i, (int)(fx1 - fx0), 1, INK, (int)(62 * (1.0 - i / 12.0)));
 
-    // ---- flush inlaid frame (rose-gold + silver hairline, corner brackets) ----
+    // ---- flush inlaid frame: single cold pewter hairline + subtle corner brackets ----
     const double ix0 = 72, iy0 = 98, ix1 = 728, iy1 = 528;
-    fillR(r, (int)ix0, (int)iy0, (int)(ix1 - ix0), 1, ROSE_LO, 140);
-    fillR(r, (int)ix0, (int)iy0 + 1, (int)(ix1 - ix0), 1, KEYLIGHT, 42);
-    fillR(r, (int)ix0, (int)iy1, (int)(ix1 - ix0), 1, ROSE_LO, 140);
-    fillR(r, (int)ix0, (int)iy1 - 1, (int)(ix1 - ix0), 1, KEYLIGHT, 38);
-    fillR(r, (int)ix0, (int)iy0, 1, (int)(iy1 - iy0), ROSE_LO, 140);
-    fillR(r, (int)ix1, (int)iy0, 1, (int)(iy1 - iy0), ROSE_LO, 140);
-    fillR(r, (int)ix0 + 5, (int)iy0 + 5, (int)(ix1 - ix0 - 10), 1, SILVER_LO, 60);
-    fillR(r, (int)ix0 + 5, (int)iy1 - 5, (int)(ix1 - ix0 - 10), 1, SILVER_LO, 60);
+    fillR(r, (int)ix0, (int)iy0, (int)(ix1 - ix0), 1, FRAME_LO, 115);
+    fillR(r, (int)ix0, (int)iy0 + 1, (int)(ix1 - ix0), 1, KEYLIGHT, 26);
+    fillR(r, (int)ix0, (int)iy1, (int)(ix1 - ix0), 1, FRAME_LO, 115);
+    fillR(r, (int)ix0, (int)iy1 - 1, (int)(ix1 - ix0), 1, KEYLIGHT, 24);
+    fillR(r, (int)ix0, (int)iy0, 1, (int)(iy1 - iy0), FRAME_LO, 115);
+    fillR(r, (int)ix1, (int)iy0, 1, (int)(iy1 - iy0), FRAME_LO, 115);
     for (int c = 0; c < 4; ++c) {
         double cx = (c & 1) ? ix1 : ix0, cy = (c & 2) ? iy1 : iy0;
         double dx = (c & 1) ? -1.0 : 1.0, dy = (c & 2) ? -1.0 : 1.0;
-        thickC(r, cx, cy, cx + dx * 30, cy, 2.2, ROSE_LO, 190);
-        thickC(r, cx, cy, cx, cy + dy * 30, 2.2, ROSE_LO, 190);
-        thickC(r, cx + dx * 1, cy + dy * 1, cx + dx * 30, cy + dy * 1, 1.0, KEYLIGHT, 80);
-        diamond(r, cx + dx * 12, cy + dy * 12, 3.6, 3.6, GOLD, 180);
+        thickC(r, cx, cy, cx + dx * 28, cy, 2.0, FRAME_LO, 160);
+        thickC(r, cx, cy, cx, cy + dy * 28, 2.0, FRAME_LO, 160);
+        thickC(r, cx + dx * 1, cy + dy * 1, cx + dx * 28, cy + dy * 1, 1.0, KEYLIGHT, 52);
+        diamond(r, cx + dx * 12, cy + dy * 12, 3.2, 3.2, FRAME, 140);
+        diamond(r, cx + dx * 12, cy + dy * 12, 1.2, 1.2, KEYLIGHT, 110);
     }
 }
 
@@ -645,7 +632,7 @@ static inline void theme1A(Scene& s) {
         double a = k * ch3::PI * 0.25 + ch3::PI * 0.125;
         double r0 = (k & 1) ? 35.0 : 48.0, r1 = (k & 1) ? 70.0 : 82.0;
         lineC(r, cx + std::cos(a) * r0, cy + std::sin(a) * r0 * 0.78, cx + std::cos(a) * r1, cy + std::sin(a) * r1 * 0.78,
-              (k & 1) ? CYAN : GOLD, 105);
+              (k & 1) ? CYAN : FRAME, 100);
     }
     // three ways north: rune paths from the sigil to the centre door and the two ledges
     struct Path { double tx; };
@@ -660,8 +647,8 @@ static inline void theme1A(Scene& s) {
         double p2x = tx, p2y = 150;
         thickC(r, p0x, p0y, p1x, p1y, 5.0, ROSE_LO, 55);
         thickC(r, p1x, p1y, p2x, p2y, 5.0, ROSE_LO, 55);
-        thickC(r, p0x, p0y, p1x, p1y, 2.0, GOLD, 120);
-        thickC(r, p1x, p1y, p2x, p2y, 2.0, GOLD, 120);
+        thickC(r, p0x, p0y, p1x, p1y, 2.0, FRAME, 105);
+        thickC(r, p1x, p1y, p2x, p2y, 2.0, FRAME, 105);
         thickC(r, p0x, p0y, p1x, p1y, 0.8, CYAN_HI, 140);
         thickC(r, p1x, p1y, p2x, p2y, 0.8, CYAN_HI, 140);
         for (int k = 0; k < 3; ++k) {
@@ -670,7 +657,7 @@ static inline void theme1A(Scene& s) {
             double qy = 290 + (150 - 290) * t;
             chevron(r, qx, qy, 12.0, -ch3::PI * 0.5, CYAN_HI, 150, 2.0);
         }
-        diamond(r, tx, 120, 5.0, 6.5, GOLD, 160);
+        diamond(r, tx, 120, 4.4, 5.8, FRAME_HI, 140);
         (void)mx; (void)turnY; (void)p0x;
     }
     // crash site (wreck at 333,466): scorch, gouges, shards
@@ -730,7 +717,7 @@ static inline void theme1B(Scene& s) {
     fillR(r, 715, 104, 1, 112, SILVER_LO, 50);
     ellRing(r, 400, 124, 46, 22, ROSE, 110, 1.6, 32);
     ellRing(r, 400, 124, 32, 15, CYAN, 100, 1.0, 24);
-    diamond(r, 400, 124, 6.0, 7.5, GOLD, 160);
+    diamond(r, 400, 124, 5.0, 6.4, FRAME_HI, 140);
     // tall mirror floor reflections (mirrors at 170,160 and 630,160)
     for (int side = 0; side < 2; ++side) {
         double mx = side ? 630 : 170;
@@ -742,7 +729,7 @@ static inline void theme1B(Scene& s) {
     fillR(r, 84, 520, 632, 1, ROSE_LO, 70);
     ellRing(r, 400, 512, 46, 22, ROSE, 110, 1.6, 32);
     ellRing(r, 400, 512, 32, 15, CYAN, 100, 1.0, 24);
-    diamond(r, 400, 512, 6.0, 7.5, GOLD, 160);
+    diamond(r, 400, 512, 5.0, 6.4, FRAME_HI, 140);
     // pit-edge chevrons along the chasm rims
     for (int k = 0; k < 7; ++k) {
         chevron(r, 100 + k * 34, 228, 9.0, ch3::PI * 0.5, CYAN, 70, 1.8);
@@ -757,170 +744,160 @@ static inline void theme1B(Scene& s) {
 
 static inline void theme1C(Scene& s) {
     SDL_Renderer* r = s.r;
-    // central gear-dais ring around (400,322)
+    // central gear-dais ring around (400,322) — cold pewter/steel engine motif
     const double cx = 400, cy = 322;
-    ellRing(r, cx, cy, 86, 60, ROSE_LO, 150, 2.2, 48);
-    ellRing(r, cx, cy, 78, 54, ROSE, 130, 1.0, 48);
-    ellRing(r, cx, cy, 62, 42, SILVER_LO, 100, 1.0, 40);
-    for (int k = 0; k < 20; ++k) {
-        double a = k * ch3::PI * 0.1 + s.anim * 0.004;
+    ellRing(r, cx, cy, 86, 60, FRAME_LO, 140, 2.0, 48);
+    ellRing(r, cx, cy, 76, 53, SILVER_LO, 90, 1.0, 44);
+    for (int k = 0; k < 12; ++k) {
+        double a = k * (ch3::PI / 6.0) + s.anim * 0.004;
         double r0 = 84, r1 = 94;
         lineC(r, cx + std::cos(a) * r0, cy + std::sin(a) * r0 * 0.7, cx + std::cos(a) * r1, cy + std::sin(a) * r1 * 0.7,
-              (k & 1) ? ROSE : GOLD, 120);
+              (k & 1) ? FRAME : CYAN_LO, 105);
     }
-    // rotating cyan arc ticks
-    for (int k = 0; k < 3; ++k) {
-        double a0 = s.anim * 0.012 + k * 2.094;
-        ellArc(r, cx, cy, 90, 62, a0, a0 + 0.8, CYAN_HI, 110, 1.2, 14);
+    // rotating cyan arc ticks (2)
+    for (int k = 0; k < 2; ++k) {
+        double a0 = s.anim * 0.012 + k * ch3::PI;
+        ellArc(r, cx, cy, 90, 62, a0, a0 + 0.8, CYAN_HI, 85, 1.2, 14);
     }
-    // chest landing circle at (682,354)
-    ellRing(r, 682, 354, 46, 28, ROSE, 110, 1.6, 32);
-    ellRing(r, 682, 354, 34, 20, GOLD, 80, 1.0, 24);
+    // chest landing circle at (682,354) — a real chest spawns here: amber landing (interactive)
+    ellRing(r, 682, 354, 46, 28, AMBER_LO, 105, 1.6, 32);
+    ellRing(r, 682, 354, 34, 20, AMBER, 75, 1.0, 24);
     for (int k = 0; k < 8; ++k) {
         double a = k * ch3::PI * 0.25;
-        lineC(r, 682 + std::cos(a) * 38, 354 + std::sin(a) * 22, 682 + std::cos(a) * 48, 354 + std::sin(a) * 30, GOLD, 90);
+        lineC(r, 682 + std::cos(a) * 38, 354 + std::sin(a) * 22, 682 + std::cos(a) * 48, 354 + std::sin(a) * 30, AMBER, 85);
     }
     // stair-base shadows / inlays
-    ellRing(r, 118, 452, 44, 22, SILVER_LO, 80, 1.2, 28);
-    ellRing(r, 682, 452, 44, 22, SILVER_LO, 80, 1.2, 28);
-    // corner statue-pair rings
-    ellRing(r, 148, 490, 34, 20, ROSE_LO, 110, 1.4, 28);
-    ellRing(r, 652, 490, 34, 20, ROSE_LO, 110, 1.4, 28);
-    // skid arcs in the lanes
-    for (int k = 0; k < 8; ++k) {
+    ellRing(r, 118, 452, 44, 22, SILVER_LO, 66, 1.2, 28);
+    ellRing(r, 682, 452, 44, 22, SILVER_LO, 66, 1.2, 28);
+    // corner statue-pair rings (2, faint)
+    ellRing(r, 148, 490, 34, 20, FRAME_LO, 90, 1.4, 28);
+    ellRing(r, 652, 490, 34, 20, FRAME_LO, 90, 1.4, 28);
+    // skid arcs in the lanes (4, subtle)
+    for (int k = 0; k < 4; ++k) {
         double x = 130 + k * 74 + 20 * phash01((unsigned)(k * 23 + 1));
         double y = 238 + (phash01((unsigned)(k * 41 + 3)) - 0.5) * 20;
         thickC(r, x, y, x + 22, y + 4, 2.0, INK, 55);
-        thickC(r, x + 3, y + 6, x + 26, y + 8, 1.4, ROSE_LO, 60);
+        thickC(r, x + 3, y + 6, x + 26, y + 8, 1.4, FRAME_LO, 55);
         double y2 = 400 + (phash01((unsigned)(k * 67 + 2)) - 0.5) * 34;
         double x2 = 150 + k * 68;
         thickC(r, x2, y2, x2 + 26, y2 + 3, 2.2, INK, 55);
     }
     // mirror sheen in the middle
-    quad(r, 120, 300, 300, 280, 320, 300, 140, 326, CYAN_HI, 8);
+    quad(r, 120, 300, 300, 280, 320, 300, 140, 326, CYAN_HI, 6);
 }
 
 static inline void theme1D(Scene& s) {
     SDL_Renderer* r = s.r;
     const double cx = 400, cy = 305;
     const double R = 156.0;
-    // octagon
-    for (int pass = 0; pass < 3; ++pass) {
-        double rr = R - pass * 7.0;
-        Col c = pass == 0 ? ROSE_LO : (pass == 1 ? ROSE : SILVER);
-        int a = pass == 0 ? 160 : (pass == 1 ? 120 : 90);
+    // octagon (2 passes: cold pewter outer + steel inner)
+    for (int pass = 0; pass < 2; ++pass) {
+        double rr = R - pass * 8.0;
+        Col c = pass == 0 ? FRAME_LO : SILVER_LO;
+        int a = pass == 0 ? 150 : 100;
         double px = cx + rr * std::cos(ch3::PI * 0.125 + 0.0), py = cy + rr * std::sin(ch3::PI * 0.125);
         for (int k = 1; k <= 8; ++k) {
             double a2 = ch3::PI * 0.125 + k * ch3::PI * 0.25;
             double nx = cx + rr * std::cos(a2), ny = cy + rr * std::sin(a2);
-            thickC(r, px, py, nx, ny, pass == 0 ? 2.4 : 1.2, c, a);
+            thickC(r, px, py, nx, ny, pass == 0 ? 2.2 : 1.2, c, a);
             px = nx; py = ny;
         }
     }
-    // 8-point rose star + inner rings
+    // 8-point silver star + inner ring (cold focal sigil; no gold)
     for (int k = 0; k < 8; ++k) {
         double a = ch3::PI * 0.125 + k * ch3::PI * 0.25;
         double r1 = (k & 1) ? 96.0 : 122.0;
         thickC(r, cx + std::cos(a) * 44, cy + std::sin(a) * 44, cx + std::cos(a) * r1, cy + std::sin(a) * r1,
-               2.4, (k & 1) ? GOLD : ROSE, 130);
-        lineC(r, cx + std::cos(a) * 44, cy + std::sin(a) * 44, cx + std::cos(a) * r1, cy + std::sin(a) * r1, CYAN_HI, 62);
-        diamond(r, cx + std::cos(a) * 108, cy + std::sin(a) * 108, 5.0, 6.0, (k & 1) ? GOLD_HI : ROSE_HI, 150);
+               2.0, (k & 1) ? SILVER : FRAME, 110);
+        lineC(r, cx + std::cos(a) * 44, cy + std::sin(a) * 44, cx + std::cos(a) * r1, cy + std::sin(a) * r1, CYAN_HI, 46);
+        diamond(r, cx + std::cos(a) * 108, cy + std::sin(a) * 108, 4.2, 5.2, (k & 1) ? FRAME_HI : CYAN_HI, 130);
     }
-    ellRing(r, cx, cy, 128, 128, SILVER, 80, 1.0, 64);
-    ellRing(r, cx, cy, 100, 100, CYAN, 70, 1.0, 56);
-    // rotating cyan arcs on the outer ring
-    for (int k = 0; k < 4; ++k) {
-        double a0 = s.anim * 0.008 + k * ch3::PI * 0.5;
-        ellArc(r, cx, cy, 138, 138, a0, a0 + 0.5, CYAN_HI, 120, 1.6, 14);
+    ellRing(r, cx, cy, 100, 100, CYAN, 56, 1.0, 56);
+    // rotating cyan arcs on the outer ring (2)
+    for (int k = 0; k < 2; ++k) {
+        double a0 = s.anim * 0.008 + k * ch3::PI;
+        ellArc(r, cx, cy, 138, 138, a0, a0 + 0.5, CYAN_HI, 85, 1.6, 14);
     }
-    // processional runners: south -> dais, and from the four side doors
+    // processional runners: south -> dais, and from the side doors (cold)
     struct Band { double x0, y0, x1, y1; };
-    const Band bands[5] = {
+    const Band bands[3] = {
         {376, 372, 424, 538}, {372, 360, 384, 538}, {416, 360, 428, 538},
-        {66, 196, 256, 214}, {66, 396, 256, 414}
     };
     for (int b = 0; b < 3; ++b) {
         const Band& q = bands[b];
-        fillR(r, (int)q.x0, (int)q.y0, (int)(q.x1 - q.x0), (int)(q.y1 - q.y0), Col{46, 22, 32}, b == 0 ? 150 : 110);
-        fillR(r, (int)q.x0, (int)q.y0, 1, (int)(q.y1 - q.y0), ROSE, 120);
-        fillR(r, (int)q.x1, (int)q.y0, 1, (int)(q.y1 - q.y0), ROSE, 120);
+        fillR(r, (int)q.x0, (int)q.y0, (int)(q.x1 - q.x0), (int)(q.y1 - q.y0), Col{20, 26, 38}, b == 0 ? 130 : 95);
+        fillR(r, (int)q.x0, (int)q.y0, 1, (int)(q.y1 - q.y0), FRAME_LO, 105);
+        fillR(r, (int)q.x1, (int)q.y0, 1, (int)(q.y1 - q.y0), FRAME_LO, 105);
     }
-    for (int k = 0; k < 4; ++k) {
-        diamond(r, 400, 386 + k * 34, 5.0, 6.0, GOLD, 130);
-        lineC(r, 400, 392 + k * 34, 400, 408 + k * 34, ROSE_LO, 120);
+    for (int k = 0; k < 3; ++k) {
+        diamond(r, 400, 388 + k * 44, 4.0, 4.8, FRAME_HI, 110);
+        lineC(r, 400, 394 + k * 44, 400, 410 + k * 44, FRAME_LO, 95);
     }
-    // side-door runners
+    // side-door runners (cold)
     for (int side = 0; side < 2; ++side) {
-        double x0 = side ? 544.0 : 66.0, x1 = side ? 734.0 : 256.0;
+        double x0 = side ? 560.0 : 66.0, x1 = side ? 734.0 : 240.0;
         for (int k = 0; k < 2; ++k) {
             double y = (k == 0) ? 197.0 : 397.0;
-            fillR(r, (int)x0, (int)y, (int)(x1 - x0), 16, Col{44, 22, 32}, 120);
-            fillR(r, (int)x0, (int)y, (int)(x1 - x0), 1, ROSE, 110);
-            fillR(r, (int)x0, (int)y + 15, (int)(x1 - x0), 1, ROSE, 110);
-            for (double xx = x0 + 18; xx < x1 - 10; xx += 34) diamond(r, xx, y + 8, 4.0, 5.0, GOLD, 120);
+            fillR(r, (int)x0, (int)y, (int)(x1 - x0), 14, Col{20, 26, 38}, 95);
+            fillR(r, (int)x0, (int)y, (int)(x1 - x0), 1, FRAME_LO, 95);
+            fillR(r, (int)x0, (int)y + 13, (int)(x1 - x0), 1, FRAME_LO, 95);
+            for (double xx = x0 + 20; xx < x1 - 12; xx += 44) diamond(r, xx, y + 7, 3.4, 4.2, FRAME_HI, 100);
         }
     }
-    // chandelier light pools
+    // chandelier light pools (cool, faint)
     const double chx[4] = {260, 540, 260, 540};
     const double chy[4] = {260, 260, 410, 410};
     for (int k = 0; k < 4; ++k) {
-        glow(r, chx[k], chy[k], 66, GOLD, 22, 0.9);
-        ellRing(r, chx[k], chy[k], 34, 22, SILVER_LO, 60, 1.0, 24);
+        glow(r, chx[k], chy[k], 58, CYAN, 12, 0.9);
+        ellRing(r, chx[k], chy[k], 32, 20, SILVER_LO, 46, 1.0, 24);
     }
-    // statue plinth rings
+    // statue plinth rings (2, faint)
     const double stx[4] = {130, 670, 130, 670};
     const double sty[4] = {180, 180, 460, 460};
-    for (int k = 0; k < 4; ++k) ellRing(r, stx[k], sty[k] + 22, 30, 15, ROSE_LO, 100, 1.4, 24);
+    for (int k = 0; k < 4; ++k) ellRing(r, stx[k], sty[k] + 22, 28, 14, FRAME_LO, 80, 1.4, 24);
 }
 
 static inline void theme1E(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
-    // prismatic light fan from the north mirror
-    tri(r, 400, 132, 130, 520, 240, 528, ROSE, 16);
-    tri(r, 400, 132, 240, 528, 360, 534, GOLD, 13);
-    tri(r, 400, 132, 360, 534, 450, 534, CYAN, 16);
-    tri(r, 400, 132, 450, 534, 570, 528, VIOLET, 15);
-    tri(r, 400, 132, 570, 528, 680, 516, ROSE, 13);
-    // caustic arcs under the six floating prism blocks
+    // restrained cool prism fan from the north mirror: ice -> violet -> cyan
+    tri(r, 400, 132, 170, 524, 300, 530, CYAN, 11);
+    tri(r, 400, 132, 300, 530, 420, 534, VIOLET, 10);
+    tri(r, 400, 132, 470, 530, 620, 522, Col{150, 190, 222}, 9);
+    // caustic arcs under the six floating prism blocks (2 layers, cool)
     const double bx[6] = {292, 400, 508, 292, 400, 508};
     const double by[6] = {281, 281, 281, 368, 368, 368};
     for (int k = 0; k < 6; ++k) {
-        for (int j = 0; j < 3; ++j) {
-            Col c = (j == 0) ? ROSE : ((j == 1) ? CYAN : VIOLET_HI);
-            ellArc(r, bx[k], by[k] + 34, 34 + j * 7, 12 + j * 2, 0.15, ch3::PI - 0.15, c, 80 - j * 14, 1.4, 20);
+        for (int j = 0; j < 2; ++j) {
+            Col c = (j == 0) ? CYAN : VIOLET_HI;
+            ellArc(r, bx[k], by[k] + 34, 34 + j * 8, 12 + j * 2, 0.15, ch3::PI - 0.15, c, 66 - j * 16, 1.4, 20);
         }
-        diamond(r, bx[k], by[k] + 46, 3.2, 4.0, CYAN_HI, 120);
+        diamond(r, bx[k], by[k] + 46, 2.8, 3.4, CYAN_HI, 105);
     }
-    // stairwell arcs rising from the south stair
-    for (int k = 0; k < 7; ++k) {
+    // stairwell arcs rising from the south stair (4, cool)
+    for (int k = 0; k < 4; ++k) {
         double ry = 70 + k * 44;
-        int a = 80 - k * 8;
-        ellArc(r, 400, 560, 170 + k * 28, ry, ch3::PI * 1.08, ch3::PI * 1.92, (k & 1) ? ROSE : SILVER, a, 1.4, 40);
+        int a = 62 - k * 8;
+        ellArc(r, 400, 560, 170 + k * 28, ry, ch3::PI * 1.08, ch3::PI * 1.92, (k & 1) ? SILVER_LO : FRAME_LO, a, 1.4, 40);
     }
-    // guide paths from the west / east doors to the centre
+    // guide paths from the west / east doors to the centre (thin cold lines + 2 chevrons)
     for (int side = 0; side < 2; ++side) {
-        double x0 = side ? 560.0 : 240.0;
-        double dir = side ? 1.0 : -1.0;
         for (int k = 0; k < 2; ++k) {
             double y = (k == 0) ? 203.0 : 407.0;
-            fillR(r, (int)(side ? 560 : 64), (int)y, 176, 1, ROSE, 100);
-            fillR(r, (int)(side ? 560 : 64), (int)y + 14, 176, 1, ROSE, 100);
-            for (int j = 0; j < 4; ++j) {
-                double xx = (side ? 580 : 244) + j * 34 * (side ? 1 : 1);
-                if (!side) xx = 244 - j * 34;
-                else xx = 580 + j * 34;
-                chevron(r, xx, y + 7, 9.0, side ? 0.0 : ch3::PI, CYAN_HI, 100, 1.8);
+            fillR(r, (int)(side ? 560 : 64), (int)y, 176, 1, FRAME_LO, 80);
+            fillR(r, (int)(side ? 560 : 64), (int)y + 14, 176, 1, FRAME_LO, 80);
+            for (int j = 0; j < 2; ++j) {
+                double xx = side ? (592 + j * 42) : (212 - j * 42);
+                chevron(r, xx, y + 7, 8.0, side ? 0.0 : ch3::PI, CYAN, 82, 1.8);
             }
         }
-        (void)x0; (void)dir;
     }
-    // drifting crystal glints
-    for (int k = 0; k < 14; ++k) {
+    // a few drifting crystal glints (4, cold; the prism blocks are the focal)
+    for (int k = 0; k < 4; ++k) {
         double hx = phash01((unsigned)(k * 37 + 3)), hy = phash01((unsigned)(k * 71 + 9));
         double x = 90 + hx * 620, y = 110 + hy * 420;
         double tw = 0.5 + 0.5 * std::sin(anim * 0.03 + k * 1.7);
-        if (tw > 0.3) star(r, x, y, 3.0 + 2.5 * tw, (k % 3 == 0) ? ROSE_HI : ((k % 3 == 1) ? CYAN_HI : VIOLET_HI), (int)(45 + 110 * tw));
+        if (tw > 0.45) star(r, x, y, 2.6 + 1.8 * tw, (k & 1) ? CYAN_HI : VIOLET_HI, (int)(34 + 70 * tw));
     }
 }
 
@@ -928,131 +905,120 @@ static inline void theme1F(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
     const double cx = 400, cy = 195;
-    // expanding echo ring
-    for (int k = 0; k < 3; ++k) {
-        double phase = std::fmod(anim * 0.012 + k * 0.333, 1.0);
+    // expanding echo ring (2)
+    for (int k = 0; k < 2; ++k) {
+        double phase = std::fmod(anim * 0.012 + k * 0.5, 1.0);
         double rr = 46 + phase * 150;
-        int a = (int)((1.0 - phase) * 105);
+        int a = (int)((1.0 - phase) * 88);
         ellRing(r, cx, cy + 20, rr, rr * 0.62, CYAN, a, 1.4, 48);
     }
-    // static echo rings
-    ellRing(r, cx, cy + 30, 88, 58, ROSE_LO, 100, 1.6, 48);
-    ellRing(r, cx, cy + 30, 66, 43, SILVER, 90, 1.0, 40);
-    ellRing(r, cx, cy + 30, 118, 76, CYAN, 58, 1.0, 56);
-    // rune petals around the altar base
-    for (int k = 0; k < 12; ++k) {
-        double a = k * ch3::PI / 6.0;
-        diamond(r, cx + std::cos(a) * 102, cy + 30 + std::sin(a) * 68, 3.6, 4.6, (k & 1) ? CYAN : GOLD, 120);
+    // static echo rings (2)
+    ellRing(r, cx, cy + 30, 88, 58, FRAME_LO, 95, 1.6, 48);
+    ellRing(r, cx, cy + 30, 118, 76, CYAN, 46, 1.0, 56);
+    // rune petals around the altar base (6, cold)
+    for (int k = 0; k < 6; ++k) {
+        double a = k * ch3::PI / 3.0 + 0.25;
+        diamond(r, cx + std::cos(a) * 102, cy + 30 + std::sin(a) * 68, 3.0, 3.8, (k & 1) ? CYAN : SILVER, 105);
     }
-    // wisp motes drifting around the altar
-    for (int k = 0; k < 12; ++k) {
-        double a = anim * 0.014 + k * (2.0 * ch3::PI / 12.0);
+    // wisp motes drifting around the altar (6, quiet)
+    for (int k = 0; k < 6; ++k) {
+        double a = anim * 0.014 + k * (2.0 * ch3::PI / 6.0);
         double rad = 74 + 16 * std::sin(k * 1.3 + anim * 0.025);
         double x = 400 + std::cos(a) * rad * 1.3, y = 260 + std::sin(a) * rad * 0.62;
-        glow(r, x, y, 9.0, CYAN, 80);
-        disc(r, x, y, 1.8, CYAN_HI, 190);
+        glow(r, x, y, 8.0, CYAN, 54);
+        disc(r, x, y, 1.6, CYAN_HI, 165);
     }
     // urn pedestal rings
     const double px[5] = {300, 500, 400, 300, 500};
     const double py[5] = {255, 255, 345, 440, 440};
     for (int k = 0; k < 5; ++k) {
-        ellRing(r, px[k], py[k] + 10, 23, 11, SILVER_LO, 110, 1.4, 24);
-        diamond(r, px[k], py[k] + 10, 3.0, 3.8, ROSE, 110);
+        ellRing(r, px[k], py[k] + 10, 23, 11, SILVER_LO, 86, 1.4, 24);
+        diamond(r, px[k], py[k] + 10, 2.6, 3.2, FRAME, 95);
     }
     // flanking arcs from the corner pillars
-    ellArc(r, 159, 149, 40, 40, 0.2, 1.7, SILVER_LO, 80, 1.2, 16);
-    ellArc(r, 641, 149, 40, 40, 1.4, 2.9, SILVER_LO, 80, 1.2, 16);
-    ellArc(r, 159, 469, 40, 40, -1.7, -0.2, SILVER_LO, 80, 1.2, 16);
-    ellArc(r, 641, 469, 40, 40, 0.2, 1.7, SILVER_LO, 80, 1.2, 16);
+    ellArc(r, 159, 149, 40, 40, 0.2, 1.7, SILVER_LO, 60, 1.2, 16);
+    ellArc(r, 641, 149, 40, 40, 1.4, 2.9, SILVER_LO, 60, 1.2, 16);
+    ellArc(r, 159, 469, 40, 40, -1.7, -0.2, SILVER_LO, 60, 1.2, 16);
+    ellArc(r, 641, 469, 40, 40, 0.2, 1.7, SILVER_LO, 60, 1.2, 16);
 }
 
 static inline void theme1G(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
-    // upper chart platform (x 300..660, y 84..250)
-    fillR(r, 300, 84, 360, 166, Col{20, 38, 56}, 120);
-    fillR(r, 300, 250, 360, 2, ROSE_LO, 200);
-    fillR(r, 300, 252, 360, 1, ROSE, 130);
-    for (int x = 310; x < 660; x += 14) fillR(r, x, 254, 2, 5, SILVER_LO, 110);
-    fillR(r, 300, 84, 2, 166, ROSE_LO, 150);
-    fillR(r, 658, 84, 2, 166, ROSE_LO, 150);
-    ellRing(r, 560, 168, 34, 18, GOLD, 130, 1.6, 28);
-    ellRing(r, 560, 168, 22, 12, CYAN, 110, 1.0, 20);
-    // star dust across the floor
-    for (int k = 0; k < 90; ++k) {
-        double hx = phash01((unsigned)(k * 53 + 7)), hy = phash01((unsigned)(k * 97 + 13));
-        double x = 80 + hx * 640, y = 120 + hy * 400;
-        double tw = 0.5 + 0.5 * std::sin(anim * 0.025 + k * 1.37);
-        int a = (int)(40 + 100 * tw);
-        fillR(r, (int)x, (int)y, (k % 7 == 0) ? 2 : 1, (k % 7 == 0) ? 2 : 1, (k % 3 == 0) ? GOLD_HI : ((k % 3 == 1) ? CYAN_HI : SILVER_HI), a);
-        if (k % 11 == 0) star(r, x, y, 3.5 + 2.0 * tw, CYAN_HI, (int)(50 + 90 * tw));
-    }
-    // orbital rings around the big star chart at (540,360)
-    ellRing(r, 540, 360, 164, 100, SILVER_LO, 85, 1.2, 60);
-    ellRing(r, 540, 360, 196, 122, CYAN_LO, 70, 1.0, 64);
-    ellArc(r, 540, 360, 180, 112, anim * 0.004, anim * 0.004 + 1.2, GOLD, 140, 1.6, 20);
-    ellArc(r, 540, 360, 180, 112, anim * 0.004 + ch3::PI, anim * 0.004 + ch3::PI + 1.2, GOLD, 140, 1.6, 20);
-    // small western constellation at (230, 330)
+    // upper chart platform (x 300..660, y 84..250) — cold slate landing
+    fillR(r, 300, 84, 360, 166, Col{13, 21, 33}, 130);
+    fillR(r, 300, 250, 360, 1, FRAME_LO, 180);
+    fillR(r, 300, 251, 360, 1, SILVER_LO, 95);
+    for (int x = 310; x < 660; x += 22) fillR(r, x, 253, 2, 4, FRAME_LO, 100);
+    fillR(r, 300, 84, 2, 166, FRAME_LO, 130);
+    fillR(r, 658, 84, 2, 166, FRAME_LO, 130);
+    ellRing(r, 560, 168, 34, 18, CYAN, 105, 1.6, 28);
+    ellRing(r, 560, 168, 22, 12, SILVER_LO, 85, 1.0, 20);
+    // (no floor-wide star dust: the chart inlays are the celestial content)
+    // orbital rings around the big star chart at (540,360) — one ring + one slow cold arc
+    ellRing(r, 540, 360, 164, 100, SILVER_LO, 62, 1.2, 60);
+    ellArc(r, 540, 360, 180, 112, anim * 0.004, anim * 0.004 + 1.1, CYAN, 100, 1.4, 20);
+    // small western constellation at (230, 330) — cold stars
     const double cx2[7] = {160, 195, 228, 270, 246, 214, 186};
     const double cy2[7] = {380, 330, 362, 320, 300, 286, 300};
-    for (int k = 0; k < 6; ++k) lineC(r, cx2[k], cy2[k], cx2[k + 1], cy2[k + 1], SILVER, 95);
+    for (int k = 0; k < 6; ++k) lineC(r, cx2[k], cy2[k], cx2[k + 1], cy2[k + 1], SILVER, 78);
     for (int k = 0; k < 7; ++k) {
         double tw = 0.5 + 0.5 * std::sin(anim * 0.03 + k * 1.9);
-        glow(r, cx2[k], cy2[k], 8, GOLD, (int)(60 + 60 * tw));
-        diamond(r, cx2[k], cy2[k], 2.6, 3.2, GOLD_HI, 200);
+        glow(r, cx2[k], cy2[k], 7, CYAN, (int)(22 + 26 * tw));
+        diamond(r, cx2[k], cy2[k], 2.4, 3.0, (k & 1) ? CYAN_HI : FRAME_HI, 180);
     }
-    ellRing(r, 218, 330, 78, 60, CYAN_LO, 80, 1.0, 36);
+    ellRing(r, 218, 330, 78, 60, CYAN_LO, 60, 1.0, 36);
     // astrolabe compass at top-left of the platform
-    ellRing(r, 350, 160, 30, 22, ROSE, 100, 1.2, 24);
-    for (int k = 0; k < 8; ++k) {
-        double a = k * ch3::PI * 0.25;
-        lineC(r, 350 + std::cos(a) * 8, 160 + std::sin(a) * 6, 350 + std::cos(a) * 28, 160 + std::sin(a) * 20, ROSE, 90);
+    ellRing(r, 350, 160, 30, 22, FRAME, 85, 1.2, 24);
+    for (int k = 0; k < 4; ++k) {
+        double a = k * ch3::PI * 0.5 + 0.25;
+        lineC(r, 350 + std::cos(a) * 8, 160 + std::sin(a) * 6, 350 + std::cos(a) * 28, 160 + std::sin(a) * 20, FRAME_LO, 85);
     }
     // suspended displays (drawn overhead): only a faint light pool reaches the floor
-    glow(r, 170, 250, 34, Col{186, 214, 224}, 30, 0.62);
-    glow(r, 690, 290, 34, Col{186, 214, 224}, 30, 0.62);
+    glow(r, 170, 250, 32, Col{160, 196, 214}, 20, 0.62);
+    glow(r, 690, 290, 32, Col{160, 196, 214}, 20, 0.62);
     // stair-base inlay
-    ellRing(r, 500, 278, 58, 18, ROSE_LO, 110, 1.6, 32);
+    ellRing(r, 500, 278, 58, 18, FRAME_LO, 100, 1.6, 32);
 }
 
 static inline void theme1H(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
     const double cx = 400, cy = 322;
-    // mirror-water ripples around the long mirror table
-    for (int k = 0; k < 4; ++k) {
-        double phase = std::fmod(anim * 0.009 + k * 0.25, 1.0);
+    // mirror-water ripples around the long mirror table (2)
+    for (int k = 0; k < 2; ++k) {
+        double phase = std::fmod(anim * 0.009 + k * 0.5, 1.0);
         double rx = 40 + phase * 150, ry = rx * 0.42;
-        int a = (int)((1.0 - phase) * 90);
+        int a = (int)((1.0 - phase) * 74);
         ellRing(r, cx, cy, rx, ry, CYAN, a, 1.3, 48);
     }
-    ellRing(r, cx, cy, 150, 62, SILVER_LO, 80, 1.2, 56);
-    ellRing(r, cx, cy, 172, 72, ROSE_LO, 70, 1.2, 60);
-    for (int k = 0; k < 10; ++k) {
-        double a = k * ch3::PI / 5.0 + 0.3;
-        diamond(r, cx + std::cos(a) * 160, cy + std::sin(a) * 67, 3.4, 4.2, (k & 1) ? CYAN : ROSE, 115);
+    ellRing(r, cx, cy, 150, 62, FRAME_LO, 75, 1.2, 56);
+    for (int k = 0; k < 6; ++k) {
+        double a = k * ch3::PI / 3.0 + 0.3;
+        diamond(r, cx + std::cos(a) * 160, cy + std::sin(a) * 67, 3.0, 3.8, (k & 1) ? CYAN : FRAME, 100);
     }
     // vertical reflection band from the north mirror
-    quad(r, 356, 150, 444, 150, 470, 360, 330, 360, CYAN, 12);
-    for (int k = 0; k < 5; ++k) fillR(r, 368 + k * 15, 154, 2, 180 - k * 12, CYAN_HI, 16);
-    // mirror water wave filigree
-    for (int k = 0; k < 6; ++k) {
-        double y = 340 + k * 20;
+    quad(r, 356, 150, 444, 150, 470, 360, 330, 360, CYAN, 9);
+    for (int k = 0; k < 3; ++k) fillR(r, 372 + k * 22, 154, 2, 176 - k * 14, CYAN_HI, 12);
+    // mirror water wave filigree (3 rows, quiet)
+    for (int k = 0; k < 3; ++k) {
+        double y = 344 + k * 30;
         for (double x = 120; x < 690; x += 22) {
             double yy = y + std::sin(x * 0.05 + k * 1.1 + anim * 0.02) * 3.0;
-            lineC(r, x, yy, x + 14, yy + std::sin((x + 14) * 0.05 + k * 1.1 + anim * 0.02) * 3.0, SILVER_LO, 34);
+            lineC(r, x, yy, x + 14, yy + std::sin((x + 14) * 0.05 + k * 1.1 + anim * 0.02) * 3.0, SILVER_LO, 24);
         }
     }
     // echo tile inlay around (620, 434) is drawn flush by drawTelepathyTile
     // south corridor guard rails flanking the big-key stair
-    thickC(r, 356, 472, 356, 538, 3.0, ROSE_LO, 140);
-    thickC(r, 444, 472, 444, 538, 3.0, ROSE_LO, 140);
-    thickC(r, 356, 472, 356, 538, 1.0, ROSE, 130);
-    thickC(r, 444, 472, 444, 538, 1.0, ROSE, 130);
+    thickC(r, 356, 472, 356, 538, 2.4, FRAME_LO, 130);
+    thickC(r, 444, 472, 444, 538, 2.4, FRAME_LO, 130);
+    thickC(r, 356, 472, 356, 538, 1.0, FRAME, 100);
+    thickC(r, 444, 472, 444, 538, 1.0, FRAME, 100);
     // side block shadows are cast by drawSolidShadows; 1H pillars are wall pilasters.
-    // faint big-key emblem before the south door (structure inlay: rose/silver, not gold)
-    ellRing(r, 400, 516, 28, 14, ROSE_LO, 110, 1.4, 24);
-    diamond(r, 400, 516, 5.0, 6.5, ROSE, 130);
+    // faint lock emblem before the big-key south door (cold structure inlay; the
+    // door lock itself carries the amber interactive signal)
+    ellRing(r, 400, 516, 28, 14, FRAME_LO, 105, 1.4, 24);
+    diamond(r, 400, 516, 4.4, 5.6, FRAME, 115);
 }
 
 static inline void theme1J(Scene& s) {
@@ -1061,49 +1027,46 @@ static inline void theme1J(Scene& s) {
     const bool active = s.rs->ambushStarted && !s.rs->cleared;
     const double acx = 336.0, acy = 322.0;   // altar at (336,322) per room def
     // dark violet wash
-    quad(r, FX0, FY0, FX1, FY0, FX1, FY1, FX0, FY1, VIOLET_LO, 34);
-    quad(r, 120, 300, 320, 100, 420, 100, 220, 300, INK, 60);
-    // cracks radiating from the altar
-    for (int k = 0; k < 12; ++k) {
-        double a = k * (2.0 * ch3::PI / 12.0) + 0.17;
-        crackLine(r, acx + std::cos(a) * 50, acy + std::sin(a) * 32, a, 130 + 90 * phash01((unsigned)(k * 23 + 3)), k + 5,
-                  SILVER_LO, 105, 1.0, 6);
-        if (k % 2 == 0) crackLine(r, acx + std::cos(a) * 50, acy + std::sin(a) * 32, a, 120, k + 55, VIOLET_HI, 70, 1.0, 5);
-    }
-    // ritual ring under the altar
-    ellRing(r, acx, acy, 126, 86, (active ? CRIMSON : VIOLET), 120, 2.2, 56);
-    ellRing(r, acx, acy, 112, 76, ROSE_LO, 95, 1.2, 52);
-    ellRing(r, acx, acy, 64, 44, SILVER, 90, 1.2, 36);
+    quad(r, FX0, FY0, FX1, FY0, FX1, FY1, FX0, FY1, VIOLET_LO, 30);
+    quad(r, 120, 300, 320, 100, 420, 100, 220, 300, INK, 54);
+    // cracks radiating from the altar (8)
     for (int k = 0; k < 8; ++k) {
-        double a = k * ch3::PI * 0.25 + 0.2;
+        double a = k * (2.0 * ch3::PI / 8.0) + 0.17;
+        crackLine(r, acx + std::cos(a) * 50, acy + std::sin(a) * 32, a, 120 + 80 * phash01((unsigned)(k * 23 + 3)), k + 5,
+                  SILVER_LO, 92, 1.0, 6);
+        if (k % 2 == 0) crackLine(r, acx + std::cos(a) * 50, acy + std::sin(a) * 32, a, 110, k + 55, VIOLET_HI, 58, 1.0, 5);
+    }
+    // ritual ring under the altar (2 rings: violet/echo -> crimson when ambush live)
+    ellRing(r, acx, acy, 126, 86, (active ? CRIMSON : VIOLET), 112, 2.0, 56);
+    ellRing(r, acx, acy, 64, 44, SILVER_LO, 84, 1.2, 36);
+    for (int k = 0; k < 6; ++k) {
+        double a = k * (ch3::PI / 3.0) + 0.2;
         double x = acx + std::cos(a) * 118, y = acy + std::sin(a) * 80;
         double p = 0.5 + 0.5 * std::sin(anim * 0.07 + k * 1.3);
-        diamond(r, x, y, 5.0, 6.2, (active ? CRIMSON_HI : VIOLET_HI), (int)(110 + 90 * (active ? p : 0.2)));
-        if (active) glow(r, x, y, 14, CRIMSON, (int)(70 + 60 * p));
+        diamond(r, x, y, 4.2, 5.2, (active ? CRIMSON_HI : VIOLET_HI), (int)(95 + 80 * (active ? p : 0.2)));
+        if (active) glow(r, x, y, 12, CRIMSON, (int)(54 + 48 * p));
     }
-    // broken mirror facets
-    for (int k = 0; k < 5; ++k) {
+    // broken mirror facets (3)
+    for (int k = 0; k < 3; ++k) {
         double hx = phash01((unsigned)(k * 47 + 5)), hy = phash01((unsigned)(k * 71 + 3));
         double x = 130 + hx * 540, y = 150 + hy * 340;
         if (x > 220 && x < 470 && y > 230 && y < 400) continue;
         double sz = 12 + 14 * phash01((unsigned)(k * 13 + 1));
-        tri(r, x, y - sz, x + sz * 0.8, y + sz * 0.5, x - sz * 0.7, y + sz * 0.3, Col{42, 58, 82}, 110);
-        lineC(r, x, y - sz, x + sz * 0.8, y + sz * 0.5, SILVER, 90);
-        lineC(r, x - sz * 0.7, y + sz * 0.3, x, y - sz, VIOLET_HI, 70);
+        tri(r, x, y - sz, x + sz * 0.8, y + sz * 0.5, x - sz * 0.7, y + sz * 0.3, Col{34, 46, 68}, 95);
+        lineC(r, x, y - sz, x + sz * 0.8, y + sz * 0.5, SILVER, 75);
+        lineC(r, x - sz * 0.7, y + sz * 0.3, x, y - sz, VIOLET_HI, 58);
     }
     // pot rings
     const double px[4] = {180, 620, 180, 620};
     const double py[4] = {195, 195, 445, 445};
-    for (int k = 0; k < 4; ++k) ellRing(r, px[k], py[k] + 10, 23, 11, VIOLET_LO, 140, 1.4, 24);
-    // bone plinth ellipses
-    ellRing(r, 180, 470, 40, 20, SILVER_LO, 80, 1.2, 28);
-    ellRing(r, 620, 470, 40, 20, SILVER_LO, 80, 1.2, 28);
-    ellRing(r, 620, 320, 34, 17, SILVER_LO, 70, 1.2, 24);
-    ellRing(r, 180, 320, 34, 17, SILVER_LO, 70, 1.2, 24);
+    for (int k = 0; k < 4; ++k) ellRing(r, px[k], py[k] + 10, 23, 11, VIOLET_LO, 120, 1.4, 24);
+    // bone plinth ellipses (2)
+    ellRing(r, 180, 470, 40, 20, SILVER_LO, 66, 1.2, 28);
+    ellRing(r, 620, 470, 40, 20, SILVER_LO, 66, 1.2, 28);
     // corner shadows
     for (int c = 0; c < 4; ++c) {
         double x = (c & 1) ? 740 : 60, y = (c & 2) ? 536 : 88;
-        glow(r, x, y, 110, INK, 80);
+        glow(r, x, y, 110, INK, 74);
     }
 }
 
@@ -1111,29 +1074,27 @@ static inline void theme1K(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
     const double cx = 400, cy = 330;
-    // astrolabe: outer rings + degree ticks
-    ellRing(r, cx, cy, 152, 118, ROSE_LO, 160, 2.6, 72);
-    ellRing(r, cx, cy, 144, 111, ROSE, 130, 1.0, 72);
-    ellRing(r, cx, cy, 128, 98, SILVER, 95, 1.2, 64);
-    for (int k = 0; k < 36; ++k) {
-        double a = k * (2.0 * ch3::PI / 36.0);
-        double len = (k % 3 == 0) ? 12.0 : 6.0;
+    // astrolabe: 2 outer rings + 24 degree ticks (cold; no gold)
+    ellRing(r, cx, cy, 152, 118, FRAME_LO, 145, 2.4, 72);
+    ellRing(r, cx, cy, 132, 102, SILVER_LO, 90, 1.2, 64);
+    for (int k = 0; k < 24; ++k) {
+        double a = k * (2.0 * ch3::PI / 24.0);
+        double len = (k % 3 == 0) ? 11.0 : 5.5;
         lineC(r, cx + std::cos(a) * 131, cy + std::sin(a) * 100, cx + std::cos(a) * (131 + len), cy + std::sin(a) * (100 + len * 0.78),
-              (k % 3 == 0) ? GOLD : SILVER_LO, 120);
+              (k % 3 == 0) ? CYAN : SILVER_LO, 105);
     }
-    // orbit ellipses
-    ellRing(r, cx, cy, 176, 64, CYAN_LO, 80, 1.2, 64);
-    ellRing(r, cx, cy, 92, 142, VIOLET_LO, 80, 1.2, 64);
-    // rotating zodiac ring: 12 diamonds + connecting ring
-    ellRing(r, cx, cy, 112, 86, GOLD_LO, 75, 1.0, 56);
-    for (int k = 0; k < 12; ++k) {
-        double a = anim * 0.006 + k * (ch3::PI / 6.0);
+    // orbit ellipse (1)
+    ellRing(r, cx, cy, 176, 64, CYAN_LO, 66, 1.2, 64);
+    // rotating zodiac ring: 8 cold diamonds + subtle ring
+    ellRing(r, cx, cy, 112, 86, FRAME_LO, 66, 1.0, 56);
+    for (int k = 0; k < 8; ++k) {
+        double a = anim * 0.006 + k * (ch3::PI / 4.0);
         double x = cx + std::cos(a) * 112, y = cy + std::sin(a) * 86;
         double p = 0.5 + 0.5 * std::sin(anim * 0.04 + k * 1.1);
-        diamond(r, x, y, 5.0, 6.0, (k & 1) ? CYAN_HI : GOLD_HI, (int)(130 + 70 * p));
-        lineC(r, cx + std::cos(a) * 96, cy + std::sin(a) * 74, x, y, GOLD, 70);
+        diamond(r, x, y, 4.2, 5.0, (k & 1) ? CYAN_HI : FRAME_HI, (int)(110 + 60 * p));
+        lineC(r, cx + std::cos(a) * 96, cy + std::sin(a) * 74, x, y, FRAME_LO, 65);
     }
-    // 8-point compass rose
+    // 8-point compass rose (cold silver/steel; the compass is a structure relic)
     for (int k = 0; k < 8; ++k) {
         double a = -ch3::PI * 0.5 + k * ch3::PI * 0.25;
         double r1 = (k & 1) ? 66.0 : 96.0;
@@ -1141,79 +1102,79 @@ static inline void theme1K(Scene& s) {
         tri(r, cx + std::cos(a) * r1, cy + std::sin(a) * r1,
             cx + std::cos(a + w) * 30, cy + std::sin(a + w) * 30,
             cx + std::cos(a - w) * 30, cy + std::sin(a - w) * 30,
-            (k & 1) ? ROSE : GOLD, (k & 1) ? 95 : 130);
-        lineC(r, cx + std::cos(a) * 22, cy + std::sin(a) * 22, cx + std::cos(a) * r1, cy + std::sin(a) * r1, CYAN_HI, 90);
+            (k & 1) ? FRAME_LO : SILVER, (k & 1) ? 82 : 105);
+        lineC(r, cx + std::cos(a) * 22, cy + std::sin(a) * 22, cx + std::cos(a) * r1, cy + std::sin(a) * r1, CYAN_HI, 68);
     }
     // slowly turning needles
     for (int k = 0; k < 2; ++k) {
         double a = anim * 0.004 * (k == 0 ? 1.0 : -1.6) + k * 0.8;
-        thickC(r, cx - std::cos(a) * 58, cy - std::sin(a) * 58, cx + std::cos(a) * 58, cy + std::sin(a) * 58, 2.4,
-               k == 0 ? CYAN_HI : ROSE_HI, 150);
-        diamond(r, cx + std::cos(a) * 58, cy + std::sin(a) * 58, 4.5, 5.5, WHITE, 180);
+        thickC(r, cx - std::cos(a) * 58, cy - std::sin(a) * 58, cx + std::cos(a) * 58, cy + std::sin(a) * 58, 2.0,
+               k == 0 ? CYAN_HI : FRAME_HI, 130);
+        diamond(r, cx + std::cos(a) * 58, cy + std::sin(a) * 58, 4.0, 5.0, WHITE, 160);
     }
-    ellRing(r, cx, cy, 42, 34, ROSE, 140, 2.0, 32);
-    ellRing(r, cx, cy, 30, 24, SILVER, 110, 1.0, 24);
-    disc(r, cx, cy, 8, GOLD_LO, 160);
-    disc(r, cx, cy, 4, GOLD_HI, 220);
-    // moon phases ring
-    for (int k = 0; k < 8; ++k) {
-        double a = k * ch3::PI * 0.25 + 0.35;
+    ellRing(r, cx, cy, 42, 34, FRAME, 125, 2.0, 32);
+    ellRing(r, cx, cy, 30, 24, SILVER_LO, 95, 1.0, 24);
+    disc(r, cx, cy, 8, Col{22, 34, 48}, 180);
+    disc(r, cx, cy, 4, CYAN_HI, 210);
+    // moon phases ring (4)
+    for (int k = 0; k < 4; ++k) {
+        double a = k * ch3::PI * 0.5 + 0.35;
         double x = cx + std::cos(a) * 72, y = cy + std::sin(a) * 56;
-        disc(r, x, y, 5.0, (k < 4) ? SILVER_HI : SILVER_LO, 120);
-        disc(r, x + ((k % 4) < 2 ? 1.8 : -1.8), y, 4.2, GLASS_M, 170);
+        disc(r, x, y, 4.6, (k < 2) ? SILVER_HI : SILVER_LO, 110);
+        disc(r, x + ((k % 2) == 0 ? 1.6 : -1.6), y, 3.8, GLASS_D, 175);
     }
-    // rays toward the chest dais at the north
-    for (int k = -2; k <= 2; ++k) {
+    // rays toward the chest dais at the north (3, cold)
+    for (int k = -1; k <= 1; ++k) {
         double x0 = cx + k * 26, y0 = cy - 118;
-        lineC(r, x0, y0, 400 + k * 11, 150, GOLD, 80);
+        lineC(r, x0, y0, 400 + k * 11, 150, FRAME_LO, 72);
     }
     // suspended displays (overhead): faint floor light pools only
-    glow(r, 150, 340, 34, Col{186, 214, 224}, 30, 0.62);
-    glow(r, 650, 340, 34, Col{186, 214, 224}, 30, 0.62);
+    glow(r, 150, 340, 32, Col{160, 196, 214}, 20, 0.62);
+    glow(r, 650, 340, 32, Col{160, 196, 214}, 20, 0.62);
     // stair threshold
-    ellArc(r, 400, 560, 82, 40, ch3::PI * 1.12, ch3::PI * 1.88, ROSE_LO, 130, 1.8, 28);
-    ellArc(r, 400, 560, 68, 32, ch3::PI * 1.12, ch3::PI * 1.88, CYAN, 100, 1.2, 24);
-    // corner pillar rings
+    ellArc(r, 400, 560, 82, 40, ch3::PI * 1.12, ch3::PI * 1.88, FRAME_LO, 115, 1.8, 28);
+    ellArc(r, 400, 560, 68, 32, ch3::PI * 1.12, ch3::PI * 1.88, CYAN, 86, 1.2, 24);
+    // corner pillar rings (2)
     const double qx[4] = {237, 563, 237, 563};
     const double qy[4] = {257, 257, 417, 417};
-    for (int k = 0; k < 4; ++k) ellRing(r, qx[k], qy[k], 30, 24, SILVER_LO, 90, 1.2, 24);
+    for (int k = 0; k < 2; ++k) ellRing(r, qx[k], qy[k], 28, 22, SILVER_LO, 72, 1.2, 24);
 }
 
 static inline void theme1L(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
     // dark gallery: cracked mirror floor, faint sheen, gallery inlay
-    quad(r, FX0, FY0, FX1, FY0, FX1, FY1, FX0, FY1, Col{8, 12, 28}, 80);
-    // big central crack web
-    for (int k = 0; k < 10; ++k) {
-        double a = k * (2.0 * ch3::PI / 10.0) + 0.28;
-        crackLine(r, 400 + std::cos(a) * 48, 305 + std::sin(a) * 26, a, 120 + 80 * phash01((unsigned)(k * 29 + 2)), k + 9,
-                  SILVER_LO, 105, 1.0, 6);
-        if (k % 3 == 0) crackLine(r, 400, 305, a, 170, k + 77, CYAN, 60, 1.0, 7);
+    quad(r, FX0, FY0, FX1, FY0, FX1, FY1, FX0, FY1, Col{8, 11, 24}, 72);
+    // big central crack web (7 main cracks)
+    for (int k = 0; k < 7; ++k) {
+        double a = k * (2.0 * ch3::PI / 7.0) + 0.28;
+        crackLine(r, 400 + std::cos(a) * 48, 305 + std::sin(a) * 26, a, 110 + 70 * phash01((unsigned)(k * 29 + 2)), k + 9,
+                  SILVER_LO, 92, 1.0, 6);
+        if (k % 3 == 0) crackLine(r, 400, 305, a, 160, k + 77, CYAN, 50, 1.0, 7);
     }
     // mosaic mirror pool (variant 4 drawn separately) — ripple rings
-    for (int k = 0; k < 3; ++k) {
-        double ph = std::fmod(anim * 0.008 + k * 0.33, 1.0);
-        ellRing(r, 400, 302, 54 + ph * 90, 26 + ph * 44, CYAN, (int)((1 - ph) * 70), 1.2, 44);
+    for (int k = 0; k < 2; ++k) {
+        double ph = std::fmod(anim * 0.008 + k * 0.5, 1.0);
+        ellRing(r, 400, 302, 54 + ph * 90, 26 + ph * 44, CYAN, (int)((1 - ph) * 56), 1.2, 44);
     }
-    ellRing(r, 400, 302, 104, 52, ROSE_LO, 105, 1.6, 48);
-    ellRing(r, 400, 302, 92, 46, SILVER_LO, 95, 1.0, 44);
+    ellRing(r, 400, 302, 104, 52, FRAME_LO, 92, 1.6, 48);
+    ellRing(r, 400, 302, 92, 46, SILVER_LO, 80, 1.0, 44);
     // side floor mirror pools (150/650,430) are drawn flush by drawFloorMirrorPools;
-    // only a few cold glints remain on the inlaid glass around them.
+    // two cold glints remain on the inlaid glass around them.
     for (int side = 0; side < 2; ++side) {
         double mx = side ? 650 : 150;
-        for (int k = 0; k < 3; ++k) {
+        for (int k = 0; k < 1; ++k) {
             double tw = 0.5 + 0.5 * std::sin(anim * 0.03 + k * 2.1 + side);
-            star(r, mx - 38 + k * 38, 396 + k * 7, 3.0 + 2.0 * tw, CYAN_HI, (int)(40 + 80 * tw));
+            star(r, mx - 38 + k * 38, 396 + k * 7, 2.6 + 1.6 * tw, CYAN_HI, (int)(32 + 60 * tw));
         }
     }
     // moon shafts from above
-    quad(r, 280, 100, 360, 100, 330, 460, 240, 460, CYAN, 8);
-    quad(r, 470, 100, 540, 100, 600, 440, 520, 440, VIOLET_HI, 7);
-    // pillar rings & side edges
+    quad(r, 280, 100, 360, 100, 330, 460, 240, 460, CYAN, 6);
+    quad(r, 470, 100, 540, 100, 600, 440, 520, 440, VIOLET_HI, 5);
+    // pillar rings & side edges (2)
     const double qx[4] = {258, 542, 258, 542};
     const double qy[4] = {218, 218, 438, 438};
-    for (int k = 0; k < 4; ++k) ellRing(r, qx[k], qy[k], 30, 24, SILVER_LO, 95, 1.2, 24);
+    for (int k = 0; k < 2; ++k) ellRing(r, qx[k], qy[k], 28, 22, SILVER_LO, 72, 1.2, 24);
     // dark corner shading
     glow(r, 70, 100, 140, INK, 110);
     glow(r, 730, 100, 140, INK, 110);
@@ -1224,47 +1185,44 @@ static inline void theme1L(Scene& s) {
 static inline void theme1M(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
-    // long runner from the west door through the centre
-    fillR(r, 64, 282, 552, 36, Col{42, 24, 34}, 150);
-    fillR(r, 64, 282, 552, 2, ROSE, 130);
-    fillR(r, 64, 316, 552, 2, ROSE, 130);
-    fillR(r, 64, 285, 552, 1, GOLD_LO, 120);
-    fillR(r, 64, 314, 552, 1, GOLD_LO, 120);
-    for (double x = 90; x < 600; x += 42) {
-        diamond(r, x, 300, 5.0, 6.5, GOLD, 125);
-        lineC(r, x + 10, 300, x + 28, 300, ROSE_LO, 90);
+    // long runner from the west door through the centre (cold pewter, no gold)
+    fillR(r, 64, 282, 552, 36, Col{17, 22, 34}, 130);
+    fillR(r, 64, 282, 552, 1, FRAME_LO, 130);
+    fillR(r, 64, 317, 552, 1, FRAME_LO, 130);
+    for (double x = 90; x < 600; x += 84) {
+        diamond(r, x, 300, 4.4, 5.6, FRAME_HI, 105);
+        lineC(r, x + 12, 300, x + 34, 300, FRAME_LO, 75);
     }
     // vertical cross runner
-    fillR(r, 386, 190, 28, 300, Col{36, 24, 38}, 120);
-    fillR(r, 386, 190, 2, 300, ROSE, 100);
-    fillR(r, 412, 190, 2, 300, ROSE, 100);
-    // urn niches for the 8 pots
+    fillR(r, 386, 190, 28, 300, Col{16, 20, 32}, 105);
+    fillR(r, 386, 190, 1, 300, FRAME_LO, 100);
+    fillR(r, 413, 190, 1, 300, FRAME_LO, 100);
+    // urn niches for the 8 pots (cold rings; the switch/key urn tells are on the urn itself)
     for (size_t i = 0; i < s.rd().pots.size(); ++i) {
         double x = s.rd().pots[i].x, y = s.rd().pots[i].y;
         fillR(r, (int)(x - 27), (int)(y + 8), 54, 12, INK, 70);
-        ellRing(r, x, y + 12, 25, 11, SILVER_LO, 130, 1.4, 26);
-        ellRing(r, x, y + 12, 19, 8, ROSE_LO, 110, 1.0, 22);
-        diamond(r, x, y + 12, 3.0, 3.8, ROSE, 120);
+        ellRing(r, x, y + 12, 25, 11, SILVER_LO, 105, 1.4, 26);
+        diamond(r, x, y + 12, 2.6, 3.2, FRAME, 100);
     }
     // top shelf shadow + cool glass flasks along the shelf (no warm flame on a solid)
     for (int i = 0; i < 10; ++i) fillR(r, 300, 166 + i, 200, 1, INK, (int)(80 * (1 - i / 10.0)));
     for (int k = 0; k < 5; ++k) {
         double x = 320 + k * 40;
         double f = 0.5 + 0.5 * std::sin(anim * 0.1 + k * 1.4);
-        ellipseC(r, x, 176, 5.0, 6.4, Col{30, 62, 78}, 245);
-        fillR(r, (int)x - 3, 167, 6, 4, Col{40, 82, 98}, 240);
-        fillR(r, (int)x - 3, 167, 6, 1, KEYLIGHT, 180);
-        fillR(r, (int)x - 3, 168, 1, 9, SILVER_HI, 150);
-        diamond(r, x, 174, 2.6, 3.2, (k & 1) ? CYAN_HI : ROSE_HI, (int)(150 + 60 * f));
-        glow(r, x, 172, 11, CYAN, (int)(26 + 20 * f), 0.8);
+        ellipseC(r, x, 176, 5.0, 6.4, Col{28, 56, 70}, 240);
+        fillR(r, (int)x - 3, 167, 6, 4, Col{36, 74, 90}, 235);
+        fillR(r, (int)x - 3, 167, 6, 1, KEYLIGHT, 165);
+        fillR(r, (int)x - 3, 168, 1, 9, SILVER_HI, 130);
+        diamond(r, x, 174, 2.4, 3.0, (k & 1) ? CYAN_HI : FRAME_HI, (int)(130 + 50 * f));
+        glow(r, x, 172, 10, CYAN, (int)(18 + 14 * f), 0.8);
     }
     // suspended displays (overhead): faint floor light pools only
-    glow(r, 170, 330, 34, Col{186, 214, 224}, 30, 0.62);
-    glow(r, 630, 330, 34, Col{186, 214, 224}, 30, 0.62);
-    // corner pillar rings
+    glow(r, 170, 330, 32, Col{160, 196, 214}, 20, 0.62);
+    glow(r, 630, 330, 32, Col{160, 196, 214}, 20, 0.62);
+    // corner pillar rings (2)
     const double qx[4] = {168, 632, 168, 632};
     const double qy[4] = {168, 168, 468, 468};
-    for (int k = 0; k < 4; ++k) ellRing(r, qx[k], qy[k], 28, 22, SILVER_LO, 90, 1.2, 24);
+    for (int k = 0; k < 2; ++k) ellRing(r, qx[k], qy[k], 26, 20, SILVER_LO, 70, 1.2, 24);
     // ambient dark corners
     glow(r, 70, 100, 140, INK, 110);
     glow(r, 730, 100, 140, INK, 110);
@@ -1277,24 +1235,26 @@ static inline void theme1N(Scene& s) {
     const int anim = s.anim;
     const bool cleared = s.rs->cleared;
     const bool dropped = s.rs->chestDropped;
+    const bool ready = cleared && !dropped;     // vault ready: the ONLY amber state
     const double cx = 400, cy = 300;
-    // vault lock rings around the empty tile
-    ellRing(r, cx, cy, 116, 86, ROSE_LO, 165, 2.6, 64);
-    ellRing(r, cx, cy, 106, 78, ROSE, 130, 1.0, 60);
-    ellRing(r, cx, cy, 92, 68, SILVER, 100, 1.2, 56);
-    ellRing(r, cx, cy, 70, 52, GOLD_LO, 110, 1.4, 48);
-    for (int k = 0; k < 12; ++k) {
-        double a = k * (ch3::PI / 6.0) + 0.13;
+    // vault lock rings around the empty tile (2 cold + 1 state ring)
+    ellRing(r, cx, cy, 116, 86, FRAME_LO, 155, 2.4, 64);
+    ellRing(r, cx, cy, 92, 68, SILVER_LO, 90, 1.2, 56);
+    ellRing(r, cx, cy, 70, 52, ready ? GOLD_LO : (cleared ? SILVER_LO : VIOLET_LO), ready ? 110 : 85, 1.4, 48);
+    for (int k = 0; k < 6; ++k) {
+        double a = k * (ch3::PI / 3.0) + 0.13;
         double x = cx + std::cos(a) * 104, y = cy + std::sin(a) * 78;
-        diamond(r, x, y, 4.4, 5.4, (k % 3 == 0) ? GOLD : ((k % 3 == 1) ? ROSE : CYAN), 140);
-        lineC(r, cx + std::cos(a) * 74, cy + std::sin(a) * 54, x, y, ROSE_LO, 95);
+        diamond(r, x, y, 3.8, 4.8, (k & 1) ? FRAME : CYAN, 120);
+        lineC(r, cx + std::cos(a) * 74, cy + std::sin(a) * 54, x, y, FRAME_LO, 85);
     }
-    // four cardinal lock emblems
+    // four cardinal lock emblems: cold/violet until cleared, amber ONLY when ready
     for (int k = 0; k < 4; ++k) {
         double a = k * ch3::PI * 0.5;
         double x = cx + std::cos(a) * 92, y = cy + std::sin(a) * 68;
-        ellRing(r, x, y, 13, 13, GOLD, 140, 1.6, 20);
-        keyhole(r, x, y - 1, 6.0, GOLD_HI, 150);
+        Col ringC = ready ? GOLD : (cleared ? SILVER_LO : VIOLET_LO);
+        Col keyC  = ready ? GOLD_HI : (cleared ? FRAME : VIOLET_HI);
+        ellRing(r, x, y, 13, 13, ringC, ready ? 170 : 120, 1.6, 20);
+        keyhole(r, x, y - 1, 6.0, keyC, ready ? 200 : 120);
     }
     // centre socket: state-dependent glow
     double pulse = 0.5 + 0.5 * std::sin(anim * 0.09);
@@ -1304,38 +1264,38 @@ static inline void theme1N(Scene& s) {
         disc(r, cx, cy, 18, Col{10, 12, 24}, 220);
         eyeGlyph(r, cx, cy, 18, 12, VIOLET, VIOLET_HI, 140);
     } else if (!dropped) {
-        glow(r, cx, cy, 56, GOLD, (int)(80 + 70 * pulse), 0.8);
-        ellRing(r, cx, cy, 36, 28, GOLD_HI, (int)(190 + 60 * pulse), 2.6, 36);
-        ellRing(r, cx, cy, 28, 22, WHITE, (int)(150 + 60 * pulse), 1.6, 28);
-        disc(r, cx, cy, 16, GOLD, (int)(160 + 60 * pulse));
-        diamond(r, cx, cy, 10, 13, GOLD_HI, (int)(210 + 40 * pulse));
+        glow(r, cx, cy, 54, GOLD, (int)(72 + 60 * pulse), 0.8);
+        ellRing(r, cx, cy, 36, 28, GOLD_HI, (int)(185 + 55 * pulse), 2.6, 36);
+        ellRing(r, cx, cy, 28, 22, WHITE, (int)(140 + 55 * pulse), 1.6, 28);
+        disc(r, cx, cy, 16, GOLD, (int)(150 + 55 * pulse));
+        diamond(r, cx, cy, 10, 13, GOLD_HI, (int)(205 + 40 * pulse));
         keyhole(r, cx, cy - 1, 9.0, INK, 200);
-        for (int k = 0; k < 8; ++k) {
-            double a = k * ch3::PI * 0.25 + anim * 0.02;
+        for (int k = 0; k < 4; ++k) {
+            double a = k * ch3::PI * 0.5 + 0.4 + anim * 0.02;
             double rr = 42 + 5 * std::sin(anim * 0.1 + k);
-            star(r, cx + std::cos(a) * rr, cy + std::sin(a) * rr * 0.76, 4.0 + 2.0 * pulse, GOLD_HI, (int)(120 + 100 * pulse));
+            star(r, cx + std::cos(a) * rr, cy + std::sin(a) * rr * 0.76, 3.6 + 1.8 * pulse, GOLD_HI, (int)(105 + 90 * pulse));
         }
     } else {
         ellRing(r, cx, cy, 38, 30, SILVER_LO, 150, 1.8, 32);
         disc(r, cx, cy, 22, INK, 150);
     }
-    // rays from the vault to the four corners
+    // rays from the vault to the four corners (cold; faint amber only when ready)
     for (int k = 0; k < 4; ++k) {
         double a = ch3::PI * 0.25 + k * ch3::PI * 0.5;
         thickC(r, cx + std::cos(a) * 122, cy + std::sin(a) * 90, cx + std::cos(a) * 250, cy + std::sin(a) * 210,
-               (k & 1) ? 1.4 : 2.2, ROSE_LO, 90);
-        lineC(r, cx + std::cos(a) * 122, cy + std::sin(a) * 90, cx + std::cos(a) * 250, cy + std::sin(a) * 210, GOLD, 55);
+               (k & 1) ? 1.2 : 1.8, FRAME_LO, 80);
+        if (ready) lineC(r, cx + std::cos(a) * 122, cy + std::sin(a) * 90, cx + std::cos(a) * 250, cy + std::sin(a) * 210, AMBER, 38);
     }
-    // statue plinth rings
+    // statue plinth rings (2, faint)
     const double stx[4] = {110, 690, 110, 690};
     const double sty[4] = {190, 190, 400, 400};
-    for (int k = 0; k < 4; ++k) ellRing(r, stx[k], sty[k] + 26, 30, 15, ROSE_LO, 110, 1.4, 24);
+    for (int k = 0; k < 2; ++k) ellRing(r, stx[k], sty[k] + 26, 28, 14, FRAME_LO, 85, 1.4, 24);
     // pot rings
-    ellRing(r, 210, 322, 24, 12, ROSE_LO, 110, 1.4, 24);
-    ellRing(r, 590, 322, 24, 12, ROSE_LO, 110, 1.4, 24);
+    ellRing(r, 210, 322, 24, 12, FRAME_LO, 95, 1.4, 24);
+    ellRing(r, 590, 322, 24, 12, FRAME_LO, 95, 1.4, 24);
     // corner shadow wash
-    glow(r, 70, 100, 130, INK, 80);
-    glow(r, 730, 100, 130, INK, 80);
+    glow(r, 70, 100, 130, INK, 74);
+    glow(r, 730, 100, 130, INK, 74);
 }
 
 static inline void theme1O(Scene& s) {
@@ -1345,8 +1305,9 @@ static inline void theme1O(Scene& s) {
     const double bx[4] = {230, 570, 230, 570};
     const double by[4] = {200, 200, 420, 420};
     // dark wash
-    quad(r, FX0, FY0, FX1, FY0, FX1, FY1, FX0, FY1, Col{10, 8, 26}, 70);
-    // ritual square linking the four braziers (rounded corners)
+    quad(r, FX0, FY0, FX1, FY0, FX1, FY1, FX0, FY1, Col{10, 8, 26}, 64);
+    // ritual square linking the four braziers: cold steel while unlit; warm amber
+    // only when the braziers are actually lit (they are the interactive ritual focus).
     const double x0 = 230, x1 = 570, y0 = 200, y1 = 420;
     for (int edge = 0; edge < 4; ++edge) {
         bool aLit = false, bLit = false;
@@ -1358,166 +1319,150 @@ static inline void theme1O(Scene& s) {
             default: ax = x0; ay = y0; bx2 = x0; by2 = y1; aLit = lit[0]; bLit = lit[2]; break;
         }
         int lvl = (aLit ? 1 : 0) + (bLit ? 1 : 0);
-        Col c = lvl == 2 ? GOLD_HI : (lvl == 1 ? GOLD_LO : Col{72, 54, 44});
-        int a = lvl == 2 ? 200 : (lvl == 1 ? 130 : 80);
-        thickC(r, ax, ay, bx2, by2, lvl == 2 ? 4.5 : 2.6, c, a);
-        thickC(r, ax, ay, bx2, by2, 1.2, lvl == 2 ? WHITE : ROSE_LO, lvl == 2 ? 150 : 90);
+        Col c = lvl == 2 ? GOLD : (lvl == 1 ? GOLD_LO : Col{48, 56, 70});
+        int a = lvl == 2 ? 185 : (lvl == 1 ? 120 : 95);
+        thickC(r, ax, ay, bx2, by2, lvl == 2 ? 3.4 : 2.0, c, a);
+        thickC(r, ax, ay, bx2, by2, 1.0, lvl == 2 ? AMBER_HI : (lvl == 1 ? FRAME_LO : FRAME_LO), lvl == 2 ? 140 : 80);
         // rune ticks along the edge
-        int n = 8;
+        int n = 6;
         for (int k = 1; k < n; ++k) {
             double t = (double)k / n;
             double x = ax + (bx2 - ax) * t, y = ay + (by2 - ay) * t;
-            diamond(r, x, y, 4.0, 5.0, lvl == 2 ? GOLD_HI : ROSE_LO, lvl == 2 ? 180 : 100);
-            if (lvl == 2) glow(r, x, y, 10, GOLD, 70);
+            diamond(r, x, y, 3.4, 4.2, lvl == 2 ? GOLD_HI : (lvl == 1 ? GOLD_LO : FRAME), lvl == 2 ? 170 : 105);
+            if (lvl == 2) glow(r, x, y, 9, GOLD, 40);
         }
     }
-    // corner brazier rings
+    // corner brazier rings: cold when unlit, amber when lit (contained bloom)
     for (int k = 0; k < 4; ++k) {
-        ellRing(r, bx[k], by[k] + 10, 34, 22, lit[k] ? GOLD : ROSE_LO, lit[k] ? 180 : 110, 1.8, 28);
-        ellRing(r, bx[k], by[k] + 10, 24, 15, lit[k] ? GOLD_HI : SILVER_LO, lit[k] ? 150 : 90, 1.0, 24);
+        ellRing(r, bx[k], by[k] + 10, 34, 22, lit[k] ? GOLD : FRAME_LO, lit[k] ? 170 : 100, 1.8, 28);
+        ellRing(r, bx[k], by[k] + 10, 24, 15, lit[k] ? AMBER_HI : SILVER_LO, lit[k] ? 135 : 80, 1.0, 24);
         if (lit[k]) {
             double fl = 0.5 + 0.5 * std::sin(anim * 0.18 + k * 1.9);
-            glow(r, bx[k], by[k] + 6, 46, GOLD, (int)(40 + 22 * fl), 0.9);
+            glow(r, bx[k], by[k] + 6, 44, GOLD, (int)(34 + 18 * fl), 0.9);
         }
     }
-    // inner ritual circle around the central dark mirror
-    ellRing(r, 400, 300, 88, 60, ROSE_LO, 130, 2.0, 48);
-    ellRing(r, 400, 300, 76, 50, GOLD_LO, 100, 1.0, 44);
-    ellRing(r, 400, 300, 46, 30, SILVER_LO, 110, 1.0, 32);
+    // inner ritual circle around the central dark mirror (cold; 2 rings)
+    ellRing(r, 400, 300, 88, 60, FRAME_LO, 118, 2.0, 48);
+    ellRing(r, 400, 300, 46, 30, SILVER_LO, 92, 1.0, 32);
     for (int k = 0; k < 8; ++k) {
         double a = k * ch3::PI * 0.25 + 0.2;
         double x = 400 + std::cos(a) * 84, y = 300 + std::sin(a) * 56;
-        diamond(r, x, y, 4.2, 5.2, (k & 1) ? GOLD : ROSE, 130);
+        diamond(r, x, y, 3.6, 4.4, (k & 1) ? FRAME : CYAN, 115);
     }
     // dark mirror pool under the altar
     ellipseC(r, 400, 260, 72, 44, Col{8, 8, 20}, 180);
     ellRing(r, 400, 260, 72, 44, VIOLET_LO, 130, 1.6, 40);
-    for (int k = 0; k < 3; ++k) {
-        double ph = std::fmod(anim * 0.008 + k * 0.33, 1.0);
-        ellRing(r, 400, 260, 24 + ph * 48, 14 + ph * 28, VIOLET_HI, (int)((1 - ph) * 70), 1.2, 32);
+    for (int k = 0; k < 2; ++k) {
+        double ph = std::fmod(anim * 0.008 + k * 0.5, 1.0);
+        ellRing(r, 400, 260, 24 + ph * 48, 14 + ph * 28, VIOLET_HI, (int)((1 - ph) * 56), 1.2, 32);
     }
-    // candle wax / embers scattered on the floor
-    for (int k = 0; k < 24; ++k) {
-        double hx = phash01((unsigned)(k * 41 + 7)), hy = phash01((unsigned)(k * 73 + 3));
-        double x = 140 + hx * 520, y = 140 + hy * 360;
-        double tw = 0.5 + 0.5 * std::sin(anim * 0.04 + k * 1.7);
-        int a = (int)(35 + 60 * tw);
-        fillR(r, (int)x, (int)y, 2, 1, (k & 1) ? GOLD_HI : ROSE_HI, a);
-    }
-    // statue plinth rings
-    ellRing(r, 120, 294, 28, 14, ROSE_LO, 110, 1.4, 24);
-    ellRing(r, 680, 294, 28, 14, ROSE_LO, 110, 1.4, 24);
+    // (no floor-wide ember field: lit braziers + their pools carry the warmth)
+    // statue plinth rings (2, cold)
+    ellRing(r, 120, 294, 28, 14, FRAME_LO, 90, 1.4, 24);
+    ellRing(r, 680, 294, 28, 14, FRAME_LO, 90, 1.4, 24);
     // dark corners
-    glow(r, 70, 100, 140, INK, 120);
-    glow(r, 730, 100, 140, INK, 120);
-    glow(r, 70, 530, 140, INK, 120);
-    glow(r, 730, 530, 140, INK, 120);
+    glow(r, 70, 100, 140, INK, 110);
+    glow(r, 730, 100, 140, INK, 110);
+    glow(r, 70, 530, 140, INK, 110);
+    glow(r, 730, 530, 140, INK, 110);
 }
 
 static inline void theme1P(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
     const double cx = 400, cy = 326;
-    // sunburst floor (kept subordinate to the pedestal/shard focal)
-    for (int k = 0; k < 12; ++k) {
-        double a = k * (ch3::PI / 6.0) + 0.12;
+    // sunburst floor (cold; kept subordinate to the pedestal/shard focal)
+    for (int k = 0; k < 8; ++k) {
+        double a = k * (ch3::PI / 4.0) + 0.12;
         double r0 = 42, r1 = (k & 1) ? 98.0 : 120.0;
-        Col c = (k & 1) ? GOLD : CYAN;
+        Col c = (k & 1) ? SILVER : CYAN;
         thickC(r, cx + std::cos(a) * r0, cy + std::sin(a) * r0 * 0.68, cx + std::cos(a) * r1, cy + std::sin(a) * r1 * 0.68,
-               1.8, c, (k & 1) ? 58 : 48);
-        lineC(r, cx + std::cos(a) * r0, cy + std::sin(a) * r0 * 0.68, cx + std::cos(a) * r1, cy + std::sin(a) * r1 * 0.68, WHITE, 28);
+               1.6, c, (k & 1) ? 46 : 40);
+        lineC(r, cx + std::cos(a) * r0, cy + std::sin(a) * r0 * 0.68, cx + std::cos(a) * r1, cy + std::sin(a) * r1 * 0.68, WHITE, 22);
     }
-    ellRing(r, cx, cy, 100, 68, ROSE_LO, 150, 2.2, 56);
-    ellRing(r, cx, cy, 90, 61, ROSE, 120, 1.0, 52);
-    ellRing(r, cx, cy, 74, 50, SILVER, 100, 1.2, 44);
-    ellRing(r, cx, cy, 50, 34, GOLD, 120, 1.4, 32);
-    for (int k = 0; k < 8; ++k) {
-        double a = k * (ch3::PI / 4.0) + 0.26;
-        diamond(r, cx + std::cos(a) * 93, cy + std::sin(a) * 63, 3.8, 4.6, (k & 1) ? ROSE_HI : SILVER_HI, 100);
+    ellRing(r, cx, cy, 100, 68, FRAME_LO, 140, 2.2, 56);
+    ellRing(r, cx, cy, 74, 50, SILVER_LO, 90, 1.2, 44);
+    ellRing(r, cx, cy, 50, 34, CYAN, 95, 1.4, 32);
+    for (int k = 0; k < 4; ++k) {
+        double a = k * ch3::PI * 0.5 + 0.26;
+        diamond(r, cx + std::cos(a) * 93, cy + std::sin(a) * 63, 3.2, 4.0, (k & 1) ? FRAME_HI : CYAN_HI, 95);
     }
-    // pedestal plinth
-    ellRing(r, 400, 268, 40, 22, ROSE_LO, 130, 1.8, 32);
-    ellRing(r, 400, 268, 30, 16, GOLD, 100, 1.2, 26);
-    // 8 blue motes orbiting the shard (trimmed so the shard/pedestal stays the focal)
-    for (int k = 0; k < 8; ++k) {
-        double a = anim * 0.021 + k * (2.0 * ch3::PI / 8.0);
+    // pedestal plinth: shard pickup sits here, so its landing carries a subtle amber rim
+    ellRing(r, 400, 268, 40, 22, FRAME_LO, 125, 1.8, 32);
+    ellRing(r, 400, 268, 30, 16, AMBER, 85, 1.2, 26);
+    // 5 cold motes orbiting the shard (trimmed so the shard/pedestal stays the focal)
+    for (int k = 0; k < 5; ++k) {
+        double a = anim * 0.021 + k * (2.0 * ch3::PI / 5.0);
         double rad = 94 + 10 * std::sin(k * 1.7 + anim * 0.025);
         double x = cx + std::cos(a) * rad * 1.18;
         double y = cy + std::sin(a) * rad * 0.72 + 4.0 * std::sin(anim * 0.07 + k * 1.3);
         double tw = 0.55 + 0.45 * std::sin(anim * 0.09 + k * 2.1);
-        for (int j = 1; j <= 2; ++j) {
-            double a2 = a - j * 0.085;
-            double x2 = cx + std::cos(a2) * rad * 1.18;
-            double y2 = cy + std::sin(a2) * rad * 0.72 + 4.0 * std::sin(anim * 0.07 + k * 1.3);
-            disc(r, x2, y2, 2.2 - j * 0.6, CYAN, (int)(54 - j * 18));
-        }
-        glow(r, x, y, 10.0 + 2.5 * tw, CYAN, (int)(44 + 34 * tw));
-        disc(r, x, y, 1.9 + 0.6 * tw, CYAN_HI, 225);
+        glow(r, x, y, 9.0 + 2.0 * tw, CYAN, (int)(32 + 24 * tw));
+        disc(r, x, y, 1.8 + 0.5 * tw, CYAN_HI, 205);
         disc(r, x - 0.5, y - 0.5, 0.8, WHITE, 235);
-        if (k % 4 == 0) star(r, x, y, 3.6 + 2.0 * tw, WHITE, (int)(80 + 80 * tw));
+        if (k % 3 == 0) star(r, x, y, 3.2 + 1.6 * tw, WHITE, (int)(64 + 60 * tw));
     }
-    // cool floor glints (trimmed)
-    for (int k = 0; k < 10; ++k) {
+    // cool floor glints (3, trimmed)
+    for (int k = 0; k < 3; ++k) {
         double hx = phash01((unsigned)(k * 37 + 5)), hy = phash01((unsigned)(k * 61 + 9));
         double x = 90 + hx * 620, y = 120 + hy * 400;
         if (std::fabs(x - 400) < 140 && std::fabs(y - 326) < 104) continue;
         double tw = 0.5 + 0.5 * std::sin(anim * 0.035 + k * 1.4);
-        if (tw > 0.5) star(r, x, y, 2.4 + 1.6 * tw, CYAN_HI, (int)(32 + 62 * tw));
+        if (tw > 0.55) star(r, x, y, 2.2 + 1.4 * tw, CYAN_HI, (int)(26 + 46 * tw));
     }
     // suspended displays (overhead): faint floor light pools only
-    glow(r, 150, 330, 34, Col{186, 214, 224}, 30, 0.62);
-    glow(r, 650, 330, 34, Col{186, 214, 224}, 30, 0.62);
-    // corner blocks' plinths
+    glow(r, 150, 330, 32, Col{160, 196, 214}, 20, 0.62);
+    glow(r, 650, 330, 32, Col{160, 196, 214}, 20, 0.62);
+    // corner blocks' plinths (2)
     const double qx[4] = {223, 577, 223, 577};
     const double qy[4] = {168, 168, 464, 464};
-    for (int k = 0; k < 4; ++k) ellRing(r, qx[k], qy[k], 30, 22, SILVER_LO, 90, 1.2, 24);
+    for (int k = 0; k < 2; ++k) ellRing(r, qx[k], qy[k], 28, 20, SILVER_LO, 70, 1.2, 24);
 }
 
 static inline void theme2A(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
     const double cx = 400, cy = 300;
-    // landing medallion
-    ellRing(r, cx, cy, 120, 88, ROSE_LO, 165, 2.6, 56);
-    ellRing(r, cx, cy, 110, 80, ROSE, 135, 1.0, 56);
-    ellRing(r, cx, cy, 88, 64, SILVER, 100, 1.2, 48);
+    // landing medallion (cold pewter/steel sigil; 2 rings + 6 spokes)
+    ellRing(r, cx, cy, 120, 88, FRAME_LO, 155, 2.4, 56);
+    ellRing(r, cx, cy, 88, 64, SILVER_LO, 88, 1.2, 48);
     for (int k = 0; k < 8; ++k) {
         double a = k * ch3::PI * 0.25 + ch3::PI * 0.125;
         double r1 = (k & 1) ? 82.0 : 108.0;
         thickC(r, cx + std::cos(a) * 40, cy + std::sin(a) * 30, cx + std::cos(a) * r1, cy + std::sin(a) * r1 * 0.74,
-               (k & 1) ? 2.0 : 2.8, (k & 1) ? GOLD : ROSE, 130);
-        diamond(r, cx + std::cos(a) * 96, cy + std::sin(a) * 71, 4.6, 5.6, (k & 1) ? GOLD_HI : CYAN_HI, 150);
+               (k & 1) ? 1.8 : 2.4, (k & 1) ? SILVER : FRAME, 112);
+        diamond(r, cx + std::cos(a) * 96, cy + std::sin(a) * 71, 3.8, 4.8, (k & 1) ? FRAME_HI : CYAN_HI, 130);
     }
-    for (int k = 0; k < 3; ++k) {
-        double a0 = anim * 0.009 + k * 2.094;
-        ellArc(r, cx, cy, 126, 93, a0, a0 + 0.7, CYAN_HI, 100, 1.4, 16);
+    for (int k = 0; k < 2; ++k) {
+        double a0 = anim * 0.009 + k * ch3::PI;
+        ellArc(r, cx, cy, 126, 93, a0, a0 + 0.7, CYAN_HI, 82, 1.4, 16);
     }
     // runner from east door to centre
-    fillR(r, 470, 286, 262, 28, Col{48, 24, 34}, 140);
-    fillR(r, 470, 286, 262, 2, ROSE, 130);
-    fillR(r, 470, 312, 262, 2, ROSE, 130);
-    for (double x = 492; x < 730; x += 36) diamond(r, x, 300, 4.6, 5.6, GOLD, 130);
+    fillR(r, 470, 286, 262, 26, Col{18, 24, 36}, 120);
+    fillR(r, 470, 286, 262, 1, FRAME_LO, 115);
+    fillR(r, 470, 311, 262, 1, FRAME_LO, 115);
+    for (double x = 500; x < 730; x += 64) diamond(r, x, 299, 3.8, 4.6, FRAME_HI, 105);
     // north approach to the mirror
-    fillR(r, 386, 168, 28, 92, Col{44, 24, 34}, 110);
-    fillR(r, 386, 168, 2, 92, ROSE, 110);
-    fillR(r, 412, 168, 2, 92, ROSE, 110);
-    ellRing(r, 400, 146, 36, 18, GOLD, 110, 1.4, 28);
+    fillR(r, 386, 168, 28, 92, Col{17, 23, 35}, 95);
+    fillR(r, 386, 168, 1, 92, FRAME_LO, 100);
+    fillR(r, 413, 168, 1, 92, FRAME_LO, 100);
+    ellRing(r, 400, 146, 36, 18, CYAN, 92, 1.4, 28);
     // pot rings
     const double px[4] = {430, 510, 430, 510};
     const double py[4] = {350, 350, 440, 440};
-    for (int k = 0; k < 4; ++k) ellRing(r, px[k], py[k] + 10, 23, 11, ROSE_LO, 120, 1.4, 24);
-    // statue plinths
+    for (int k = 0; k < 4; ++k) ellRing(r, px[k], py[k] + 10, 23, 11, FRAME_LO, 92, 1.4, 24);
+    // statue plinths (2)
     const double stx[4] = {230, 570, 230, 570};
     const double sty[4] = {198, 198, 452, 452};
-    for (int k = 0; k < 4; ++k) ellRing(r, stx[k], sty[k] + 24, 30, 15, ROSE_LO, 120, 1.4, 24);
+    for (int k = 0; k < 4; ++k) ellRing(r, stx[k], sty[k] + 24, 28, 14, FRAME_LO, 88, 1.4, 24);
     // stairs at top-right: balcony arc
-    ellArc(r, 660, 190, 58, 42, ch3::PI * 0.9, ch3::PI * 1.7, ROSE_LO, 140, 2.2, 24);
-    ellArc(r, 660, 190, 46, 32, ch3::PI * 0.9, ch3::PI * 1.7, CYAN, 100, 1.2, 20);
-    // corner fan inlays
+    ellArc(r, 660, 190, 58, 42, ch3::PI * 0.9, ch3::PI * 1.7, FRAME_LO, 125, 2.0, 24);
+    ellArc(r, 660, 190, 46, 32, ch3::PI * 0.9, ch3::PI * 1.7, CYAN, 82, 1.2, 20);
+    // corner fan inlays (1 arc each, quiet)
     for (int c = 0; c < 4; ++c) {
         double x = (c & 1) ? 716 : 84, y = (c & 2) ? 520 : 110;
         double dx = (c & 1) ? -1 : 1, dy = (c & 2) ? -1 : 1;
-        for (int k = 0; k < 3; ++k) ellArc(r, x, y, 26 + k * 12, 26 + k * 12, std::atan2(dy, dx) - 0.8, std::atan2(dy, dx) + 0.8, ROSE_LO, 110 - k * 22, 1.4, 12);
+        ellArc(r, x, y, 30, 30, std::atan2(dy, dx) - 0.8, std::atan2(dy, dx) + 0.8, FRAME_LO, 80, 1.4, 12);
     }
 }
 
@@ -1525,12 +1470,12 @@ static inline void theme2B(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
     const double cx = 400, cy = 300;
-    // sentinel floor: watch-ring around the central pedestal
-    ellRing(r, cx, cy, 170, 108, ROSE_LO, 160, 2.6, 64);
-    ellRing(r, cx, cy, 158, 99, ROSE, 130, 1.0, 60);
-    ellRing(r, cx, cy, 104, 66, SILVER, 100, 1.2, 52);
-    ellRing(r, cx, cy, 188, 120, CYAN_LO, 80, 1.2, 68);
-    // radial channels toward the four mirror-glyph plates
+    // sentinel floor: watch-ring around the central pedestal (neutral pewter/cyan;
+    // every candidate plate stays identical — no pre-highlight, no warm accent)
+    ellRing(r, cx, cy, 170, 108, FRAME_LO, 150, 2.4, 64);
+    ellRing(r, cx, cy, 104, 66, SILVER_LO, 86, 1.2, 52);
+    ellRing(r, cx, cy, 188, 120, CYAN_LO, 62, 1.2, 68);
+    // radial channels toward the four mirror-glyph plates (identical for all four)
     const double plx[4] = {400, 240, 560, 400};
     const double ply[4] = {430, 300, 300, 175};
     for (int k = 0; k < 4; ++k) {
@@ -1539,188 +1484,185 @@ static inline void theme2B(Scene& s) {
         double ux = dx / len, uy = dy / len;
         double x0 = cx + ux * 68, y0 = cy + uy * 46;
         double x1 = plx[k] - ux * 28, y1 = ply[k] - uy * 28;
-        thickC(r, x0, y0, x1, y1, 9.0, ROSE_LO, 46);
-        thickC(r, x0, y0, x1, y1, 1.4, ROSE, 84);
-        thickC(r, x0, y0, x1, y1, 0.8, CYAN_LO, 70);
+        thickC(r, x0, y0, x1, y1, 7.0, FRAME_LO, 38);
+        thickC(r, x0, y0, x1, y1, 1.2, FRAME, 72);
+        thickC(r, x0, y0, x1, y1, 0.8, CYAN_LO, 56);
         // (no chevrons here: the four glyph plates are the only arrow/socket shapes)
     }
     // watch arcs only; no decorative eyes or extra sockets (keeps 4 candidates unique)
     for (int k = 0; k < 4; ++k) {
         double a = ch3::PI * 0.25 + k * ch3::PI * 0.5;
         double x = cx + std::cos(a) * 146, y = cy + std::sin(a) * 94;
-        diamond(r, x, y, 3.4, 4.0, ROSE_LO, 92);
-        diamond(r, x, y, 1.6, 2.0, SILVER_LO, 84);
+        diamond(r, x, y, 3.0, 3.6, FRAME_LO, 82);
+        diamond(r, x, y, 1.4, 1.8, SILVER_LO, 78);
     }
-    // rotating watch arcs
-    for (int k = 0; k < 3; ++k) {
-        double a0 = anim * 0.01 + k * 2.094;
-        ellArc(r, cx, cy, 178, 114, a0, a0 + 0.65, CYAN_HI, 115, 1.6, 18);
+    // rotating watch arcs (2)
+    for (int k = 0; k < 2; ++k) {
+        double a0 = anim * 0.01 + k * ch3::PI;
+        ellArc(r, cx, cy, 178, 114, a0, a0 + 0.65, CYAN, 92, 1.6, 18);
     }
     // statue plinths
-    ellRing(r, 110, 250, 30, 15, ROSE_LO, 120, 1.4, 24);
-    ellRing(r, 690, 250, 30, 15, ROSE_LO, 120, 1.4, 24);
-    // corner fans
+    ellRing(r, 110, 250, 28, 14, FRAME_LO, 95, 1.4, 24);
+    ellRing(r, 690, 250, 28, 14, FRAME_LO, 95, 1.4, 24);
+    // corner fans (1 arc each)
     for (int c = 0; c < 4; ++c) {
         double x = (c & 1) ? 716 : 84, y = (c & 2) ? 520 : 110;
         double dx = (c & 1) ? -1 : 1, dy = (c & 2) ? -1 : 1;
-        for (int k = 0; k < 3; ++k) ellArc(r, x, y, 26 + k * 12, 26 + k * 12, std::atan2(dy, dx) - 0.8, std::atan2(dy, dx) + 0.8, ROSE_LO, 110 - k * 22, 1.4, 12);
+        ellArc(r, x, y, 30, 30, std::atan2(dy, dx) - 0.8, std::atan2(dy, dx) + 0.8, FRAME_LO, 80, 1.4, 12);
     }
 }
 
 static inline void theme2C(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
-    // dais ring around (400,315)
-    ellRing(r, 400, 315, 86, 60, ROSE_LO, 160, 2.2, 48);
-    ellRing(r, 400, 315, 78, 54, ROSE, 130, 1.0, 48);
-    for (int k = 0; k < 3; ++k) {
-        double a0 = anim * 0.011 + k * 2.094;
-        ellArc(r, 400, 315, 90, 63, a0, a0 + 0.8, CYAN_HI, 110, 1.4, 16);
+    // dais ring around (400,315) — cold neutral (2 rings, 2 arcs)
+    ellRing(r, 400, 315, 86, 60, FRAME_LO, 150, 2.0, 48);
+    ellRing(r, 400, 315, 76, 53, SILVER_LO, 88, 1.0, 44);
+    for (int k = 0; k < 2; ++k) {
+        double a0 = anim * 0.011 + k * ch3::PI;
+        ellArc(r, 400, 315, 90, 63, a0, a0 + 0.8, CYAN, 90, 1.4, 16);
     }
-    for (int k = 0; k < 16; ++k) {
-        double a = k * ch3::PI * 0.125 + s.anim * 0.003;
+    for (int k = 0; k < 8; ++k) {
+        double a = k * ch3::PI * 0.25 + s.anim * 0.003;
         lineC(r, 400 + std::cos(a) * 84, 315 + std::sin(a) * 58, 400 + std::cos(a) * 94, 315 + std::sin(a) * 65,
-              (k & 1) ? ROSE : GOLD, 115);
+              (k & 1) ? FRAME : SILVER_LO, 100);
     }
-    // runners from the west and east doors
+    // runners from the west and east doors (cold; all four glyph plates stay neutral)
     for (int side = 0; side < 2; ++side) {
         int x0 = side ? 480 : 64, w = side ? 254 : 300;
-        fillR(r, x0, 287, w, 26, Col{46, 24, 34}, 130);
-        fillR(r, x0, 287, w, 2, ROSE, 125);
-        fillR(r, x0, 312, w, 2, ROSE, 125);
-        for (double x = x0 + 24; x < x0 + w - 10; x += 36) diamond(r, x, 300, 4.4, 5.4, GOLD, 120);
+        fillR(r, x0, 287, w, 24, Col{17, 23, 35}, 110);
+        fillR(r, x0, 287, w, 1, FRAME_LO, 110);
+        fillR(r, x0, 310, w, 1, FRAME_LO, 110);
+        for (double x = x0 + 26; x < x0 + w - 12; x += 56) diamond(r, x, 299, 3.6, 4.4, FRAME_HI, 100);
     }
     // stair threshold
-    ellArc(r, 360, 548, 74, 36, ch3::PI * 1.1, ch3::PI * 1.9, ROSE_LO, 130, 1.8, 26);
-    ellArc(r, 360, 548, 60, 28, ch3::PI * 1.1, ch3::PI * 1.9, CYAN, 100, 1.2, 22);
+    ellArc(r, 360, 548, 74, 36, ch3::PI * 1.1, ch3::PI * 1.9, FRAME_LO, 115, 1.8, 26);
+    ellArc(r, 360, 548, 60, 28, ch3::PI * 1.1, ch3::PI * 1.9, CYAN, 82, 1.2, 22);
     // statue plinths
-    ellRing(r, 100, 250, 30, 15, ROSE_LO, 120, 1.4, 24);
-    ellRing(r, 700, 250, 30, 15, ROSE_LO, 120, 1.4, 24);
+    ellRing(r, 100, 250, 28, 14, FRAME_LO, 92, 1.4, 24);
+    ellRing(r, 700, 250, 28, 14, FRAME_LO, 92, 1.4, 24);
     // corner blocks plinths
     const double qx[2] = {140, 660};
-    for (int k = 0; k < 2; ++k) ellRing(r, qx[k], 154, 30, 20, SILVER_LO, 90, 1.2, 24);
-    // corner fans
+    for (int k = 0; k < 2; ++k) ellRing(r, qx[k], 154, 28, 18, SILVER_LO, 72, 1.2, 24);
+    // corner fans (1 arc each)
     for (int c = 0; c < 4; ++c) {
         double x = (c & 1) ? 716 : 84, y = (c & 2) ? 520 : 110;
         double dx = (c & 1) ? -1 : 1, dy = (c & 2) ? -1 : 1;
-        for (int k = 0; k < 3; ++k) ellArc(r, x, y, 26 + k * 12, 26 + k * 12, std::atan2(dy, dx) - 0.8, std::atan2(dy, dx) + 0.8, ROSE_LO, 110 - k * 22, 1.4, 12);
+        ellArc(r, x, y, 30, 30, std::atan2(dy, dx) - 0.8, std::atan2(dy, dx) + 0.8, FRAME_LO, 80, 1.4, 12);
     }
 }
 
 static inline void theme2D(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
-    // crimson wash & processional runner (E door -> centre -> N door)
-    quad(r, FX0, FY0, FX1, FY0, FX1, FY1, FX0, FY1, Col{70, 16, 26}, 34);
-    fillR(r, 388, 92, 24, 210, Col{74, 20, 28}, 170);
-    fillR(r, 388, 92, 2, 210, GOLD_LO, 150);
-    fillR(r, 410, 92, 2, 210, GOLD_LO, 150);
-    fillR(r, 420, 288, 316, 24, Col{74, 20, 28}, 170);
-    fillR(r, 420, 288, 316, 2, GOLD_LO, 150);
-    fillR(r, 420, 310, 316, 2, GOLD_LO, 150);
-    for (double x = 444; x < 730; x += 36) diamond(r, x, 300, 4.6, 5.6, CRIMSON_HI, 150);
-    for (double y = 112; y < 290; y += 32) diamond(r, 400, y, 4.6, 5.6, CRIMSON_HI, 150);
-    // crimson watch pool at the centre (400,310)
-    ellRing(r, 400, 310, 92, 64, CRIMSON_LO, 180, 2.6, 48);
-    ellRing(r, 400, 310, 80, 55, CRIMSON, 130, 1.2, 44);
-    ellRing(r, 400, 310, 58, 40, GOLD_LO, 110, 1.4, 36);
-    for (int k = 0; k < 10; ++k) {
-        double a = k * (ch3::PI / 5.0) + 0.3;
-        crackLine(r, 400 + std::cos(a) * 40, 310 + std::sin(a) * 28, a, 50 + 40 * phash01((unsigned)(k * 31 + 7)), k + 13,
-                  CRIMSON_HI, 90, 1.0, 4);
+    // crimson wash & processional runner (E door -> centre -> N door) — danger room:
+    // controlled crimson, no warm gold
+    quad(r, FX0, FY0, FX1, FY0, FX1, FY1, FX0, FY1, Col{56, 14, 22}, 30);
+    fillR(r, 388, 92, 24, 210, Col{58, 16, 24}, 155);
+    fillR(r, 388, 92, 2, 210, CRIMSON_LO, 160);
+    fillR(r, 410, 92, 2, 210, CRIMSON_LO, 160);
+    fillR(r, 420, 288, 316, 24, Col{58, 16, 24}, 155);
+    fillR(r, 420, 288, 316, 2, CRIMSON_LO, 160);
+    fillR(r, 420, 310, 316, 2, CRIMSON_LO, 160);
+    for (double x = 452; x < 730; x += 58) diamond(r, x, 300, 4.0, 4.8, CRIMSON_HI, 125);
+    for (double y = 116; y < 290; y += 52) diamond(r, 400, y, 4.0, 4.8, CRIMSON_HI, 125);
+    // crimson watch pool at the centre (400,310) — 2 rings + cracks + 2 pulses
+    ellRing(r, 400, 310, 92, 64, CRIMSON_LO, 170, 2.4, 48);
+    ellRing(r, 400, 310, 80, 55, CRIMSON, 118, 1.2, 44);
+    for (int k = 0; k < 6; ++k) {
+        double a = k * (ch3::PI / 3.0) + 0.3;
+        crackLine(r, 400 + std::cos(a) * 40, 310 + std::sin(a) * 28, a, 46 + 34 * phash01((unsigned)(k * 31 + 7)), k + 13,
+                  CRIMSON_HI, 80, 1.0, 4);
     }
-    for (int k = 0; k < 3; ++k) {
-        double ph = std::fmod(anim * 0.01 + k * 0.33, 1.0);
-        ellRing(r, 400, 310, 30 + ph * 62, 21 + ph * 42, CRIMSON_HI, (int)((1 - ph) * 80), 1.2, 36);
+    for (int k = 0; k < 2; ++k) {
+        double ph = std::fmod(anim * 0.01 + k * 0.5, 1.0);
+        ellRing(r, 400, 310, 30 + ph * 62, 21 + ph * 42, CRIMSON_HI, (int)((1 - ph) * 64), 1.2, 36);
     }
     // knight echo rings are drawn by the spectral knights themselves
     // pot rings
-    ellRing(r, 170, 464, 24, 12, ROSE_LO, 120, 1.4, 24);
-    ellRing(r, 630, 464, 24, 12, ROSE_LO, 120, 1.4, 24);
-    // thorny gold filigree arcs along the sides
+    ellRing(r, 170, 464, 24, 12, CRIMSON_LO, 105, 1.4, 24);
+    ellRing(r, 630, 464, 24, 12, CRIMSON_LO, 105, 1.4, 24);
+    // thorny crimson watch filigree along the sides (2 per side, contained)
     for (int side = 0; side < 2; ++side) {
         double mx = side ? 714 : 86;
-        for (int k = 0; k < 4; ++k) {
-            ellArc(r, mx, 150 + k * 82, 34, 30, side ? ch3::PI * 0.5 : -ch3::PI * 0.5, side ? ch3::PI * 1.5 : ch3::PI * 0.5, GOLD_LO, 110, 1.4, 16);
+        for (int k = 0; k < 2; ++k) {
+            ellArc(r, mx, 190 + k * 170, 30, 28, side ? ch3::PI * 0.5 : -ch3::PI * 0.5, side ? ch3::PI * 1.5 : ch3::PI * 0.5, CRIMSON_LO, 100, 1.4, 16);
         }
     }
     // urn shadows (pots at 170/630,452 are drawn in the prop pass)
-    glow(r, 70, 100, 140, INK, 80);
-    glow(r, 730, 100, 140, INK, 80);
+    glow(r, 70, 100, 140, INK, 74);
+    glow(r, 730, 100, 140, INK, 74);
 }
 
 static inline void theme2E(Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
-    // grand processional runner S door -> N door
-    fillR(r, 378, 90, 44, 446, Col{52, 24, 38}, 150);
-    fillR(r, 378, 90, 3, 446, ROSE, 130);
-    fillR(r, 419, 90, 3, 446, ROSE, 130);
-    fillR(r, 384, 90, 1, 446, GOLD_LO, 130);
-    fillR(r, 415, 90, 1, 446, GOLD_LO, 130);
-    for (double y = 112; y < 500; y += 38) {
-        diamond(r, 400, y, 6.0, 7.5, GOLD, 140);
-        lineC(r, 386, y, 398, y, ROSE_LO, 100);
-        lineC(r, 402, y, 414, y, ROSE_LO, 100);
+    // grand processional runner S door -> N door (cold pewter; no gold)
+    fillR(r, 378, 90, 44, 446, Col{19, 24, 37}, 135);
+    fillR(r, 378, 90, 2, 446, FRAME_LO, 125);
+    fillR(r, 420, 90, 2, 446, FRAME_LO, 125);
+    for (double y = 116; y < 500; y += 58) {
+        diamond(r, 400, y, 5.2, 6.6, FRAME_HI, 118);
+        lineC(r, 387, y, 396, y, FRAME_LO, 85);
+        lineC(r, 404, y, 413, y, FRAME_LO, 85);
     }
-    // grand double rings
+    // grand rings (3, cold) + 8-point star (8 -> 8 spokes but cold, fewer diamonds)
     const double cx = 400, cy = 340;
-    ellRing(r, cx, cy, 156, 108, ROSE_LO, 170, 2.8, 64);
-    ellRing(r, cx, cy, 144, 99, ROSE, 135, 1.0, 60);
-    ellRing(r, cx, cy, 124, 86, SILVER, 105, 1.2, 56);
-    ellRing(r, cx, cy, 100, 70, GOLD_LO, 100, 1.4, 48);
+    ellRing(r, cx, cy, 156, 108, FRAME_LO, 158, 2.6, 64);
+    ellRing(r, cx, cy, 124, 86, SILVER_LO, 92, 1.2, 56);
+    ellRing(r, cx, cy, 100, 70, CYAN_LO, 62, 1.4, 48);
     for (int k = 0; k < 8; ++k) {
         double a = k * ch3::PI * 0.25 + ch3::PI * 0.125;
         double r1 = (k & 1) ? 96.0 : 138.0;
         thickC(r, cx + std::cos(a) * 44, cy + std::sin(a) * 32, cx + std::cos(a) * r1, cy + std::sin(a) * r1 * 0.72,
-               (k & 1) ? 2.0 : 2.8, (k & 1) ? GOLD : ROSE, 135);
-        diamond(r, cx + std::cos(a) * 126, cy + std::sin(a) * 90, 4.8, 5.8, (k & 1) ? GOLD_HI : CYAN_HI, 150);
+               (k & 1) ? 1.8 : 2.4, (k & 1) ? SILVER : FRAME, 115);
+        diamond(r, cx + std::cos(a) * 126, cy + std::sin(a) * 90, 4.0, 5.0, (k & 1) ? FRAME_HI : CYAN_HI, 130);
     }
-    for (int k = 0; k < 4; ++k) {
-        double a0 = anim * 0.008 + k * ch3::PI * 0.5;
-        ellArc(r, cx, cy, 162, 112, a0, a0 + 0.55, CYAN_HI, 110, 1.6, 16);
+    for (int k = 0; k < 2; ++k) {
+        double a0 = anim * 0.008 + k * ch3::PI;
+        ellArc(r, cx, cy, 162, 112, a0, a0 + 0.55, CYAN_HI, 90, 1.6, 16);
     }
-    // crimson pools near the two red sentinels
+    // crimson pools near the two red sentinels (hazard/immune = controlled crimson)
     for (int k = 0; k < 2; ++k) {
         double ex = k ? 480 : 320, ey = 260;
-        ellRing(r, ex, ey, 36, 22, CRIMSON, 150, 2.0, 28);
-        ellRing(r, ex, ey, 26, 16, CRIMSON_LO, 140, 1.2, 24);
-        glow(r, ex, ey, 36, CRIMSON, 34, 0.8);
+        ellRing(r, ex, ey, 36, 22, CRIMSON, 135, 2.0, 28);
+        ellRing(r, ex, ey, 26, 16, CRIMSON_LO, 125, 1.2, 24);
+        glow(r, ex, ey, 34, CRIMSON, 28, 0.8);
     }
     // knight echo rings are drawn by the spectral knights themselves
     const double kx[4] = {120, 680, 120, 680};
     const double ky[4] = {160, 160, 390, 390};
-    for (int k = 0; k < 4; ++k) ellRing(r, kx[k], ky[k] + 28, 32, 16, ROSE_LO, 130, 1.6, 26);
+    for (int k = 0; k < 4; ++k) ellRing(r, kx[k], ky[k] + 28, 30, 15, FRAME_LO, 100, 1.6, 26);
     // pot rings
     const double px[6] = {160, 240, 560, 640, 160, 640};
     const double py[6] = {486, 486, 486, 486, 420, 420};
-    for (int k = 0; k < 6; ++k) ellRing(r, px[k], py[k] + 10, 22, 11, ROSE_LO, 110, 1.4, 22);
+    for (int k = 0; k < 6; ++k) ellRing(r, px[k], py[k] + 10, 22, 11, FRAME_LO, 88, 1.4, 22);
     // mirror light shafts from the north
-    for (int k = 0; k < 5; ++k) fillR(r, 350 + k * 22, 96, 2, 180 - k * 12, CYAN_HI, 14);
-    quad(r, 340, 96, 460, 96, 500, 300, 300, 300, CYAN, 8);
-    // corner fans
+    for (int k = 0; k < 3; ++k) fillR(r, 360 + k * 30, 96, 2, 170 - k * 14, CYAN_HI, 10);
+    quad(r, 340, 96, 460, 96, 500, 300, 300, 300, CYAN, 6);
+    // corner fans (1 arc each)
     for (int c = 0; c < 4; ++c) {
         double x = (c & 1) ? 716 : 84, y = (c & 2) ? 520 : 110;
         double dx = (c & 1) ? -1 : 1, dy = (c & 2) ? -1 : 1;
-        for (int k = 0; k < 3; ++k) ellArc(r, x, y, 26 + k * 12, 26 + k * 12, std::atan2(dy, dx) - 0.8, std::atan2(dy, dx) + 0.8, ROSE_LO, 110 - k * 22, 1.4, 12);
+        ellArc(r, x, y, 30, 30, std::atan2(dy, dx) - 0.8, std::atan2(dy, dx) + 0.8, FRAME_LO, 80, 1.4, 12);
     }
 }
 
 static inline void theme2F(Scene& s) {
     SDL_Renderer* r = s.r;
     const double cx = 400, cy = 340;
-    ellRing(r, cx, cy, 172, 120, ROSE_LO, 170, 2.8, 64);
-    ellRing(r, cx, cy, 160, 111, ROSE, 135, 1.0, 60);
-    ellRing(r, cx, cy, 132, 92, SILVER, 105, 1.2, 56);
+    // Mirror Bryssa's arena bed: cold violet/pewter mirror sigil (no gold)
+    ellRing(r, cx, cy, 172, 120, FRAME_LO, 160, 2.6, 64);
+    ellRing(r, cx, cy, 132, 92, VIOLET_LO, 92, 1.2, 56);
     for (int k = 0; k < 8; ++k) {
         double a = k * ch3::PI * 0.25 + ch3::PI * 0.125;
         thickC(r, cx + std::cos(a) * 44, cy + std::sin(a) * 32, cx + std::cos(a) * 150, cy + std::sin(a) * 108,
-               (k & 1) ? 2.0 : 2.8, (k & 1) ? GOLD : ROSE, 130);
-        diamond(r, cx + std::cos(a) * 140, cy + std::sin(a) * 100, 5.0, 6.0, (k & 1) ? GOLD_HI : CYAN_HI, 150);
+               (k & 1) ? 1.8 : 2.4, (k & 1) ? VIOLET_HI : FRAME, 112);
+        diamond(r, cx + std::cos(a) * 140, cy + std::sin(a) * 100, 4.2, 5.2, (k & 1) ? VIOLET_HI : CYAN_HI, 128);
     }
-    fillR(r, 382, 90, 36, 450, Col{52, 24, 38}, 140);
-    fillR(r, 382, 90, 2, 450, ROSE, 130);
-    fillR(r, 416, 90, 2, 450, ROSE, 130);
+    fillR(r, 382, 90, 36, 450, Col{19, 20, 34}, 120);
+    fillR(r, 382, 90, 2, 450, VIOLET_LO, 120);
+    fillR(r, 416, 90, 2, 450, VIOLET_LO, 120);
 }
 
 static inline void drawFloorTheme(Scene& s) {
@@ -1750,16 +1692,17 @@ static inline void drawFloorTheme(Scene& s) {
     }
 }
 
-// Glossy floor reflections under doors, chandeliers, candles, portals & focal light.
+// Glossy floor reflections under doors, chandeliers, portals & focal light — kept
+// sparse and low-alpha so the dark glass stays quiet.
 static inline void drawGlossReflections(const Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
     const bool dark = s.darkLevel > 0;
-    // chandeliers
+    // chandeliers (cold, faint)
     for (size_t i = 0; i < s.rd().props.size(); ++i) {
         const ch3::Ch3PropDef& p = s.rd().props[i];
         if (p.type == ch3::PROP_CHANDELIER) {
-            floorReflect(r, p.x, p.y + 14, 34, 13, Col{190, 220, 240}, dark ? 22 : 40, 22);
+            floorReflect(r, p.x, p.y + 14, 30, 11, Col{176, 204, 224}, dark ? 14 : 24, 18);
         }
     }
     // open doors spill light / reflections onto the floor
@@ -1771,38 +1714,38 @@ static inline void drawGlossReflections(const Scene& s) {
         else if (d.side == ch3::SIDE_S) { bx = d.pos; by = 516; }
         else if (d.side == ch3::SIDE_W) { bx = 82; by = d.pos; }
         else { bx = 718; by = d.pos; }
-        Col cc = CYAN; int aa = 60;
-        if (st == 1) { cc = SILVER_HI; aa = 26; }
-        else if (st == 2) { cc = ROSE_HI; aa = 34; }
-        else if (st == 3) { cc = CYAN; aa = 30; }
-        else if (st == 4) { cc = CYAN_HI; aa = 42; }
-        else if (st == 5) { cc = (s.roomId == ch3::R_1J || s.roomId == ch3::R_2F) ? CRIMSON : VIOLET_HI; aa = 42; }
+        Col cc = CYAN; int aa = 42;
+        if (st == 1) { cc = AMBER_LO; aa = 16; }          // key-locked: faint amber hint
+        else if (st == 2) { cc = AMBER_LO; aa = 20; }
+        else if (st == 3) { cc = SILVER; aa = 20; }       // sealed: cold, dim
+        else if (st == 4) { cc = VIOLET_HI; aa = 34; }    // one-way mirror: violet
+        else if (st == 5) { cc = (s.roomId == ch3::R_1J || s.roomId == ch3::R_2F) ? CRIMSON : VIOLET_HI; aa = 34; }
         floorReflect(r, bx, by, st == 0 ? 34 : 24, 13, cc, aa, st == 0 ? 26 : 14);
     }
     // altars / pedestals / shrines: faint pooled glow at their base
     for (size_t i = 0; i < s.rd().props.size(); ++i) {
         const ch3::Ch3PropDef& p = s.rd().props[i];
-        if (p.type == ch3::PROP_ALTAR) floorReflect(r, p.x, p.y + p.h * 0.5 + 12, 34, 11, roomAccent(s.roomId), 34, 16);
-        if (p.type == ch3::PROP_PEDESTAL) floorReflect(r, p.x, p.y + 44, 30, 11, CYAN, 46, 18);
+        if (p.type == ch3::PROP_ALTAR) floorReflect(r, p.x, p.y + p.h * 0.5 + 12, 34, 11, roomAccent(s.roomId), 22, 14);
+        if (p.type == ch3::PROP_PEDESTAL) floorReflect(r, p.x, p.y + 44, 30, 11, CYAN, 32, 16);
     }
-    // 1E prism crystals (drawn before solids? no — add light strips via room theme)
+    // 1E prism crystals: restrained cool caustic pools under the monoliths
     if (s.roomId == ch3::R_1E) {
         for (size_t i = 0; i < s.rd().solids.size(); ++i) {
             const ch3::Ch3Rect& b = s.rd().solids[i];
-            floorReflect(r, b.cx(), b.y + b.h + 12, 30, 10, (i & 1) ? ROSE_HI : CYAN_HI, 34, 16);
+            floorReflect(r, b.cx(), b.y + b.h + 12, 28, 9, (i & 1) ? VIOLET_HI : CYAN_HI, 22, 14);
         }
     }
     // 1P treasury: cool pool under the shard
-    if (s.roomId == ch3::R_1P) floorReflect(r, 400, 350, 52, 18, CYAN, 30, 22);
+    if (s.roomId == ch3::R_1P) floorReflect(r, 400, 350, 52, 18, CYAN, 22, 20);
     // 1F first echo: cyan pool under altar
-    if (s.roomId == ch3::R_1F) floorReflect(r, 400, 214, 46, 16, CYAN, 42, 22);
+    if (s.roomId == ch3::R_1F) floorReflect(r, 400, 214, 46, 16, CYAN, 28, 20);
     (void)anim;
 }
 
 
 // Flush floor mirror pools for freestanding PROP_MIRROR_PANEL (1A 150/650,250;
-// 1L 150/650,430 and 400,210). Walkable: inlaid rose-gold border, reflective
-// glass, slow sheen, ripples when the player walks over / near.
+// 1L 150/650,430 and 400,210). Walkable: inlaid pewter border, reflective
+// black glass, slow sheen, ripples when the player walks over / near.
 static inline void drawFloorMirrorPool(const Scene& s, const ch3::Ch3PropDef& p) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
@@ -1811,7 +1754,7 @@ static inline void drawFloorMirrorPool(const Scene& s, const ch3::Ch3PropDef& p)
     int vidx = (int)(&p - &s.rd().props[0]);
     // soft floor glow (cool, not an interactable)
     glow(r, cx, cy, rx * 1.25, CYAN, 30, ry / rx);
-    // outer rose-gold inlaid border (flush, beveled)
+    // outer pewter inlaid border (flush, beveled)
     ellRingC(r, cx, cy, rx + 4, ry + 4, ROSE_LO, 230, 2.6, 48);
     ellRingC(r, cx, cy, rx + 2.5, ry + 2.5, ROSE, 215, 1.4, 48);
     ellRingC(r, cx, cy, rx + 7, ry + 7, ROSE_LO, 110, 1.2, 48);
@@ -1825,7 +1768,7 @@ static inline void drawFloorMirrorPool(const Scene& s, const ch3::Ch3PropDef& p)
         Col c = darkRoom ? mixCol(Col{112, 170, 196}, Col{28, 62, 92}, t) : mixCol(Col{84, 140, 166}, Col{18, 40, 62}, t);
         fillR(r, (int)(cx - hw), (int)(cy + yy), (int)(hw * 2), 1, c, 246);
     }
-    // reflected ceiling: rose-gold arch + chandelier halo + candle dots inside the glass
+    // reflected ceiling: cold arches + chandelier halo + cool glints inside the glass
     {
         ellArc(r, cx, cy + ry * 0.12, rx * 0.56, ry * 0.68, ch3::PI * 1.04, ch3::PI * 1.96, ROSE_LO, 165, 1.8, 16);
         ellArc(r, cx, cy + ry * 0.12, rx * 0.42, ry * 0.52, ch3::PI * 1.10, ch3::PI * 1.90, ROSE, 135, 1.2, 14);
@@ -1838,17 +1781,17 @@ static inline void drawFloorMirrorPool(const Scene& s, const ch3::Ch3PropDef& p)
             fillR(r, (int)gx - 1, (int)gy - 2, 2, 4, WHITE, 195);
         }
     }
-    // reflected ceiling lights / depth inside the pool
+    // reflected ceiling lights / depth inside the pool (cold)
     for (int k = 0; k < 4; ++k) {
         double ph = std::fmod(anim * 0.006 + k * 0.25 + vidx * 0.13, 1.0);
         double bx = cx - rx * 0.72 + ph * rx * 1.44;
         double by = cy - ry * 0.45 + std::sin(k * 1.9 + vidx) * ry * 0.25;
-        quad(r, bx - 4, by, bx + 4, by, bx + 1, by + ry * 0.55, bx - 7, by + ry * 0.55, ROSE_HI, 26);
+        quad(r, bx - 4, by, bx + 4, by, bx + 1, by + ry * 0.55, bx - 7, by + ry * 0.55, FRAME_HI, 22);
     }
     for (int k = 0; k < 3; ++k) {
         double gx = cx + (k - 1) * rx * 0.42, gy = cy - ry * 0.25 + (k & 1) * ry * 0.2;
-        glow(r, gx, gy, 10, GOLD, 60);
-        fillR(r, (int)gx - 1, (int)gy - 2, 3, 4, AMBER_HI, 170);
+        glow(r, gx, gy, 9, CYAN, 32);
+        fillR(r, (int)gx - 1, (int)gy - 2, 3, 4, CYAN_HI, 150);
     }
     // specular sweep + ripple arcs
     ellArc(r, cx, cy, rx * 0.82, ry * 0.78, 0.25, 1.55, WHITE, 175, 2.0, 16);
@@ -1897,6 +1840,8 @@ static inline void drawFloorMirrorPool(const Scene& s, const ch3::Ch3PropDef& p)
 }
 
 // Wall mirror pane recessed into the north wall face (y 56..94) — elevation, NOT floor.
+// Cold pewter/ice frame + still black glass; no rose-gold, no candles (mirrors are
+// non-interactive architecture; the only warm pixel is nothing at all here).
 static inline void drawWallMirrorPane(const Scene& s, double cx, double w, int variant) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
@@ -1904,41 +1849,41 @@ static inline void drawWallMirrorPane(const Scene& s, double cx, double w, int v
     double top = 60.0, bot = 96.0;
     // cast shadow of the frame onto wall / floor line
     fillR(r, (int)x0 + 3, (int)top + 3, (int)w, (int)(bot - top), INK, 110);
-    // rose-gold arched frame
-    vgrad(r, (int)x0, (int)top, (int)w, (int)(bot - top), Col{64, 54, 56}, 255, Col{24, 22, 28}, 255);
-    fillR(r, (int)x0, (int)top, (int)w, 2, ROSE, 245);
-    fillR(r, (int)x0 + 2, (int)top + 2, (int)w - 4, 1, ROSE_HI, 180);
-    fillR(r, (int)x0, (int)bot - 2, (int)w, 2, ROSE_LO, 245);
-    fillR(r, (int)x0, (int)top, 3, (int)(bot - top), ROSE, 235);
-    fillR(r, (int)x0 + 1, (int)top, 1, (int)(bot - top), ROSE_HI, 160);
-    fillR(r, (int)x1 - 3, (int)top, 3, (int)(bot - top), ROSE_LO, 240);
+    // cold pewter arched frame
+    vgrad(r, (int)x0, (int)top, (int)w, (int)(bot - top), Col{46, 58, 76}, 255, Col{18, 24, 36}, 255);
+    fillR(r, (int)x0, (int)top, (int)w, 2, FRAME, 235);
+    fillR(r, (int)x0 + 2, (int)top + 2, (int)w - 4, 1, FRAME_HI, 150);
+    fillR(r, (int)x0, (int)bot - 2, (int)w, 2, FRAME_LO, 235);
+    fillR(r, (int)x0, (int)top, 3, (int)(bot - top), FRAME, 220);
+    fillR(r, (int)x0 + 1, (int)top, 1, (int)(bot - top), FRAME_HI, 130);
+    fillR(r, (int)x1 - 3, (int)top, 3, (int)(bot - top), FRAME_LO, 230);
     fillR(r, (int)x1 - 1, (int)top, 1, (int)(bot - top), SHADOW_C, 180);
     // silver inner bezel
-    fillR(r, (int)x0 + 5, (int)top + 5, (int)w - 10, 1, SILVER, 190);
-    fillR(r, (int)x0 + 5, (int)bot - 7, (int)w - 10, 1, SILVER_LO, 190);
-    fillR(r, (int)x0 + 5, (int)top + 5, 1, (int)(bot - top - 12), SILVER, 160);
-    fillR(r, (int)x1 - 6, (int)top + 5, 1, (int)(bot - top - 12), SILVER_LO, 160);
+    fillR(r, (int)x0 + 5, (int)top + 5, (int)w - 10, 1, SILVER_LO, 170);
+    fillR(r, (int)x0 + 5, (int)bot - 7, (int)w - 10, 1, SILVER_LO, 160);
+    fillR(r, (int)x0 + 5, (int)top + 5, 1, (int)(bot - top - 12), SILVER_LO, 140);
+    fillR(r, (int)x1 - 6, (int)top + 5, 1, (int)(bot - top - 12), SILVER_LO, 140);
     // glass (in perspective: lighter top reflecting ceiling light, deep bottom)
     double gx0 = x0 + 7, gx1 = x1 - 7, gy0 = top + 7, gy1 = bot - 9;
     double gw = gx1 - gx0, gh = gy1 - gy0;
     if (gw > 4 && gh > 4) {
-        vgrad(r, (int)gx0, (int)gy0, (int)gw, (int)gh, Col{112, 160, 186}, 255, Col{20, 40, 62}, 255);
+        vgrad(r, (int)gx0, (int)gy0, (int)gw, (int)gh, Col{88, 130, 158}, 255, Col{16, 32, 52}, 255);
         quad(r, gx0 + 1, gy0 + gh * 0.52, gx0 + gw * 0.5, gy0 + 1, gx0 + gw * 0.78, gy0 + 1, gx0 + gw * 0.22, gy1 - 1, WHITE, 62);
-        quad(r, gx0 + gw * 0.6, gy1 - 1, gx0 + gw * 0.86, gy0 + 3, gx1 - 2, gy0 + 3, gx0 + gw * 0.8, gy1 - 1, ROSE_HI, 40);
+        quad(r, gx0 + gw * 0.6, gy1 - 1, gx0 + gw * 0.86, gy0 + 3, gx1 - 2, gy0 + 3, gx0 + gw * 0.8, gy1 - 1, CYAN_HI, 34);
         quad(r, gx0 + 1, gy0 + gh * 0.66, gx0 + gw * 0.26, gy0 + 2, gx0 + gw * 0.36, gy0 + 2, gx0 + gw * 0.1, gy1 - 1, CYAN_HI, 34);
         // moving shimmer
-        for (int k = 0; k < 3; ++k) {
-            double ph = std::fmod(anim * 0.007 + k * 0.31 + variant * 0.13, 1.0);
+        for (int k = 0; k < 2; ++k) {
+            double ph = std::fmod(anim * 0.007 + k * 0.5 + variant * 0.13, 1.0);
             double bx = gx0 + ph * (gw + 22) - 11;
-            int a = (int)(30 + 24 * std::sin(anim * 0.04 + k * 1.7));
+            int a = (int)(24 + 18 * std::sin(anim * 0.04 + k * 1.7));
             if (a > 0) quad(r, bx, gy0 + 1, bx + 7, gy0 + 1, bx - 2, gy1 - 1, bx - 9, gy1 - 1, WHITE, a);
         }
-        // reflected candle glints
-        for (int k = 0; k < 3; ++k) {
-            double gxx = gx0 + gw * (0.2 + 0.3 * k), gyy = gy0 + gh * (0.3 + 0.14 * (k & 1));
+        // reflected cold ceiling glints (no candle glints)
+        for (int k = 0; k < 2; ++k) {
+            double gxx = gx0 + gw * (0.28 + 0.42 * k), gyy = gy0 + gh * (0.32 + 0.16 * (k & 1));
             double tw = 0.5 + 0.5 * std::sin(anim * 0.05 + k * 2.0 + variant);
-            glow(r, gxx, gyy, 8, AMBER, (int)(55 + 50 * tw));
-            fillR(r, (int)gxx - 1, (int)gyy - 2, 2, 4, AMBER_HI, (int)(160 + 70 * tw));
+            glow(r, gxx, gyy, 7, CYAN, (int)(28 + 26 * tw));
+            fillR(r, (int)gxx - 1, (int)gyy - 2, 2, 4, CYAN_HI, (int)(120 + 50 * tw));
         }
         // ripple arcs near the base
         for (int k = 0; k < 2; ++k) {
@@ -1949,38 +1894,36 @@ static inline void drawWallMirrorPane(const Scene& s, double cx, double w, int v
         fillR(r, (int)gx0, (int)gy0, (int)gw, 1, KEYLIGHT, 140);
         fillR(r, (int)gx0, (int)gy0, 1, (int)gh, KEYLIGHT, 120);
     }
-    // crest + scroll ornaments
-    diamond(r, cx, top - 5, 7.4, 8.4, ROSE_LO, 255);
-    diamond(r, cx, top - 5, 5.0, 6.0, ROSE, 255);
-    diamond(r, cx, top - 5, 2.6, 3.2, AMBER_HI, 255);
-    glow(r, cx, top - 5, 14, AMBER, 84);
+    // crest + scroll ornaments (cold pewter + ice; no gold)
+    diamond(r, cx, top - 5, 7.0, 8.0, FRAME_LO, 255);
+    diamond(r, cx, top - 5, 4.6, 5.6, FRAME, 245);
+    diamond(r, cx, top - 5, 2.4, 3.0, CYAN_HI, 240);
+    glow(r, cx, top - 5, 12, CYAN, 40);
     for (int side = 0; side < 2; ++side) {
         double sx = side ? x1 - 5 : x0 + 5;
-        ellArc(r, sx, top + 2, 6, 5, 0, ch3::PI, ROSE, 225, 1.6, 10);
+        ellArc(r, sx, top + 2, 6, 5, 0, ch3::PI, FRAME, 205, 1.6, 10);
     }
-    // small side candles on the frame
+    // small cold crystal finials at the frame base (no side candles)
     for (int side = 0; side < 2; ++side) {
         double sx = side ? x1 + 3 : x0 - 3;
-        double fl = 0.5 + 0.5 * std::sin(anim * 0.19 + side * 1.7 + variant);
-        fillR(r, (int)sx - 2, (int)bot - 15, 4, 8, ROSE_LO, 250);
-        fillR(r, (int)sx - 2, (int)bot - 15, 4, 1, ROSE, 230);
-        glow(r, sx, bot - 19, 12, AMBER, (int)(70 + 50 * fl));
-        triC(r, sx - 2.2, bot - 16, sx + 2.2, bot - 16, sx + 0.4 * std::sin(anim * 0.3 + side), bot - 23 - 3 * fl, AMBER_HI, 240);
+        fillR(r, (int)sx - 2, (int)bot - 13, 4, 7, Col{34, 48, 64}, 250);
+        fillR(r, (int)sx - 2, (int)bot - 13, 4, 1, FRAME, 210);
+        diamond(r, sx, bot - 17, 2.6, 3.8, CYAN_HI, 220);
+        glow(r, sx, bot - 17, 9, CYAN, 32);
     }
-    // warm light spill on the wall base / floor edge
-    glow(r, cx, bot + 4, w * 0.72, AMBER, 30, 0.4);
-    glow(r, cx, bot + 4, w * 0.6, CYAN, 26, 0.4);
+    // cool light spill on the wall base / floor edge
+    glow(r, cx, bot + 4, w * 0.6, CYAN, 22, 0.4);
 }
 
 // Wall-attached pilaster on the north wall line (1H PROP_PILLAR at 150/650,112).
 static inline void drawWallPilaster(const Scene& s, double cx) {
     SDL_Renderer* r = s.r;
-    const int anim = s.anim;
+    (void)s.anim;
     double x0 = cx - 16;
     // shadow on wall
     fillR(r, (int)x0 + 4, 58, 32, 38, INK, 110);
     // shaft on wall face (y 56..94)
-    vgrad(r, (int)x0, 56, 32, 40, Col{58, 54, 60}, 255, Col{20, 22, 30}, 255);
+    vgrad(r, (int)x0, 56, 32, 40, Col{48, 60, 78}, 255, Col{18, 24, 36}, 255);
     // fluting
     for (int k = 0; k < 3; ++k) {
         int fx = (int)x0 + 7 + k * 8;
@@ -1988,26 +1931,26 @@ static inline void drawWallPilaster(const Scene& s, double cx) {
         fillR(r, fx, 62, 1, 28, KEYLIGHT, 80);
         fillR(r, fx + 3, 62, 1, 28, RIMWARM, 86);
     }
-    fillR(r, (int)x0, 56, 32, 2, ROSE, 245);
-    fillR(r, (int)x0 + 1, 58, 30, 1, ROSE_HI, 170);
-    fillR(r, (int)x0, 64, 32, 3, ROSE_LO, 235);
-    fillR(r, (int)x0, 64, 32, 1, ROSE, 200);
-    fillR(r, (int)x0, 90, 32, 3, ROSE_LO, 240);
-    fillR(r, (int)x0, 90, 32, 1, ROSE_HI, 150);
+    fillR(r, (int)x0, 56, 32, 2, FRAME, 235);
+    fillR(r, (int)x0 + 1, 58, 30, 1, FRAME_HI, 140);
+    fillR(r, (int)x0, 64, 32, 3, FRAME_LO, 230);
+    fillR(r, (int)x0, 64, 32, 1, FRAME, 180);
+    fillR(r, (int)x0, 90, 32, 3, FRAME_LO, 235);
+    fillR(r, (int)x0, 90, 32, 1, FRAME_HI, 120);
     // projecting base at floor line
     vgrad(r, (int)x0 - 3, 92, 38, 10, Col{48, 50, 62}, 255, Col{16, 18, 28}, 255);
     fillR(r, (int)x0 - 3, 92, 38, 1, KEYLIGHT, 120);
-    fillR(r, (int)x0 - 3, 94, 38, 1, ROSE, 220);
+    fillR(r, (int)x0 - 3, 94, 38, 1, FRAME, 205);
     fillR(r, (int)x0 - 1, 101, 34, 2, SHADOW_C, 220);
-    // capital volute / candle
-    ellArc(r, cx, 62, 9, 6, ch3::PI, 2.0 * ch3::PI, ROSE, 230, 2.0, 12);
-    diamond(r, cx, 74, 4.4, 5.0, ROSE, 230);
-    diamond(r, cx, 74, 2.0, 2.4, AMBER_HI, 230);
-    glow(r, cx, 74, 12, AMBER, 64);
-    double fl = 0.5 + 0.5 * std::sin(anim * 0.18 + cx * 0.03);
-    glow(r, cx, 88, 16, AMBER, (int)(60 + 40 * fl));
-    fillR(r, (int)cx - 2, 82, 4, 8, Col{206, 198, 180}, 245);
-    triC(r, cx - 2.4, 81, cx + 2.4, 81, cx + 0.5 * std::sin(anim * 0.3 + cx), 74 - 3 * fl, AMBER_HI, 240);
+    // capital volute + cold ice sconce (no candle)
+    ellArc(r, cx, 62, 9, 6, ch3::PI, 2.0 * ch3::PI, FRAME, 220, 2.0, 12);
+    diamond(r, cx, 74, 4.0, 4.6, FRAME, 220);
+    diamond(r, cx, 74, 1.8, 2.2, CYAN_HI, 220);
+    glow(r, cx, 74, 10, CYAN, 34);
+    fillR(r, (int)cx - 2, 82, 4, 8, Col{38, 52, 68}, 245);
+    fillR(r, (int)cx - 2, 82, 1, 8, FRAME_HI, 160);
+    triC(r, cx - 2.4, 81, cx + 2.4, 81, cx, 75, CYAN_HI, 220);
+    glow(r, cx, 78, 9, CYAN, 28);
 }
 
 
@@ -2204,15 +2147,15 @@ static inline void drawWallMass(const Scene& s, const ch3::Ch3Rect& b, int idx, 
                     wallPane3D(r, px, py, pw, ph, acc, idx * 7 + rr * 3 + cc, anim);
                 }
             }
-            // rose-gold pilasters between panes
+            // cold pewter pilasters between panes
             for (int cc = 0; cc <= cols; ++cc) {
                 int cx0 = ix + cc * (pw + gap) - gap / 2 - 1;
                 if (cc > 0 && cc < cols) {
-                    vgrad(r, cx0, iy, 4, ih, Col{70, 58, 56}, 255, Col{26, 22, 24}, 255);
-                    fillR(r, cx0, iy, 1, ih, ROSE_HI, 180);
+                    vgrad(r, cx0, iy, 4, ih, Col{58, 70, 88}, 255, Col{20, 26, 38}, 255);
+                    fillR(r, cx0, iy, 1, ih, FRAME_HI, 150);
                     fillR(r, cx0 + 3, iy, 1, ih, SHADOW_C, 200);
-                    for (int ry = iy + 8; ry < iy + ih - 4; ry += 16) {
-                        fillR(r, cx0 + 1, ry, 2, 2, AMBER_HI, 150);
+                    for (int ry = iy + 10; ry < iy + ih - 4; ry += 26) {
+                        fillR(r, cx0 + 1, ry, 2, 2, FRAME_HI, 135);
                         fillR(r, cx0 + 1, ry + 1, 2, 1, SHADOW_C, 180);
                     }
                 }
@@ -2221,9 +2164,9 @@ static inline void drawWallMass(const Scene& s, const ch3::Ch3Rect& b, int idx, 
             for (int c = 0; c < 4; ++c) {
                 int qx = (c & 1) ? ix + iw - 7 : ix + 2;
                 int qy = (c & 2) ? iy + ih - 7 : iy + 2;
-                fillR(r, qx, qy, 6, 1, ROSE_HI, 210);
-                fillR(r, qx, qy, 1, 6, ROSE_HI, 190);
-                fillR(r, qx + 2, qy + 2, 2, 2, AMBER_HI, 170);
+                fillR(r, qx, qy, 6, 1, FRAME_HI, 185);
+                fillR(r, qx, qy, 1, 6, FRAME_HI, 165);
+                fillR(r, qx + 2, qy + 2, 2, 2, FRAME_HI, 140);
             }
         }
     }
@@ -2243,21 +2186,21 @@ static inline void drawWallMass(const Scene& s, const ch3::Ch3Rect& b, int idx, 
                 fillR(r, px0, py0, 1, ph0, KEYLIGHT, 80);
                 fillR(r, px0 + pw0 - 1, py0, 1, ph0, RIMWARM, 90);
                 fillR(r, px0, py0 + ph0 - 1, pw0, 1, KEYLIGHT, 60);
-                // pilasters along the front face, aligned with the panes above
+                // cold pilasters along the front face, aligned with the panes above
                 int cols = (w >= 170) ? 2 : ((w >= 86) ? 1 : 0);
                 for (int cc = 1; cc <= cols; ++cc) {
                     int cx0 = x + (int)((double)w * cc / (cols + 1)) - 3;
-                    vgrad(r, cx0, fy + 3, 6, fh - 6, Col{68, 56, 54}, 255, Col{24, 20, 22}, 255);
-                    fillR(r, cx0, fy + 3, 1, fh - 6, ROSE_HI, 170);
+                    vgrad(r, cx0, fy + 3, 6, fh - 6, Col{56, 68, 86}, 255, Col{20, 26, 38}, 255);
+                    fillR(r, cx0, fy + 3, 1, fh - 6, FRAME_HI, 140);
                     fillR(r, cx0 + 5, fy + 3, 1, fh - 6, SHADOW_C, 210);
-                    fillR(r, cx0 + 2, fy + 6, 2, 2, AMBER_HI, 150);
+                    fillR(r, cx0 + 2, fy + 6, 2, 2, FRAME_HI, 135);
                 }
                 // base molding
                 fillR(r, x + 4, y + h - 4, w - 8, 1, ROSE, 190);
                 fillR(r, x + 4, y + h - 3, w - 8, 1, ROSE_LO, 220);
                 fillR(r, x + 4, y + h - 2, w - 8, 1, SHADOW_C, 230);
-                // rivets
-                for (int rx = x + 9; rx < x + w - 8; rx += 18) {
+                // rivets (sparse)
+                for (int rx = x + 12; rx < x + w - 8; rx += 32) {
                     fillR(r, rx, fy + 6, 2, 2, SILVER_HI, 160);
                     fillR(r, rx + 1, fy + 7, 1, 1, SHADOW_C, 200);
                 }
@@ -2366,10 +2309,10 @@ static inline void drawDais3D(const Scene& s, const ch3::Ch3Rect& b, int idx, do
             fillR(r, ix, iy + ih - 1, iw, 1, ROSE_LO, 210);
             for (int side = 0; side < 2; ++side) {
                 int rx0 = side ? ix + iw - 7 : ix;
-                vgrad(r, rx0, iy - 2, 7, ih + 4, Col{90, 66, 58}, 255, Col{34, 24, 24}, 255);
-                fillR(r, rx0, iy - 2, 7, 2, ROSE, 240);
-                fillR(r, rx0, iy - 2, 1, ih + 4, ROSE_HI, 170);
-                diamond(r, rx0 + 3, iy + ih * 0.5, 3.6, 4.0, SILVER_HI, 220);
+                vgrad(r, rx0, iy - 2, 7, ih + 4, Col{74, 88, 108}, 255, Col{26, 34, 48}, 255);
+                fillR(r, rx0, iy - 2, 7, 2, FRAME, 225);
+                fillR(r, rx0, iy - 2, 1, ih + 4, FRAME_HI, 140);
+                diamond(r, rx0 + 3, iy + ih * 0.5, 3.2, 3.6, FRAME_HI, 200);
             }
         }
     } else if (isShelf) {
@@ -2465,9 +2408,9 @@ static inline void drawDais3D(const Scene& s, const ch3::Ch3Rect& b, int idx, do
                 }
                 for (int k = 0; k < 3; ++k) {
                     int lx = (k == 0) ? x + 4 : ((k == 1) ? x + w - 12 : x + w / 2 - 4);
-                    vgrad(r, lx, fy + 4, 8, fh - 6, Col{68, 56, 54}, 255, Col{14, 12, 16}, 255);
-                    fillR(r, lx, fy + 4, 1, fh - 6, ROSE_HI, 160);
-                    diamond(r, lx + 4, fy + fh / 2, 3.0, 3.4, ROSE, 210);
+                    vgrad(r, lx, fy + 4, 8, fh - 6, Col{56, 68, 86}, 255, Col{14, 19, 28}, 255);
+                    fillR(r, lx, fy + 4, 1, fh - 6, FRAME_HI, 130);
+                    diamond(r, lx + 4, fy + fh / 2, 2.8, 3.2, FRAME, 190);
                 }
             } else {
                 int px0 = x + 6, pw0 = w - 12, py0 = fy + 4, ph0 = fh - 8;
@@ -2569,40 +2512,42 @@ static inline void drawBench3D(const Scene& s, const ch3::Ch3Rect& b, int idx, d
     }
 }
 
-// 1E prism monolith: extruded pedestal anchored to the footprint + embedded crystal cluster.
+// 1E prism monolith: a NON-interactive structural solid — dark glass/pewter pedestal
+// anchored to the collision footprint + embedded ice-prism cluster with subtle cool
+// refraction. No gold caps/studs, no pickup halo.
 static inline void drawPrismBlock3D(const Scene& s, const ch3::Ch3Rect& b, int idx, double H) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
     int x = (int)b.x, y = (int)b.y, w = (int)b.w, h = (int)b.h;
-    // dark glass pedestal (full footprint)
-    bevelBlock(r, b.x, b.y, b.w, b.h, H, Col{44, 62, 86}, Col{18, 30, 50}, Col{26, 34, 56}, Col{8, 10, 22}, VIOLET_HI, 230, 5.0);
+    // dark glass / pewter pedestal (full footprint)
+    bevelBlock(r, b.x, b.y, b.w, b.h, H, Col{38, 50, 68}, Col{15, 22, 36}, Col{22, 28, 44}, Col{7, 9, 16}, FRAME, 205, 5.0);
     int topH = h - (int)std::lround(H);
     int cx = x + w / 2;
     int baseY = y + topH - 2;
-    // top cap: dark glass slab + rose-gold collar + prism channel
+    // top cap: dark glass slab + pewter collar + prism channel
     {
         int ix = x + 8, iy = y + 6, iw = w - 16, ih = topH - 12;
         if (iw > 8 && ih > 4) {
-            vgrad(r, ix, iy, iw, ih, Col{60, 78, 112}, 255, Col{20, 28, 52}, 255);
-            fillR(r, ix, iy, iw, 1, KEYLIGHT, 150);
+            vgrad(r, ix, iy, iw, ih, Col{46, 60, 84}, 255, Col{16, 23, 40}, 255);
+            fillR(r, ix, iy, iw, 1, KEYLIGHT, 120);
             fillR(r, ix, iy, 1, ih, ROSE, 170); fillR(r, ix + iw - 1, iy, 1, ih, ROSE_LO, 190);
             fillR(r, ix, iy + ih - 1, iw, 1, ROSE_LO, 210);
-            quad(r, ix + 3, iy + ih * 0.7, ix + iw * 0.45, iy + 2, ix + iw * 0.62, iy + 2, ix + iw * 0.24, iy + ih - 2, ROSE_HI, 44);
-            quad(r, ix + iw * 0.62, iy + ih - 2, ix + iw * 0.82, iy + 2, ix + iw - 3, iy + 2, ix + iw * 0.72, iy + ih - 2, CYAN_HI, 44);
+            quad(r, ix + 3, iy + ih * 0.7, ix + iw * 0.45, iy + 2, ix + iw * 0.62, iy + 2, ix + iw * 0.24, iy + ih - 2, ROSE_HI, 30);
+            quad(r, ix + iw * 0.62, iy + ih - 2, ix + iw * 0.82, iy + 2, ix + iw - 3, iy + 2, ix + iw * 0.72, iy + ih - 2, CYAN_HI, 30);
         }
     }
-    // front face: prismatic channel + rune bands
+    // front face: prismatic channel + rune bands (cold)
     {
         int fy = y + topH, fh = h - topH;
         fillR(r, cx - 12, fy + 4, 24, fh - 7, Col{10, 14, 30}, 235);
-        fillR(r, cx - 10, fy + 5, 20, 2, ROSE_HI, 190);
+        fillR(r, cx - 10, fy + 5, 20, 2, FRAME_HI, 170);
         fillR(r, cx - 10, fy + 8, 20, 1, CYAN_HI, 170);
         fillR(r, cx - 10, fy + 11, 20, 1, VIOLET_HI, 150);
         fillR(r, x + 6, fy + 4, 6, fh - 8, ROSE_LO, 200);
         fillR(r, x + w - 12, fy + 4, 6, fh - 8, ROSE_LO, 200);
-        for (int k = 0; k < 4; ++k) fillR(r, x + 14 + k * (w - 34) / 3, fy + 6, 2, 2, AMBER_HI, 150);
+        for (int k = 0; k < 4; ++k) fillR(r, x + 14 + k * (w - 34) / 3, fy + 6, 2, 2, CYAN_HI, 135);
     }
-    // rose-gold collar ring on top where the crystal is anchored
+    // pewter collar ring on top where the crystal is anchored
     ellRingC(r, cx, baseY, 24, 9.5, ROSE_LO, 245, 3.0, 26);
     ellRingC(r, cx, baseY - 1, 24, 9.5, ROSE, 235, 1.8, 26);
     ellRingC(r, cx, baseY - 1, 18, 7.0, ROSE_HI, 160, 1.2, 22);
@@ -2620,9 +2565,9 @@ static inline void drawPrismBlock3D(const Scene& s, const ch3::Ch3Rect& b, int i
         double bx = cx + c.dx, by = baseY - 2;
         double tx = bx + std::sin(c.tilt) * c.h, ty = by - c.h;
         double hw = c.w;
-        // outer glow (prismatic, moderate)
-        glow(r, (bx + tx) * 0.5, (by + ty) * 0.5, hw * 2.6, (c.c == 1) ? ROSE : ((c.c == 2) ? CYAN : VIOLET_HI), 52);
-        // left facet (cool violet-cyan) & right facet (rose-gold), kite shape
+        // faint cool refraction halo (structural solid, not a pickup glow)
+        glow(r, (bx + tx) * 0.5, (by + ty) * 0.5, hw * 2.2, (c.c == 2) ? CYAN : VIOLET_HI, 24);
+        // left facet (violet-cyan) & right facet (ice-silver), kite shape
         SDL_Point lf[4] = {
             {(int)std::lround(tx), (int)std::lround(ty)},
             {(int)std::lround(bx - hw), (int)std::lround(by - c.h * 0.42)},
@@ -2635,8 +2580,8 @@ static inline void drawPrismBlock3D(const Scene& s, const ch3::Ch3Rect& b, int i
             {(int)std::lround(bx + hw * 0.62), (int)std::lround(by)},
             {(int)std::lround(bx), (int)std::lround(by + 4)}
         };
-        polyC(r, lf, 4, mixCol(CYAN, VIOLET, 0.55), 245);
-        polyC(r, rf, 4, mixCol(ROSE, GOLD, 0.42), 245);
+        polyC(r, lf, 4, mixCol(CYAN, VIOLET, 0.55), 222);
+        polyC(r, rf, 4, mixCol(SILVER, VIOLET_HI, 0.42), 222);
         // inner bright facets
         SDL_Point cf[4] = {
             {(int)std::lround(tx + (bx - tx) * 0.14), (int)std::lround(ty + (by - ty) * 0.14)},
@@ -2644,25 +2589,25 @@ static inline void drawPrismBlock3D(const Scene& s, const ch3::Ch3Rect& b, int i
             {(int)std::lround(bx - hw * 0.18), (int)std::lround(by - 3)},
             {(int)std::lround(bx + hw * 0.30), (int)std::lround(by - c.h * 0.36)}
         };
-        polyC(r, cf, 4, mixCol(CYAN_HI, WHITE, 0.35), 205);
+        polyC(r, cf, 4, mixCol(CYAN_HI, WHITE, 0.22), 160);
         // ridges & rim light
-        lineC(r, tx, ty, bx, by + 4, WHITE, 225);
-        lineC(r, tx, ty, bx - hw, by - c.h * 0.42, KEYLIGHT, 220);
-        lineC(r, tx, ty, bx + hw, by - c.h * 0.42, ROSE_HI, 215);
-        lineC(r, bx - hw, by - c.h * 0.42, bx - hw * 0.62, by, CYAN_HI, 225);
-        lineC(r, bx + hw, by - c.h * 0.42, bx + hw * 0.62, by, ROSE_HI, 215);
-        lineC(r, bx - hw * 0.62, by, bx, by + 4, VIOLET_HI, 210);
-        lineC(r, bx + hw * 0.62, by, bx, by + 4, GOLD_HI, 205);
+        lineC(r, tx, ty, bx, by + 4, WHITE, 180);
+        lineC(r, tx, ty, bx - hw, by - c.h * 0.42, KEYLIGHT, 175);
+        lineC(r, tx, ty, bx + hw, by - c.h * 0.42, SILVER_HI, 175);
+        lineC(r, bx - hw, by - c.h * 0.42, bx - hw * 0.62, by, CYAN_HI, 180);
+        lineC(r, bx + hw, by - c.h * 0.42, bx + hw * 0.62, by, SILVER_HI, 170);
+        lineC(r, bx - hw * 0.62, by, bx, by + 4, VIOLET_HI, 170);
+        lineC(r, bx + hw * 0.62, by, bx, by + 4, CYAN_HI, 165);
         // specular streaks
-        lineC(r, tx + (bx - tx) * 0.32 - 2, ty + (by - ty) * 0.32, bx - hw * 0.5, by - c.h * 0.55, WHITE, 200);
+        lineC(r, tx + (bx - tx) * 0.32 - 2, ty + (by - ty) * 0.32, bx - hw * 0.5, by - c.h * 0.55, WHITE, 145);
         // moving prism glint
         double tw = 0.5 + 0.5 * std::sin(anim * 0.055 + idx * 1.3 + k * 1.7);
-        if (tw > 0.45) star(r, tx + (bx - tx) * 0.35, ty + (by - ty) * 0.35, 5.0 + 3.0 * tw, WHITE, (int)(120 + 110 * tw));
+        if (tw > 0.72 && k < 2) star(r, tx + (bx - tx) * 0.35, ty + (by - ty) * 0.35, 3.4 + 1.8 * tw, CYAN_HI, (int)(66 + 62 * tw));
     }
     // base contact shadow / seam glow (anchors crystal to pedestal, no hover)
     fillR(r, cx - 22, baseY + 1, 44, 1, SHADOW_C, 220);
-    glow(r, cx, baseY - 1, 34, CYAN, 46, 0.42);
-    glow(r, cx, baseY - 1, 26, ROSE, 38, 0.42);
+    glow(r, cx, baseY - 1, 30, CYAN, 26, 0.42);
+    glow(r, cx, baseY - 1, 24, VIOLET, 22, 0.42);
 }
 
 // 1A ledge gap: collapsed wall gap with a crumbling 3D lip, broken crimson rail,
@@ -2949,26 +2894,26 @@ static inline void doorPillars(const Scene& s, const DoorGeom& g, bool grand, co
             w = g.ex1 - g.ex0 - 4; h = pw;
             if (g.side == ch3::SIDE_W) { px = g.ex0; w = g.ex1 - g.ex0; }
         }
-        // body
-        vgrad(r, (int)px, (int)py, (int)w, (int)h, Col{28, 44, 62}, 255, Col{10, 18, 30}, 255);
+        // body (cold steel; the lock emblem carries the interactive amber signal)
+        vgrad(r, (int)px, (int)py, (int)w, (int)h, Col{24, 34, 48}, 255, Col{9, 14, 24}, 255);
         fillR(r, (int)px, (int)py, (int)w, (int)h, acc, 14 + glowA / 4);
-        // rose-gold trim & silver inner edges
+        // pewter trim & silver inner edges (no gold studs)
         if (g.horizontal) {
-            fillR(r, (int)px, (int)py, (int)w, 1, SILVER_HI, 160);
-            fillR(r, (int)px + (side ? 0 : 1), (int)py, 2, (int)h, ROSE, 190);
-            fillR(r, (int)px + (side ? (int)w - 2 : 0), (int)py, 2, (int)h, ROSE_LO, 210);
-            fillR(r, (int)px + (int)(w * 0.5) - 1, (int)py + 4, 2, (int)h - 8, ROSE_LO, 150);
-            diamond(r, px + w * 0.5, py + 10, 2.6, 3.2, GOLD, 210);
-            diamond(r, px + w * 0.5, py + h - 10, 2.6, 3.2, GOLD, 210);
+            fillR(r, (int)px, (int)py, (int)w, 1, SILVER_HI, 140);
+            fillR(r, (int)px + (side ? 0 : 1), (int)py, 2, (int)h, FRAME, 180);
+            fillR(r, (int)px + (side ? (int)w - 2 : 0), (int)py, 2, (int)h, FRAME_LO, 200);
+            fillR(r, (int)px + (int)(w * 0.5) - 1, (int)py + 4, 2, (int)h - 8, FRAME_LO, 140);
+            diamond(r, px + w * 0.5, py + 10, 2.4, 3.0, FRAME_HI, 185);
+            diamond(r, px + w * 0.5, py + h - 10, 2.4, 3.0, FRAME_HI, 185);
         } else {
-            fillR(r, (int)px, (int)py, (int)w, 1, SILVER_HI, 150);
-            fillR(r, (int)px, (int)py + (int)h - 2, (int)w, 2, ROSE_LO, 210);
-            fillR(r, (int)px + (int)w * 0.5 - 1, (int)py + 0, 2, (int)h, ROSE_LO, 140);
-            diamond(r, px + 10, py + h * 0.5, 2.6, 3.2, GOLD, 210);
-            diamond(r, px + w - 10, py + h * 0.5, 2.6, 3.2, GOLD, 210);
+            fillR(r, (int)px, (int)py, (int)w, 1, SILVER_HI, 130);
+            fillR(r, (int)px, (int)py + (int)h - 2, (int)w, 2, FRAME_LO, 200);
+            fillR(r, (int)px + (int)w * 0.5 - 1, (int)py + 0, 2, (int)h, FRAME_LO, 130);
+            diamond(r, px + 10, py + h * 0.5, 2.4, 3.0, FRAME_HI, 185);
+            diamond(r, px + w - 10, py + h * 0.5, 2.4, 3.0, FRAME_HI, 185);
         }
         // capital
-        diamond(r, g.horizontal ? px + w * 0.5 : px + 10, g.horizontal ? g.ey0 + 4 : py + h * 0.5, 3.4, 3.8, ROSE_HI, 220);
+        diamond(r, g.horizontal ? px + w * 0.5 : px + 10, g.horizontal ? g.ey0 + 4 : py + h * 0.5, 3.0, 3.4, FRAME_HI, 200);
     }
 }
 
@@ -2981,6 +2926,8 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
     bool passable = doorOpenFor(s, d);
     Col acc = roomAccent(s.roomId);
     const int lx = (int)std::lround(g.cx), ly = (int)std::lround(g.cy);
+    const bool haveKey = (st == 1) ? (v.smallKeys > 0) : (st == 2 ? (v.bigKey != 0) : false);
+    const bool crimsonSeal = (s.roomId == ch3::R_1J || s.roomId == ch3::R_2F);
 
     // ---- arch surround: wall-side lintel + pillars ---------------------------
     // lintel on the wall side
@@ -2990,25 +2937,25 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
     else if (g.side == ch3::SIDE_W) { archX0 = 12; archX1 = 20; archY0 = (int)g.ey0; archY1 = (int)g.ey1; }
     else { archX0 = 780; archX1 = 788; archY0 = (int)g.ey0; archY1 = (int)g.ey1; }
     if (g.horizontal) {
-        vgrad(r, archX0, archY0, archX1 - archX0, archY1 - archY0, Col{30, 46, 64}, 255, Col{10, 18, 30}, 255);
-        fillR(r, archX0, archY0, archX1 - archX0, 1, SILVER_HI, 160);
-        fillR(r, archX0, archY1 - 1, archX1 - archX0, 1, ROSE, 210);
-        // filigree scrolls
-        for (int k = 0; k < 5; ++k) {
-            int fx = archX0 + 10 + k * (archX1 - archX0 - 20) / 4;
+        vgrad(r, archX0, archY0, archX1 - archX0, archY1 - archY0, Col{26, 36, 50}, 255, Col{9, 14, 24}, 255);
+        fillR(r, archX0, archY0, archX1 - archX0, 1, SILVER_HI, 140);
+        fillR(r, archX0, archY1 - 1, archX1 - archX0, 1, FRAME, 190);
+        // cold filigree scrolls (3; no gold)
+        for (int k = 0; k < 3; ++k) {
+            int fx = archX0 + 12 + k * (archX1 - archX0 - 24) / 2;
             if (std::abs(fx - lx) < 12) continue;
-            ellArc(r, fx, archY1 - 4, 7, 5, ch3::PI, 2.0 * ch3::PI, ROSE, 170, 1.4, 10);
-            diamond(r, fx, archY1 - 4, 2.2, 2.6, GOLD, 200);
+            ellArc(r, fx, archY1 - 4, 7, 5, ch3::PI, 2.0 * ch3::PI, FRAME, 150, 1.4, 10);
+            diamond(r, fx, archY1 - 4, 2.0, 2.4, FRAME_HI, 170);
         }
     } else {
-        hgrad(r, archX0, archY0, archX1 - archX0, archY1 - archY0, Col{30, 46, 64}, 255, Col{10, 18, 30}, 255);
-        fillR(r, archX0, archY0, 1, archY1 - archY0, SILVER_HI, 160);
-        fillR(r, archX1 - 1, archY0, 1, archY1 - archY0, ROSE, 210);
-        for (int k = 0; k < 5; ++k) {
-            int fy = archY0 + 10 + k * (archY1 - archY0 - 20) / 4;
+        hgrad(r, archX0, archY0, archX1 - archX0, archY1 - archY0, Col{26, 36, 50}, 255, Col{9, 14, 24}, 255);
+        fillR(r, archX0, archY0, 1, archY1 - archY0, SILVER_HI, 140);
+        fillR(r, archX1 - 1, archY0, 1, archY1 - archY0, FRAME, 190);
+        for (int k = 0; k < 3; ++k) {
+            int fy = archY0 + 12 + k * (archY1 - archY0 - 24) / 2;
             if (std::abs(fy - ly) < 12) continue;
-            ellArc(r, archX1 - 4, fy, 5, 7, -ch3::PI * 0.5, ch3::PI * 0.5, ROSE, 170, 1.4, 10);
-            diamond(r, archX1 - 4, fy, 2.2, 2.6, GOLD, 200);
+            ellArc(r, archX1 - 4, fy, 5, 7, -ch3::PI * 0.5, ch3::PI * 0.5, FRAME, 150, 1.4, 10);
+            diamond(r, archX1 - 4, fy, 2.0, 2.4, FRAME_HI, 170);
         }
     }
     doorPillars(s, g, grand, acc, 0);
@@ -3016,18 +2963,28 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
     {
         double kx = g.horizontal ? lx : (g.side == ch3::SIDE_W ? archX1 - 4 : archX0 + 4);
         double ky = g.horizontal ? (g.side == ch3::SIDE_N ? archY0 + 4 : archY1 - 4) : ly;
-        diamond(r, kx, ky, 7.0, 7.0, ROSE_LO, 255);
-        diamond(r, kx, ky, 5.0, 5.0, ROSE, 255);
-        diamond(r, kx, ky, 2.6, 3.0, (passable ? CYAN_HI : (st == 2 ? GOLD_HI : acc)), 255);
-        glow(r, kx, ky, 13, passable ? CYAN : (st == 2 ? GOLD : acc), passable ? 120 : 70);
+        // keystone gem colour = door state semantic:
+        // open = cyan; key locks = amber (ready) / muted amber (missing key);
+        // sealed = cold/violet; one-way = violet; ambush/boss = crimson
+        Col gemC = CYAN_HI, gemGlow = CYAN;
+        if (st == 1) { gemC = haveKey ? AMBER_HI : AMBER_LO; gemGlow = haveKey ? AMBER : AMBER_LO; }
+        else if (st == 2) { gemC = haveKey ? GOLD_HI : AMBER_LO; gemGlow = haveKey ? GOLD : AMBER_LO; }
+        else if (st == 3) { gemC = (s.roomId == ch3::R_1B) ? CYAN : mixCol(CYAN, VIOLET_HI, 0.4); gemGlow = VIOLET; }
+        else if (st == 4) { gemC = VIOLET_HI; gemGlow = VIOLET; }
+        else if (st == 5) { gemC = crimsonSeal ? CRIMSON_HI : VIOLET_HI; gemGlow = crimsonSeal ? CRIMSON : VIOLET; }
+        diamond(r, kx, ky, 6.6, 6.6, FRAME_LO, 255);
+        diamond(r, kx, ky, 4.8, 4.8, FRAME, 255);
+        diamond(r, kx, ky, 2.6, 3.0, gemC, 255);
+        glow(r, kx, ky, 12, gemGlow, (passable ? 80 : 48));
         if (grand) {
-            // crown finials
+            // crown finials (cold pewter + ice accent; no gold)
             for (int side = 0; side < 2; ++side) {
                 double fx = g.horizontal ? (side ? g.ex1 - 6 : g.ex0 + 6) : g.cx;
                 double fy = g.horizontal ? (g.side == ch3::SIDE_N ? archY0 + 3 : archY1 - 3)
                                          : (side ? g.ey1 - 6 : g.ey0 + 6);
-                diamond(r, fx, fy, 5.0, 6.4, GOLD, 230);
-                star(r, fx, fy, 5.0, GOLD_HI, 190);
+                diamond(r, fx, fy, 4.6, 6.0, FRAME, 220);
+                diamond(r, fx, fy, 2.0, 2.6, CYAN_HI, 220);
+                star(r, fx, fy, 4.4, CYAN_HI, 150);
             }
         }
     }
@@ -3045,17 +3002,17 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
         else if (g.side == ch3::SIDE_W) hgrad(r, ox0, oy0, ow, oh, Col{4, 12, 20}, 255, Col{26, 92, 104}, 255);
         else hgrad(r, ox0, oy0, ow, oh, Col{26, 92, 104}, 255, Col{4, 12, 20}, 255);
         // glowing inner light
-        glow(r, lx, ly, 34, CYAN, 120, 0.8);
-        glow(r, lx, ly, 20, CYAN_HI, 110, 0.8);
+        glow(r, lx, ly, 32, CYAN, 92, 0.8);
+        glow(r, lx, ly, 20, CYAN_HI, 86, 0.8);
         // shimmering light curtain
-        for (int k = 0; k < 4; ++k) {
-            double ph = std::fmod(anim * 0.03 + k * 0.25, 1.0);
+        for (int k = 0; k < 3; ++k) {
+            double ph = std::fmod(anim * 0.03 + k * 0.33, 1.0);
             double a = (int)((0.5 + 0.5 * std::sin(anim * 0.09 + k * 1.9)) * 90);
             if (g.horizontal) {
-                int xx = ox0 + 5 + k * (ow - 10) / 3;
+                int xx = ox0 + 7 + k * (ow - 14) / 2;
                 fillR(r, xx, oy0 + 2, 2, oh - 4, CYAN_HI, (int)(a * (1 - 0.4 * ph)));
             } else {
-                int yy = oy0 + 5 + k * (oh - 10) / 3;
+                int yy = oy0 + 7 + k * (oh - 14) / 2;
                 fillR(r, ox0 + 2, yy, ow - 4, 2, CYAN_HI, (int)(a * (1 - 0.4 * ph)));
             }
         }
@@ -3063,19 +3020,19 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
         if (g.side == ch3::SIDE_N) {
             fillR(r, ox0, oy1 - 2, ow, 2, CYAN_HI, 150);
             fillR(r, ox0, oy1 + 2, ow, 1, SILVER_HI, 130);
-            fillR(r, ox0, oy1 + 5, ow, 1, ROSE_LO, 150);
+            fillR(r, ox0, oy1 + 5, ow, 1, FRAME_LO, 130);
         } else if (g.side == ch3::SIDE_S) {
             fillR(r, ox0, oy0, ow, 2, CYAN_HI, 150);
             fillR(r, ox0, oy0 - 3, ow, 1, SILVER_HI, 130);
-            fillR(r, ox0, oy0 - 6, ow, 1, ROSE_LO, 150);
+            fillR(r, ox0, oy0 - 6, ow, 1, FRAME_LO, 130);
         } else if (g.side == ch3::SIDE_W) {
             fillR(r, ox1 - 2, oy0, 2, oh, CYAN_HI, 150);
             fillR(r, ox1 + 2, oy0, 1, oh, SILVER_HI, 130);
-            fillR(r, ox1 + 5, oy0, 1, oh, ROSE_LO, 150);
+            fillR(r, ox1 + 5, oy0, 1, oh, FRAME_LO, 130);
         } else {
             fillR(r, ox0, oy0, 2, oh, CYAN_HI, 150);
             fillR(r, ox0 - 3, oy0, 1, oh, SILVER_HI, 130);
-            fillR(r, ox0 - 6, oy0, 1, oh, ROSE_LO, 150);
+            fillR(r, ox0 - 6, oy0, 1, oh, FRAME_LO, 130);
         }
         // light spill onto the floor
         if (g.horizontal) {
@@ -3085,8 +3042,8 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
             quad(r, ox0 + 8, yA, g.ox1 - 8, yA, g.ox1 + 6, yA + dir * 34, ox0 - 6, yA + dir * 34, CYAN_HI, 18);
             glow(r, lx, yA + dir * 14, 52, CYAN, 88, 0.5);
             // drifting motes in the spill
-            for (int k = 0; k < 4; ++k) {
-                double t = std::fmod(anim * 0.014 + k * 0.25, 1.0);
+            for (int k = 0; k < 3; ++k) {
+                double t = std::fmod(anim * 0.014 + k * 0.33, 1.0);
                 double mx = lx + std::sin(k * 2.1 + anim * 0.03) * 22;
                 double my = yA + dir * (6 + t * 34);
                 disc(r, mx, my, 1.6, CYAN_HI, (int)((1 - t) * 180));
@@ -3097,8 +3054,8 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
             quad(r, xA, oy0, xA, oy1, xA + dir * 52, oy1 + 26, xA + dir * 52, oy0 - 26, CYAN, 26);
             quad(r, xA, oy0 + 8, xA, oy1 - 8, xA + dir * 34, oy1 - 6, xA + dir * 34, oy0 + 6, CYAN_HI, 18);
             glow(r, xA + dir * 14, ly, 52, CYAN, 88, 0.5);
-            for (int k = 0; k < 4; ++k) {
-                double t = std::fmod(anim * 0.014 + k * 0.25, 1.0);
+            for (int k = 0; k < 3; ++k) {
+                double t = std::fmod(anim * 0.014 + k * 0.33, 1.0);
                 double my = ly + std::sin(k * 2.1 + anim * 0.03) * 22;
                 double mx = xA + dir * (6 + t * 34);
                 disc(r, mx, my, 1.6, CYAN_HI, (int)((1 - t) * 180));
@@ -3110,10 +3067,10 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
             chevron(r, lx + g.inx * d0, ly + g.iny * d0, 10.0, std::atan2(g.iny, g.inx), CYAN_HI, 170 - k * 50, 2.0);
         }
         // arch inner edge highlight
-        fillR(r, ox0 - 1, oy0 - 1, ow + 2, 1, ROSE, 210);
-        fillR(r, ox0 - 1, oy0 + oh, ow + 2, 1, ROSE_LO, 200);
-        fillR(r, ox0 - 1, oy0 - 1, 1, oh + 2, ROSE, 170);
-        fillR(r, ox0 + ow, oy0 - 1, 1, oh + 2, ROSE, 170);
+        fillR(r, ox0 - 1, oy0 - 1, ow + 2, 1, FRAME, 195);
+        fillR(r, ox0 - 1, oy0 + oh, ow + 2, 1, FRAME_LO, 190);
+        fillR(r, ox0 - 1, oy0 - 1, 1, oh + 2, FRAME, 155);
+        fillR(r, ox0 + ow, oy0 - 1, 1, oh + 2, FRAME, 155);
         return;
     }
 
@@ -3129,17 +3086,17 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
             // diagonal sheen
             quad(r, px + 1, oy0 + oh * 0.5, px + w * 0.7, oy0 + 2, px + w * 0.95, oy0 + 2, px + w * 0.35, oy0 + oh - 2, SILVER_HI, 16);
             fillR(r, px, oy0, w, 1, SILVER_LO, 120);
-            fillR(r, px, oy0 + oh - 1, w, 1, ROSE_LO, 170);
-            // filigree on the leaf
+            fillR(r, px, oy0 + oh - 1, w, 1, FRAME_LO, 165);
+            // cold filigree on the leaf (lock emblem below carries amber)
             if (w > 20 && oh > 20) {
-                ellArc(r, px + w * 0.5, oy0 + oh * 0.28, w * 0.30, oh * 0.18, ch3::PI, 2.0 * ch3::PI, (st == 2 ? GOLD : SILVER), 130, 1.4, 12);
-                ellArc(r, px + w * 0.5, oy0 + oh * 0.78, w * 0.30, oh * 0.16, 0.0, ch3::PI, (st == 2 ? GOLD : SILVER), 110, 1.3, 12);
-                diamond(r, px + w * 0.5, oy0 + oh * 0.55, 3.4, 4.2, (st == 2 ? GOLD_HI : acc), 170);
+                ellArc(r, px + w * 0.5, oy0 + oh * 0.28, w * 0.30, oh * 0.18, ch3::PI, 2.0 * ch3::PI, FRAME, 120, 1.4, 12);
+                ellArc(r, px + w * 0.5, oy0 + oh * 0.78, w * 0.30, oh * 0.16, 0.0, ch3::PI, FRAME, 100, 1.3, 12);
+                diamond(r, px + w * 0.5, oy0 + oh * 0.55, 3.2, 4.0, FRAME_HI, 150);
             }
         }
         // center seam
-        fillR(r, ox0 + half - 1, oy0, 2, oh, ROSE, 220);
-        fillR(r, ox0 + half, oy0, 1, oh, ROSE_HI, 160);
+        fillR(r, ox0 + half - 1, oy0, 2, oh, FRAME, 200);
+        fillR(r, ox0 + half, oy0, 1, oh, FRAME_HI, 135);
     } else {
         int half = oh / 2;
         for (int leaf = 0; leaf < 2; ++leaf) {
@@ -3148,47 +3105,47 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
             hgrad(r, ox0, py, ow, h, Col{22, 38, 56}, 255, Col{8, 16, 28}, 255);
             quad(r, ox0 + 2, py + h * 0.4, ox0 + ow - 2, py + h * 0.2, ox0 + ow - 2, py + h * 0.55, ox0 + 2, py + h * 0.8, SILVER_HI, 14);
             fillR(r, ox0, py, 1, h, SILVER_LO, 120);
-            fillR(r, ox0 + ow - 1, py, 1, h, ROSE_LO, 170);
+            fillR(r, ox0 + ow - 1, py, 1, h, FRAME_LO, 165);
             if (h > 20 && ow > 20) {
-                ellArc(r, ox0 + ow * 0.26, py + h * 0.5, ow * 0.16, h * 0.32, ch3::PI * 0.5, ch3::PI * 1.5, (st == 2 ? GOLD : SILVER), 120, 1.3, 10);
-                ellArc(r, ox0 + ow * 0.78, py + h * 0.5, ow * 0.16, h * 0.32, -ch3::PI * 0.5, ch3::PI * 0.5, (st == 2 ? GOLD : SILVER), 110, 1.3, 10);
-                diamond(r, ox0 + ow * 0.55, py + h * 0.5, 3.2, 4.0, (st == 2 ? GOLD_HI : acc), 160);
+                ellArc(r, ox0 + ow * 0.26, py + h * 0.5, ow * 0.16, h * 0.32, ch3::PI * 0.5, ch3::PI * 1.5, FRAME, 112, 1.3, 10);
+                ellArc(r, ox0 + ow * 0.78, py + h * 0.5, ow * 0.16, h * 0.32, -ch3::PI * 0.5, ch3::PI * 0.5, FRAME, 102, 1.3, 10);
+                diamond(r, ox0 + ow * 0.55, py + h * 0.5, 3.0, 3.8, FRAME_HI, 145);
             }
         }
-        fillR(r, ox0, oy0 + half - 1, ow, 2, ROSE, 220);
-        fillR(r, ox0, oy0 + half, ow, 1, ROSE_HI, 150);
+        fillR(r, ox0, oy0 + half - 1, ow, 2, FRAME, 200);
+        fillR(r, ox0, oy0 + half, ow, 1, FRAME_HI, 130);
     }
 
     // per-state emblem / seal / lock
-    const bool haveKey = (st == 1) ? (v.smallKeys > 0) : (st == 2 ? (v.bigKey != 0) : false);
     double pulse = 0.5 + 0.5 * std::sin(anim * 0.11);
     if (st == 1) {
-        // small-key lock: silver lock plate + keyhole; small key icon
-        glow(r, lx, ly, 26, haveKey ? CYAN : SILVER, (int)(60 + (haveKey ? 70 * pulse : 20)));
-        ellRing(r, lx, ly, 14, 14, SILVER_LO, 240, 3.0, 24);
-        ellRing(r, lx, ly, 12, 12, SILVER, 255, 2.0, 24);
-        disc(r, lx, ly, 10.5, Col{22, 34, 48}, 255);
-        ellRing(r, lx, ly, 10.5, 10.5, SILVER_HI, 150, 1.2, 22);
-        keyhole(r, lx, ly - 1, 7.5, haveKey ? CYAN_HI : SILVER_HI, 245);
+        // small-key lock: AMBER lock plate + keyhole + small-key icon (interactive lock;
+        // brighter/pulsing when the key is held, muted amber when missing)
+        glow(r, lx, ly, 26, haveKey ? AMBER : AMBER_LO, (int)(haveKey ? 60 + 64 * pulse : 26));
+        ellRing(r, lx, ly, 14, 14, FRAME_LO, 240, 3.0, 24);
+        ellRing(r, lx, ly, 12, 12, haveKey ? AMBER : AMBER_LO, 255, 2.0, 24);
+        disc(r, lx, ly, 10.5, Col{30, 24, 18}, 255);
+        ellRing(r, lx, ly, 10.5, 10.5, haveKey ? AMBER_HI : GOLD_LO, 170, 1.2, 22);
+        keyhole(r, lx, ly - 1, 7.5, haveKey ? AMBER_HI : AMBER, 245);
         if (haveKey) {
             double rr = 15 + 3 * std::sin(anim * 0.14);
-            ringC(r, lx, ly, rr, CYAN, (int)(100 + 90 * pulse), 28);
+            ringC(r, lx, ly, rr, AMBER, (int)(100 + 90 * pulse), 28);
             keyhole(r, lx, ly - 1, 7.5, WHITE, 200);
         }
         drawSmallKeyIcon(r, lx, ly - 17, 0.8, true, 210, 0.2);
     } else if (st == 2) {
-        // big-key lock: rose-gold diamond plate, crown spikes, big keyhole
-        glow(r, lx, ly, 32, haveKey ? GOLD : ROSE, (int)(80 + (haveKey ? 80 * pulse : 26)));
+        // big-key lock: GOLD/AMBER diamond plate, crown spikes, big keyhole
+        glow(r, lx, ly, 32, haveKey ? GOLD : AMBER_LO, (int)(haveKey ? 80 + 80 * pulse : 28));
         for (int k = 0; k < 8; ++k) {
             double a = k * ch3::PI * 0.25 + (k & 1 ? 0.2 : 0.0);
             double r0 = 15, r1 = (k & 1) ? 19.0 : 23.0;
-            thickC(r, lx + std::cos(a) * r0, ly + std::sin(a) * r0, lx + std::cos(a) * r1, ly + std::sin(a) * r1, 2.4, GOLD, 220);
+            thickC(r, lx + std::cos(a) * r0, ly + std::sin(a) * r0, lx + std::cos(a) * r1, ly + std::sin(a) * r1, 2.2, haveKey ? GOLD : GOLD_LO, 210);
         }
-        diamond(r, lx, ly, 15, 17, ROSE_LO, 255);
-        diamond(r, lx, ly, 12.5, 14.5, ROSE, 255);
-        diamond(r, lx, ly, 9.5, 11.5, Col{30, 22, 30}, 255);
-        ellRing(r, lx, ly, 9.5, 11.5, GOLD, 220, 1.6, 22);
-        keyhole(r, lx, ly - 1, 9.0, haveKey ? GOLD_HI : GOLD, 250);
+        diamond(r, lx, ly, 15, 17, GOLD_LO, 255);
+        diamond(r, lx, ly, 12.5, 14.5, haveKey ? GOLD : AMBER_LO, 255);
+        diamond(r, lx, ly, 9.5, 11.5, Col{26, 20, 16}, 255);
+        ellRing(r, lx, ly, 9.5, 11.5, haveKey ? GOLD_HI : GOLD, 220, 1.6, 22);
+        keyhole(r, lx, ly - 1, 9.0, haveKey ? GOLD_HI : AMBER, 250);
         if (haveKey) {
             double rr = 18 + 3.5 * std::sin(anim * 0.13);
             ringC(r, lx, ly, rr, GOLD_HI, (int)(100 + 100 * pulse), 28);
@@ -3196,48 +3153,48 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
         }
         drawBigKeyIcon(r, lx, ly - 22, 0.72, true, 215, 0.25);
     } else if (st == 4) {
-        // one-way mirror seam: smooth reflective slab with bright seam & arrow
+        // one-way mirror seam: violet mirror language (violet seam + into-room arrow)
         // overwrite with mirror surface
         if (g.horizontal) {
-            hgrad(r, ox0, oy0, ow, oh, Col{96, 138, 168}, 255, Col{42, 78, 104}, 255);
+            hgrad(r, ox0, oy0, ow, oh, Col{86, 122, 162}, 255, Col{38, 60, 100}, 255);
             quad(r, ox0 + 2, oy0 + oh * 0.72, ox0 + ow * 0.55, oy0 + 2, ox0 + ow * 0.8, oy0 + 2, ox0 + ow * 0.3, oy0 + oh * 0.86, WHITE, 60);
-            quad(r, ox0 + ow * 0.52, oy0 + oh - 2, ox0 + ow * 0.84, oy0 + 5, ox0 + ow * 0.95, oy0 + 5, ox0 + ow * 0.68, oy0 + oh - 2, ROSE_HI, 42);
+            quad(r, ox0 + ow * 0.52, oy0 + oh - 2, ox0 + ow * 0.84, oy0 + 5, ox0 + ow * 0.95, oy0 + 5, ox0 + ow * 0.68, oy0 + oh - 2, VIOLET_HI, 46);
             fillR(r, ox0 + ow / 2, oy0, 2, oh, SILVER_HI, 230);
             fillR(r, ox0 + ow / 2 - 2, oy0, 1, oh, CYAN_HI, 150);
-            fillR(r, ox0 + ow / 2 + 2, oy0, 1, oh, ROSE_HI, 140);
+            fillR(r, ox0 + ow / 2 + 2, oy0, 1, oh, VIOLET_HI, 150);
             // moving shimmer
             double sx = ox0 + 4 + std::fmod(anim * 0.9, (double)ow - 8);
             fillR(r, (int)sx, oy0 + 2, 3, oh - 4, WHITE, 90);
         } else {
-            vgrad(r, ox0, oy0, ow, oh, Col{96, 138, 168}, 255, Col{42, 78, 104}, 255);
+            vgrad(r, ox0, oy0, ow, oh, Col{86, 122, 162}, 255, Col{38, 60, 100}, 255);
             quad(r, ox0 + ow * 0.7, oy0 + 2, ox0 + ow - 2, oy0 + oh * 0.55, ox0 + ow - 2, oy0 + oh * 0.8, ox0 + ow * 0.3, oy0 + oh - 2, WHITE, 60);
-            quad(r, ox0 + 2, oy0 + oh * 0.5, ox0 + ow * 0.55, oy0 + 5, ox0 + ow * 0.78, oy0 + 5, ox0 + ow * 0.25, oy0 + oh - 3, ROSE_HI, 40);
+            quad(r, ox0 + 2, oy0 + oh * 0.5, ox0 + ow * 0.55, oy0 + 5, ox0 + ow * 0.78, oy0 + 5, ox0 + ow * 0.25, oy0 + oh - 3, VIOLET_HI, 44);
             fillR(r, ox0, oy0 + oh / 2, ow, 2, SILVER_HI, 230);
             fillR(r, ox0, oy0 + oh / 2 - 2, ow, 1, CYAN_HI, 150);
-            fillR(r, ox0, oy0 + oh / 2 + 2, ow, 1, ROSE_HI, 140);
+            fillR(r, ox0, oy0 + oh / 2 + 2, ow, 1, VIOLET_HI, 150);
             double sy = oy0 + 4 + std::fmod(anim * 0.9, (double)oh - 8);
             fillR(r, ox0 + 2, (int)sy, ow - 4, 3, WHITE, 90);
         }
         // arrow pointing into the room
         for (int k = 0; k < 2; ++k) {
             double d0 = 10 + k * 12;
-            chevron(r, lx + g.inx * d0, ly + g.iny * d0, 12.0, std::atan2(g.iny, g.inx), ROSE_HI, 210 - k * 60, 2.4);
+            chevron(r, lx + g.inx * d0, ly + g.iny * d0, 12.0, std::atan2(g.iny, g.inx), VIOLET_HI, 210 - k * 60, 2.4);
         }
         star(r, lx + g.inx * 6, ly + g.iny * 6, 8.0 + 2.0 * pulse, WHITE, (int)(140 + 80 * pulse));
-        glow(r, lx, ly, 26, CYAN_HI, 70);
+        glow(r, lx, ly, 26, VIOLET_HI, 64);
     } else if (st == 5) {
         // ambush / boss seal: spiked gate + violet/crimson energy lattice
-        bool crimson = (s.roomId == ch3::R_1J || s.roomId == ch3::R_2F);
+        bool crimson = crimsonSeal;
         Col e1 = crimson ? CRIMSON_HI : VIOLET_HI;
         Col e2 = crimson ? CRIMSON : VIOLET;
         // dark backing with bars
         if (g.horizontal) {
             for (int k = 0; k < 4; ++k) {
                 int bx = ox0 + 6 + k * (ow - 12) / 3;
-                fillR(r, bx - 2, oy0 + 1, 4, oh - 2, Col{28, 22, 34}, 255);
-                fillR(r, bx - 2, oy0 + 1, 1, oh - 2, ROSE, 170);
-                diamond(r, bx, oy0 + 4, 3.0, 3.4, ROSE_HI, 220);
-                diamond(r, bx, oy0 + oh - 4, 3.0, 3.4, ROSE_HI, 220);
+                fillR(r, bx - 2, oy0 + 1, 4, oh - 2, Col{24, 26, 38}, 255);
+                fillR(r, bx - 2, oy0 + 1, 1, oh - 2, FRAME, 160);
+                diamond(r, bx, oy0 + 4, 2.8, 3.2, FRAME_HI, 200);
+                diamond(r, bx, oy0 + oh - 4, 2.8, 3.2, FRAME_HI, 200);
             }
             // energy bars
             for (int k = 0; k < 5; ++k) {
@@ -3251,15 +3208,15 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
                 thickC(r, xx, oy0 + 3, xx + std::sin(anim * 0.1 + k) * 4, oy0 + oh - 3, 2.0, e1, a);
             }
             // diagonal chains
-            thickC(r, ox0 + 2, oy0 + 2, ox0 + ow - 2, oy0 + oh - 2, 2.0, ROSE_LO, 220);
-            thickC(r, ox0 + ow - 2, oy0 + 2, ox0 + 2, oy0 + oh - 2, 2.0, ROSE_LO, 220);
+            thickC(r, ox0 + 2, oy0 + 2, ox0 + ow - 2, oy0 + oh - 2, 2.0, FRAME_LO, 210);
+            thickC(r, ox0 + ow - 2, oy0 + 2, ox0 + 2, oy0 + oh - 2, 2.0, FRAME_LO, 210);
         } else {
             for (int k = 0; k < 4; ++k) {
                 int by = oy0 + 6 + k * (oh - 12) / 3;
-                fillR(r, ox0 + 1, by - 2, ow - 2, 4, Col{28, 22, 34}, 255);
-                fillR(r, ox0 + 1, by - 2, ow - 2, 1, ROSE, 170);
-                diamond(r, ox0 + 4, by, 3.0, 3.4, ROSE_HI, 220);
-                diamond(r, ox0 + ow - 4, by, 3.0, 3.4, ROSE_HI, 220);
+                fillR(r, ox0 + 1, by - 2, ow - 2, 4, Col{24, 26, 38}, 255);
+                fillR(r, ox0 + 1, by - 2, ow - 2, 1, FRAME, 160);
+                diamond(r, ox0 + 4, by, 2.8, 3.2, FRAME_HI, 200);
+                diamond(r, ox0 + ow - 4, by, 2.8, 3.2, FRAME_HI, 200);
             }
             for (int k = 0; k < 5; ++k) {
                 double xx = ox0 + 8 + k * (ow - 16) / 4.0;
@@ -3269,13 +3226,13 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
                 double yy = oy0 + 8 + k * (oh - 16) / 2.0;
                 thickC(r, ox0 + 3, yy, ox0 + ow - 3, yy + std::sin(anim * 0.1 + k) * 4, 2.0, e1, (int)(120 + 90 * std::sin(anim * 0.16 + k * 1.4)));
             }
-            thickC(r, ox0 + 2, oy0 + 2, ox0 + ow - 2, oy0 + oh - 2, 2.0, ROSE_LO, 220);
-            thickC(r, ox0 + ow - 2, oy0 + 2, ox0 + 2, oy0 + oh - 2, 2.0, ROSE_LO, 220);
+            thickC(r, ox0 + 2, oy0 + 2, ox0 + ow - 2, oy0 + oh - 2, 2.0, FRAME_LO, 210);
+            thickC(r, ox0 + ow - 2, oy0 + 2, ox0 + 2, oy0 + oh - 2, 2.0, FRAME_LO, 210);
         }
         // central seal ring
         glow(r, lx, ly, 30, e2, (int)(80 + 50 * pulse));
         ellRing(r, lx, ly, 15, 15, e1, (int)(210 + 40 * pulse), 2.6, 26);
-        ellRing(r, lx, ly, 11, 11, ROSE, 230, 1.8, 22);
+        ellRing(r, lx, ly, 11, 11, FRAME, 210, 1.8, 22);
         disc(r, lx, ly, 8.5, Col{20, 14, 26}, 250);
         eyeGlyph(r, lx, ly, 7.0, 4.6, e1, (crimson ? CRIMSON_HI : VIOLET_HI), 235);
         for (int k = 0; k < 4; ++k) {
@@ -3284,7 +3241,10 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
         }
     } else {
         // st == 3: sealed mirror shutter with rune lock
-        Col rc = (s.roomId == ch3::R_1B) ? CYAN : ((s.roomId == ch3::R_2E || s.roomId == ch3::R_2D) ? ROSE : ((s.roomId == ch3::R_1J) ? VIOLET : CYAN));
+        // cold/violet seal language; 1J seal is violet, 2D/2F danger-adjacent seals crimson
+        Col rc = (s.roomId == ch3::R_1B) ? CYAN
+               : ((s.roomId == ch3::R_1J) ? VIOLET
+               : ((s.roomId == ch3::R_2D) ? CRIMSON : mixCol(CYAN, VIOLET_HI, 0.42)));
         // moving sheen across the shutter
         double sp = std::fmod(anim * 0.012, 1.0);
         if (g.horizontal) {
@@ -3303,24 +3263,24 @@ static inline void drawDoor(const Scene& s, const ch3::Ch3DoorDef& d, bool grand
         // seal spikes
         for (int k = 0; k < 4; ++k) {
             double a = k * ch3::PI * 0.5 + ch3::PI * 0.25;
-            diamond(r, lx + std::cos(a) * 17, ly + std::sin(a) * 17, 3.0, 3.6, ROSE, 220);
+            diamond(r, lx + std::cos(a) * 17, ly + std::sin(a) * 17, 2.8, 3.4, FRAME, 200);
         }
     }
 
     // ---- arch inner edge + label ------------------------------------------------
-    fillR(r, ox0 - 1, oy0 - 1, ow + 2, 1, ROSE, 210);
-    fillR(r, ox0 - 1, oy0 + oh, ow + 2, 1, ROSE_LO, 200);
-    fillR(r, ox0 - 1, oy0 - 1, 1, oh + 2, ROSE, 170);
-    fillR(r, ox0 + ow, oy0 - 1, 1, oh + 2, ROSE, 170);
+    fillR(r, ox0 - 1, oy0 - 1, ow + 2, 1, FRAME, 195);
+    fillR(r, ox0 - 1, oy0 + oh, ow + 2, 1, FRAME_LO, 190);
+    fillR(r, ox0 - 1, oy0 - 1, 1, oh + 2, FRAME, 155);
+    fillR(r, ox0 + ow, oy0 - 1, 1, oh + 2, FRAME, 155);
 
     const char* lbl = nullptr;
     Col lc = SILVER_HI;
     switch (st) {
-        case 1: lbl = "SMALL KEY"; lc = haveKey ? CYAN_HI : SILVER_HI; break;
-        case 2: lbl = "BIG KEY"; lc = haveKey ? GOLD_HI : ROSE_HI; break;
+        case 1: lbl = "SMALL KEY"; lc = haveKey ? AMBER_HI : AMBER_LO; break;
+        case 2: lbl = "BIG KEY"; lc = haveKey ? GOLD_HI : AMBER_LO; break;
         case 3: lbl = "SEALED"; lc = mixCol(CYAN, VIOLET_HI, 0.3); break;
-        case 4: lbl = "ONE-WAY"; lc = CYAN_HI; break;
-        case 5: lbl = "SEALED"; lc = (s.roomId == ch3::R_1J || s.roomId == ch3::R_2F) ? CRIMSON_HI : VIOLET_HI; break;
+        case 4: lbl = "ONE-WAY"; lc = VIOLET_HI; break;
+        case 5: lbl = "SEALED"; lc = crimsonSeal ? CRIMSON_HI : VIOLET_HI; break;
         default: break;
     }
     if (lbl) {
@@ -3395,40 +3355,41 @@ static inline void drawPortalMirrors(const Scene& s) {
                 fillR(r, (int)x, yy, 1, 4, CYAN_HI, 40 + 26 * (int)(0.5 + 0.5 * std::sin(anim * 0.05 + k + yy * 0.06)));
             }
         }
-        // floating prismatic sparks on the veil
-        for (int k = 0; k < 6; ++k) {
+        // floating prismatic sparks on the veil (3, cold)
+        for (int k = 0; k < 3; ++k) {
             double ph = std::fmod(anim * 0.008 + k * 0.167 + i * 0.1, 1.0);
             double x = cx + (phash01((unsigned)(k * 17 + i * 7 + 3)) - 0.5) * (hw * 2 - 12);
             double y = top + 12 + ph * (bottom - top - 24) + std::sin(anim * 0.05 + k * 2.1) * 4;
             double tw = 0.5 + 0.5 * std::sin(anim * 0.11 + k * 1.7);
-            star(r, x, y, 3.0 + 2.4 * tw, (k % 3 == 0) ? ROSE_HI : ((k % 3 == 1) ? CYAN_HI : VIOLET_HI), (int)(70 + 120 * tw));
+            star(r, x, y, 2.8 + 2.0 * tw, (k & 1) ? CYAN_HI : VIOLET_HI, (int)(56 + 96 * tw));
         }
-        // ---- rose-gold frame: posts + bottom bar + crown ----
+        // ---- cold pewter/ice frame: posts + bottom bar + crown (no gold) ----
         for (int side = 0; side < 2; ++side) {
             double px = side ? cx + hw : cx - hw - 6;
-            vgrad(r, (int)px, (int)top - 4, 6, (int)(bottom - top + 10), Col{50, 62, 78}, 255, Col{22, 28, 40}, 255);
-            fillR(r, (int)px, (int)top - 4, 2, (int)(bottom - top + 10), ROSE, 235);
-            fillR(r, (int)px + 1, (int)top - 4, 1, (int)(bottom - top + 10), ROSE_HI, 170);
-            fillR(r, (int)px + 4, (int)top - 4, 1, (int)(bottom - top + 10), SILVER_LO, 170);
+            vgrad(r, (int)px, (int)top - 4, 6, (int)(bottom - top + 10), Col{42, 54, 70}, 255, Col{18, 24, 36}, 255);
+            fillR(r, (int)px, (int)top - 4, 2, (int)(bottom - top + 10), FRAME, 220);
+            fillR(r, (int)px + 1, (int)top - 4, 1, (int)(bottom - top + 10), FRAME_HI, 140);
+            fillR(r, (int)px + 4, (int)top - 4, 1, (int)(bottom - top + 10), FRAME_LO, 180);
             // base foot + capital
-            fillR(r, (int)px - 2, (int)bottom + 2, 10, 5, ROSE_LO, 255);
-            fillR(r, (int)px - 2, (int)bottom + 2, 10, 2, ROSE, 230);
-            diamond(r, px + 3, top - 5, 5.0, 5.6, GOLD, 240);
-            glow(r, px + 3, top - 5, 10, GOLD, 80);
+            fillR(r, (int)px - 2, (int)bottom + 2, 10, 5, FRAME_LO, 255);
+            fillR(r, (int)px - 2, (int)bottom + 2, 10, 2, FRAME, 220);
+            diamond(r, px + 3, top - 5, 4.6, 5.2, FRAME_HI, 225);
+            glow(r, px + 3, top - 5, 9, CYAN, 44);
             for (int k = 1; k <= 2; ++k) {
-                diamond(r, px + 3, top + (bottom - top) * k / 3.0, 2.6, 3.2, ROSE_HI, 210);
+                diamond(r, px + 3, top + (bottom - top) * k / 3.0, 2.4, 3.0, FRAME_HI, 185);
             }
-            star(r, px + 3, top + (bottom - top) * 0.5, 4.0 + 1.5 * std::sin(anim * 0.08 + side), CYAN_HI, 150);
+            double tw = 0.5 + 0.5 * std::sin(anim * 0.08 + side);
+            if (tw > 0.64) star(r, px + 3, top + (bottom - top) * 0.5, 3.4 + 1.4 * tw, CYAN_HI, (int)(70 + 70 * tw));
         }
         // bottom bar
-        vgrad(r, (int)(cx - hw - 6), (int)bottom + 2, (int)(hw * 2 + 12), 6, Col{46, 56, 72}, 255, Col{18, 24, 36}, 255);
-        fillR(r, (int)(cx - hw - 6), (int)bottom + 2, (int)(hw * 2 + 12), 1, ROSE, 225);
-        fillR(r, (int)(cx - hw - 6), (int)bottom + 7, (int)(hw * 2 + 12), 1, ROSE_LO, 220);
-        diamond(r, cx, bottom + 5, 6.0, 4.4, GOLD_HI, 235);
-        glow(r, cx, bottom + 5, 13, GOLD, 80);
+        vgrad(r, (int)(cx - hw - 6), (int)bottom + 2, (int)(hw * 2 + 12), 6, Col{42, 52, 68}, 255, Col{16, 22, 34}, 255);
+        fillR(r, (int)(cx - hw - 6), (int)bottom + 2, (int)(hw * 2 + 12), 1, FRAME, 210);
+        fillR(r, (int)(cx - hw - 6), (int)bottom + 7, (int)(hw * 2 + 12), 1, FRAME_LO, 205);
+        diamond(r, cx, bottom + 5, 5.4, 4.0, CYAN_HI, 220);
+        glow(r, cx, bottom + 5, 12, CYAN, 44);
         // top lintel joining the door arch
-        fillR(r, (int)(cx - hw - 6), (int)top - 4, (int)(hw * 2 + 12), 3, ROSE_LO, 235);
-        fillR(r, (int)(cx - hw - 6), (int)top - 4, (int)(hw * 2 + 12), 1, ROSE_HI, 190);
+        fillR(r, (int)(cx - hw - 6), (int)top - 4, (int)(hw * 2 + 12), 3, FRAME_LO, 225);
+        fillR(r, (int)(cx - hw - 6), (int)top - 4, (int)(hw * 2 + 12), 1, FRAME_HI, 165);
     }
 }
 
@@ -3439,22 +3400,23 @@ static inline void drawBanner(const Scene& s, const ch3::Ch3PropDef& p) {
     double top = (p.y - h * 0.5 < 146.0) ? 84.0 : p.y - h * 0.5;
     double x0 = p.x - w * 0.5;
     double sway = std::sin(anim * 0.032 + p.x * 0.021) * 2.0 + std::sin(anim * 0.055 + p.y * 0.03) * 1.1;
-    Col c1 = CRIMSON, c2 = Col{92, 20, 34}, trim = GOLD, emb = GOLD_HI;
+    // Banner cloth = cold heraldry (deep steel / teal / violet / crimson); no gold trim.
+    Col c1 = Col{54, 66, 88}, c2 = Col{24, 32, 50}, trim = FRAME, emb = SILVER_HI;
     switch (p.variant % 6) {
-        case 0: c1 = Col{132, 32, 48}; c2 = Col{66, 16, 28}; trim = ROSE; emb = GOLD_HI; break;
-        case 1: c1 = Col{20, 92, 100}; c2 = Col{10, 46, 54}; trim = CYAN; emb = CYAN_HI; break;
-        case 2: c1 = Col{74, 48, 122}; c2 = Col{36, 22, 66}; trim = VIOLET_HI; emb = GOLD_HI; break;
-        case 3: c1 = Col{96, 36, 46}; c2 = Col{48, 18, 26}; trim = GOLD; emb = GOLD_HI; break;
-        case 4: c1 = Col{140, 26, 40}; c2 = Col{66, 12, 22}; trim = GOLD; emb = CRIMSON_HI; break;
-        default: c1 = Col{120, 30, 42}; c2 = Col{58, 14, 24}; trim = GOLD_HI; emb = WHITE; break;
+        case 0: c1 = Col{40, 58, 84}; c2 = Col{17, 27, 46}; trim = FRAME; emb = CYAN_HI; break;
+        case 1: c1 = Col{20, 86, 94}; c2 = Col{10, 44, 52}; trim = CYAN; emb = CYAN_HI; break;
+        case 2: c1 = Col{64, 46, 110}; c2 = Col{30, 20, 58}; trim = VIOLET_HI; emb = VIOLET_HI; break;
+        case 3: c1 = Col{48, 60, 82}; c2 = Col{22, 28, 44}; trim = FRAME_HI; emb = SILVER_HI; break;
+        case 4: c1 = Col{104, 28, 40}; c2 = Col{50, 14, 24}; trim = CRIMSON_HI; emb = CRIMSON_HI; break;
+        default: c1 = Col{54, 66, 88}; c2 = Col{24, 32, 50}; trim = SILVER; emb = WHITE; break;
     }
     // shadow behind
     fillR(r, (int)x0 + 2, (int)top + 4, (int)w, (int)h, INK, 110);
-    // rod
-    fillR(r, (int)(x0 - 6), (int)top, (int)(w + 12), 4, ROSE_LO, 255);
-    fillR(r, (int)(x0 - 6), (int)top, (int)(w + 12), 1, ROSE_HI, 220);
-    diamond(r, x0 - 7, top + 2, 4.0, 4.4, GOLD, 240);
-    diamond(r, x0 + w + 7, top + 2, 4.0, 4.4, GOLD, 240);
+    // rod (cold pewter)
+    fillR(r, (int)(x0 - 6), (int)top, (int)(w + 12), 4, FRAME_LO, 255);
+    fillR(r, (int)(x0 - 6), (int)top, (int)(w + 12), 1, FRAME_HI, 200);
+    diamond(r, x0 - 7, top + 2, 3.6, 4.0, FRAME_HI, 220);
+    diamond(r, x0 + w + 7, top + 2, 3.6, 4.0, FRAME_HI, 220);
     // fabric body (with sway and swallow-tail hem)
     {
         double bx0 = x0 + sway * 0.4, bx1 = x0 + w + sway * 0.4;
@@ -3502,12 +3464,12 @@ static inline void drawBanner(const Scene& s, const ch3::Ch3PropDef& p) {
             double cy2 = top + h * 0.62 + k * 9;
             chevron(r, ex, cy2, 9.0, ch3::PI * 0.5, trim, 170 - k * 50, 1.6);
         }
-        // tassels
+        // tassels (cold)
         for (int side = 0; side < 2; ++side) {
             double tx = side ? bx1 - w * 0.16 + sway : bx0 + w * 0.16 + sway;
             double ty = by1 - 2;
             lineC(r, tx, ty, tx + sway * 0.3, ty + 9, trim, 220);
-            diamond(r, tx + sway * 0.3, ty + 10, 2.4, 3.2, GOLD_HI, 230);
+            diamond(r, tx + sway * 0.3, ty + 10, 2.2, 3.0, trim, 220);
         }
     }
 }
@@ -3573,22 +3535,22 @@ static inline void drawSuspendedDisplay(const Scene& s, const ch3::Ch3PropDef& p
             if (k % 2 == 0) diamond(r, nx, ny, 2.4, 3.0, SILVER, 210);
             prevX = nx; prevY = ny;
         }
-        // hanging hook
-        ellRingC(r, cx, cy - h * 0.5 - 5, 5, 5, ROSE, 235, 1.8, 14);
-        diamond(r, cx, cy - h * 0.5 - 5, 3.0, 3.4, ROSE_HI, 240);
+        // hanging hook (cold pewter)
+        ellRingC(r, cx, cy - h * 0.5 - 5, 5, 5, FRAME, 225, 1.8, 14);
+        diamond(r, cx, cy - h * 0.5 - 5, 2.8, 3.2, FRAME_HI, 225);
     }
     // glass reliquary: 3D-ish hanging case (top cap, front bevel, glass, item)
     double x0 = cx - w * 0.5, x1 = cx + w * 0.5, y0 = cy - h * 0.5 + 6, y1 = cy + h * 0.5 - 4;
     // outer shadow/backing
     fillR(r, (int)x0 + 4, (int)y0 + 5, (int)w, (int)(y1 - y0), SHADOW_C, 92);
-    // rose-gold + silver frame
+    // cold pewter + silver frame (glass reliquary = structure, not loot)
     vgrad(r, (int)x0, (int)y0, (int)w, (int)(y1 - y0), Col{58, 62, 78}, 255, Col{20, 24, 36}, 255);
-    fillR(r, (int)x0, (int)y0, (int)w, 2, ROSE, 250);
+    fillR(r, (int)x0, (int)y0, (int)w, 2, FRAME, 240);
     fillR(r, (int)x0, (int)y0, (int)w, 1, KEYLIGHT, 150);
-    fillR(r, (int)x0, (int)y1 - 2, (int)w, 2, ROSE_LO, 245);
-    fillR(r, (int)x0, (int)y0, 2, (int)(y1 - y0), ROSE, 235);
-    fillR(r, (int)x0 + 1, (int)y0, 1, (int)(y1 - y0), ROSE_HI, 150);
-    fillR(r, (int)x1 - 2, (int)y0, 2, (int)(y1 - y0), ROSE_LO, 240);
+    fillR(r, (int)x0, (int)y1 - 2, (int)w, 2, FRAME_LO, 235);
+    fillR(r, (int)x0, (int)y0, 2, (int)(y1 - y0), FRAME, 225);
+    fillR(r, (int)x0 + 1, (int)y0, 1, (int)(y1 - y0), FRAME_HI, 135);
+    fillR(r, (int)x1 - 2, (int)y0, 2, (int)(y1 - y0), FRAME_LO, 230);
     fillR(r, (int)x1 - 1, (int)y0, 1, (int)(y1 - y0), SHADOW_C, 170);
     // glass pane
     double gx0 = x0 + 6, gx1 = x1 - 6, gy0 = y0 + 6, gy1 = y1 - 6;
@@ -3612,7 +3574,7 @@ static inline void drawSuspendedDisplay(const Scene& s, const ch3::Ch3PropDef& p
                 ellRingC(r, rx, ry, 14, 5.5, SILVER, 235, 1.8, 22);
                 ellRingC(r, rx, ry, 5.5, 14, CYAN, 220, 1.8, 22);
                 ellArc(r, rx, ry, 12, 12, anim * 0.02, anim * 0.02 + 2.4, WHITE, 200, 1.6, 14);
-                diamond(r, rx, ry, 2.2, 2.6, ROSE_HI, 235);
+                diamond(r, rx, ry, 2.2, 2.6, CYAN_HI, 235);
                 break;
             }
             case 2: { // urn (celadon glaze + rose-gold rim)
@@ -3629,8 +3591,8 @@ static inline void drawSuspendedDisplay(const Scene& s, const ch3::Ch3PropDef& p
                     disc(r, rx + std::cos(a) * 7, ry - 2 + std::sin(a) * 5, 2.2, CYAN_HI, 245);
                 }
                 disc(r, rx, ry - 2, 3.6, WHITE, 245);
-                fillR(r, (int)rx - 10, (int)(ry + 7), 20, 5, ROSE_LO, 245);
-                for (int k = 0; k < 4; ++k) fillR(r, (int)(rx - 8 + k * 4.5), (int)(ry + 6), 4, 5, ROSE_HI, 220);
+                fillR(r, (int)rx - 10, (int)(ry + 7), 20, 5, FRAME_LO, 235);
+                for (int k = 0; k < 4; ++k) fillR(r, (int)(rx - 8 + k * 4.5), (int)(ry + 6), 4, 5, FRAME_HI, 190);
                 break;
             }
         }
@@ -3641,21 +3603,21 @@ static inline void drawSuspendedDisplay(const Scene& s, const ch3::Ch3PropDef& p
         fillR(r, (int)gx0 + 2, (int)gy0 + 2, 2, (int)((gy1 - gy0) * 0.5), WHITE, 130);
         fillR(r, (int)gx0, (int)gy0, (int)(gx1 - gx0), 1, KEYLIGHT, 150);
         fillR(r, (int)gx0, (int)gy0, 1, (int)(gy1 - gy0), KEYLIGHT, 110);
-        fillR(r, (int)gx0, (int)gy1 - 1, (int)(gx1 - gx0), 1, ROSE_LO, 200);
+        fillR(r, (int)gx0, (int)gy1 - 1, (int)(gx1 - gx0), 1, FRAME_LO, 190);
     }
     // crown finial + corner fittings
-    diamond(r, cx, y0 - 5, 6.4, 7.2, ROSE_LO, 255);
-    diamond(r, cx, y0 - 5, 4.2, 4.8, ROSE, 255);
+    diamond(r, cx, y0 - 5, 6.0, 6.8, FRAME_LO, 255);
+    diamond(r, cx, y0 - 5, 4.0, 4.6, FRAME, 240);
     diamond(r, cx, y0 - 5, 2.0, 2.4, SILVER_HI, 250);
     for (int c = 0; c < 4; ++c) {
         double qx = (c & 1) ? x1 - 4 : x0 + 4, qy = (c & 2) ? y1 - 4 : y0 + 4;
         diamond(r, qx, qy, 2.6, 2.6, SILVER_HI, 220);
     }
-    // floating sparkles around the case
-    for (int k = 0; k < 4; ++k) {
+    // floating sparkles around the case (2, cold)
+    for (int k = 0; k < 2; ++k) {
         double ph = std::fmod(anim * 0.012 + k * 0.25 + idx * 0.13, 1.0);
         double tw = 0.5 + 0.5 * std::sin(anim * 0.08 + k * 2.1);
-        star(r, p.x + std::sin(k * 2.0 + anim * 0.03) * (w * 0.7), cy + h * 0.42 - ph * 26, 3.0 + 2.0 * tw, (k & 1) ? SILVER_HI : CYAN_HI, (int)((1 - ph) * (80 + 90 * tw)));
+        star(r, p.x + std::sin(k * 2.0 + anim * 0.03) * (w * 0.7), cy + h * 0.42 - ph * 26, 2.8 + 1.6 * tw, (k & 1) ? SILVER_HI : CYAN_HI, (int)((1 - ph) * (60 + 70 * tw)));
     }
 }
 
@@ -3735,12 +3697,12 @@ static inline void drawStairs(const Scene& s, const ch3::Ch3PropDef& p) {
         fillR(r, (int)bx + 6, (int)y0, 2, (int)h, SHADOW_C, 200);
         fillR(r, (int)bx, (int)y0, 9, 2, ROSE, 235);
         fillR(r, (int)bx, (int)(y1 - 2), 9, 2, ROSE_LO, 235);
-        // rose-gold newel caps at the bottom end
+        // cold pewter newel caps at the bottom end
         double ny = ascSouth ? y0 - 2 : y1 + 2;
-        vgrad(r, (int)bx - 2, (int)ny - 5, 13, 10, Col{80, 66, 62}, 255, Col{26, 20, 22}, 255);
-        fillR(r, (int)bx - 2, (int)ny - 5, 13, 1, ROSE_HI, 220);
+        vgrad(r, (int)bx - 2, (int)ny - 5, 13, 10, Col{64, 76, 92}, 255, Col{20, 26, 38}, 255);
+        fillR(r, (int)bx - 2, (int)ny - 5, 13, 1, FRAME_HI, 195);
         fillR(r, (int)bx - 2, (int)ny, 13, 1, SHADOW_C, 210);
-        diamond(r, bx + 4.5, ny - 1, 3.4, 3.6, ROSE_HI, 235);
+        diamond(r, bx + 4.5, ny - 1, 3.0, 3.2, FRAME_HI, 210);
     }
     // treads: each = top face (bright, walkable) + riser (vertical, darker)
     const int STEPS = 5;
@@ -3762,7 +3724,7 @@ static inline void drawStairs(const Scene& s, const ch3::Ch3PropDef& p) {
         fillR(r, (int)(x1 - 9 - inset), (int)yy, 1, (int)(sh - 4), RIMWARM, 95);
         // glass sheen on the top face
         quad(r, x0 + 12 + inset, yy + 1, x0 + w * 0.55, yy + 1, x0 + w * 0.42, yy + sh - 5, x0 + 12 + inset, yy + sh - 5, CYAN_HI, (int)(16 + 22 * f));
-        quad(r, x0 + w * 0.62, yy + 1, x1 - 12 - inset, yy + 1, x1 - 12 - inset, yy + sh - 5, x0 + w * 0.55, yy + sh - 5, ROSE_HI, (int)(10 + 12 * f));
+        quad(r, x0 + w * 0.62, yy + 1, x1 - 12 - inset, yy + 1, x1 - 12 - inset, yy + sh - 5, x0 + w * 0.55, yy + sh - 5, SILVER_HI, (int)(8 + 10 * f));
         // riser (vertical face below the tread; catches cool light at top edge)
         int ry = (int)(yy + sh - 4);
         int rh = (int)4 + (int)(f * 3.0);
@@ -3784,20 +3746,22 @@ static inline void drawStairs(const Scene& s, const ch3::Ch3PropDef& p) {
     }
     // ground AO under the whole flight (cast toward lower-right)
     fillR(r, (int)x0 + 8, (int)y1 - 2, (int)w - 8, 4, SHADOW_C, 100);
-    // small warm candle pair on the bottom newels (statuary accent; dim)
+    // cold ice-crystal finials on the bottom newels (no warm candles on stairs)
     for (int side = 0; side < 2; ++side) {
         double bx = side ? x1 - 4 : x0 + 4;
         double ny = ascSouth ? y0 - 3 : y1 + 3;
         double fl = 0.5 + 0.5 * std::sin(s.anim * 0.2 + side * 1.7 + p.x * 0.02);
-        fillR(r, (int)bx - 2, (int)ny - 10, 4, 8, Col{206, 198, 180}, 245);
-        fillR(r, (int)bx - 2, (int)ny - 10, 1, 8, WHITE, 185);
-        glow(r, bx, ny - 14, 15 + 4 * fl, AMBER, (int)(66 + 40 * fl));
-        triC(r, bx - 2.2, ny - 11, bx + 2.2, ny - 11, bx + 0.4 * std::sin(s.anim * 0.32 + side), ny - 18 - 3 * fl, AMBER_HI, 240);
+        fillR(r, (int)bx - 2, (int)ny - 9, 4, 7, Col{42, 58, 74}, 245);
+        fillR(r, (int)bx - 2, (int)ny - 9, 1, 7, FRAME_HI, 170);
+        glow(r, bx, ny - 12, 11 + 3 * fl, CYAN, (int)(26 + 16 * fl));
+        triC(r, bx - 2.2, ny - 10, bx + 2.2, ny - 10, bx, ny - 16 - 2.2 * fl, CYAN_HI, 230);
+        triC(r, bx - 1.0, ny - 10, bx + 1.0, ny - 10, bx, ny - 13 - 1.0 * fl, WHITE, 220);
     }
 }
 
 // Recessed 3D rail channels for rolling orbs: raised channel lips, sunken
-// channel bed, 3D sleepers, beveled metal rails and bolts. Cool/silver+rose.
+// channel bed, 3D sleepers, beveled cold steel rails and bolts. Structure only:
+// no warm gold (the iron orbs carry the restrained crimson hazard cue).
 static inline void drawTracks(const Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
@@ -3825,39 +3789,39 @@ static inline void drawTracks(const Scene& s) {
         for (int lip = 0; lip < 2; ++lip) {
             double ly = lip ? yB : yT - 7;
             // top face
-            vgrad(r, (int)x0, (int)ly, (int)(x1 - x0), 7, lip ? Col{46, 58, 78} : Col{58, 72, 94}, 255, lip ? Col{26, 34, 48} : Col{34, 44, 60}, 255);
-            fillR(r, (int)x0, (int)ly, (int)(x1 - x0), 1, KEYLIGHT, lip ? 105 : 185);
-            fillR(r, (int)x0, (int)ly, (int)(x1 - x0), 2, ROSE, lip ? 160 : 205);
+            vgrad(r, (int)x0, (int)ly, (int)(x1 - x0), 7, lip ? Col{32, 40, 54} : Col{38, 48, 64}, 255, lip ? Col{18, 24, 34} : Col{24, 31, 44}, 255);
+            fillR(r, (int)x0, (int)ly, (int)(x1 - x0), 1, KEYLIGHT, lip ? 62 : 112);
+            fillR(r, (int)x0, (int)ly, (int)(x1 - x0), 2, FRAME, lip ? 110 : 140);
             // inner front face (vertical)
             int fy = lip ? (int)ly - 4 : (int)(ly + 7);
             fillR(r, (int)x0, fy, (int)(x1 - x0), 4, lip ? Col{22, 30, 44} : Col{34, 46, 62}, 255);
             fillR(r, (int)x0, fy + (lip ? 0 : 0), (int)(x1 - x0), 1, KEYLIGHT, 110);
             fillR(r, (int)x0, (int)(lip ? ly + 6 : ly + 10), (int)(x1 - x0), 1, SHADOW_C, 220);
-            // rivets along the lip
-            for (double xx = x0 + 18; xx < x1 - 10; xx += 38) {
-                fillR(r, (int)xx, (int)ly + 2, 3, 3, ROSE_HI, 225);
+            // rivets along the lip (sparse, cold)
+            for (double xx = x0 + 24; xx < x1 - 10; xx += 62) {
+                fillR(r, (int)xx, (int)ly + 2, 2, 2, FRAME_HI, 195);
                 fillR(r, (int)xx + 1, (int)ly + 3, 1, 1, SHADOW_C, 220);
             }
         }
-        // sleepers (3D cross ties, slightly raised with lit top + dark front)
-        for (double xx = x0 + 12; xx < x1 - 10; xx += 26) {
+        // sleepers (3D cross ties, slightly raised; sparse so the lane stays quiet)
+        for (double xx = x0 + 14; xx < x1 - 10; xx += 42) {
             int sx = (int)xx, sy = (int)(yT + 5), sh2 = (int)(halfH * 2 - 10);
             vgrad(r, sx, sy, 5, sh2, Col{40, 48, 64}, 255, Col{20, 26, 38}, 255);
             fillR(r, sx, sy, 5, 1, KEYLIGHT, 140);
             fillR(r, sx + 4, sy, 1, sh2, SHADOW_C, 200);
-            fillR(r, sx, sy + sh2 - 1, 5, 1, ROSE_LO, 180);
+            fillR(r, sx, sy + sh2 - 1, 5, 1, FRAME_LO, 170);
         }
-        // 3D rails: top face (bright metal), side face (dark), specular line, bolts
+        // 3D rails: top face (cold steel), side face (dark), specular line, sparse bolts
         for (int rail = 0; rail < 2; ++rail) {
             double ry = rail ? y + halfH - 8 : y - halfH + 4;
             // rail shadow on bed
             fillR(r, (int)x0 + 2, (int)ry + 5, (int)(x1 - x0) - 4, 3, SHADOW_C, 120);
             // side face
-            vgrad(r, (int)x0, (int)(ry + 2), (int)(x1 - x0), 4, Col{96, 66, 58}, 255, Col{32, 22, 22}, 255);
+            vgrad(r, (int)x0, (int)(ry + 2), (int)(x1 - x0), 4, Col{34, 42, 56}, 255, Col{12, 15, 24}, 255);
             // top face
-            vgrad(r, (int)x0, (int)ry, (int)(x1 - x0), 4, Col{224, 184, 148}, 255, Col{150, 112, 84}, 255);
-            fillR(r, (int)x0, (int)ry, (int)(x1 - x0), 1, AMBER_HI, 190);
-            fillR(r, (int)x0, (int)ry + 1, (int)(x1 - x0), 1, ROSE_HI, 220);
+            vgrad(r, (int)x0, (int)ry, (int)(x1 - x0), 4, Col{102, 116, 136}, 255, Col{50, 62, 80}, 255);
+            fillR(r, (int)x0, (int)ry, (int)(x1 - x0), 1, KEYLIGHT, 125);
+            fillR(r, (int)x0, (int)ry + 1, (int)(x1 - x0), 1, FRAME_HI, 125);
             fillR(r, (int)x0, (int)ry + 4, (int)(x1 - x0), 1, SHADOW_C, 220);
             // moving specular sheen along the rail
             for (int k = 0; k < 3; ++k) {
@@ -3865,23 +3829,22 @@ static inline void drawTracks(const Scene& s) {
                 int sx = (int)(x0 + ph * (x1 - x0 - 40));
                 fillR(r, sx, (int)ry + 1, 34, 2, WHITE, 120);
             }
-            // bolts
-            for (double xx = x0 + 20; xx < x1 - 10; xx += 46) {
-                fillR(r, (int)xx, (int)ry + 1, 4, 3, ROSE_HI, 235);
-                fillR(r, (int)xx + 1, (int)ry + 2, 2, 1, GOLD_HI, 230);
+            // bolts (sparse, cold)
+            for (double xx = x0 + 28; xx < x1 - 10; xx += 68) {
+                fillR(r, (int)xx, (int)ry + 1, 3, 2, FRAME_HI, 210);
+                fillR(r, (int)xx + 1, (int)ry + 2, 1, 1, SILVER_HI, 200);
                 fillR(r, (int)xx, (int)ry + 4, 4, 1, SHADOW_C, 200);
             }
         }
-        // direction chevrons: subtle cool/silver inlays (not gold)
+        // direction chevrons: subtle cold inlays (one chevron per beat, sparse)
         double dir = t.speed >= 0 ? 1.0 : -1.0;
         int rows = giant ? 2 : 1;
         for (int row = 0; row < rows; ++row) {
             double yy = giant ? (row == 0 ? y - 13 : y + 13) : y;
             double d = (giant && row == 1) ? -dir : dir;
-            for (double xx = x0 + 44 + row * 16; xx < x1 - 30; xx += 76) {
+            for (double xx = x0 + 48 + row * 16; xx < x1 - 34; xx += 104) {
                 double tw = 0.5 + 0.5 * std::sin(anim * 0.08 - xx * 0.02 + row);
-                chevron(r, xx, yy, 10.0, d > 0 ? 0.0 : ch3::PI, SILVER, (int)(80 + 55 * tw), 1.8);
-                chevron(r, xx + d * 11, yy, 10.0, d > 0 ? 0.0 : ch3::PI, CYAN, (int)(110 + 70 * tw), 2.0);
+                chevron(r, xx, yy, 10.0, d > 0 ? 0.0 : ch3::PI, CYAN, (int)(92 + 62 * tw), 2.0);
             }
         }
         // scuffs
@@ -3898,11 +3861,11 @@ static inline void drawTracks(const Scene& s) {
             vgrad(r, (int)bx, (int)(yT - 4), (int)bw, (int)(bh - 8), Col{64, 72, 90}, 255, Col{26, 32, 46}, 255);
             fillR(r, (int)bx, (int)(yT - 4), (int)bw, 2, KEYLIGHT, 170);
             fillR(r, (int)bx, (int)(yT - 4), 2, (int)(bh - 8), KEYLIGHT, 110);
-            fillR(r, (int)bx, (int)(yT - 4), (int)bw, 1, ROSE, 215);
+            fillR(r, (int)bx, (int)(yT - 4), (int)bw, 1, FRAME, 200);
             vgrad(r, (int)bx, (int)(yB + 7), (int)bw, 9, Col{34, 42, 58}, 255, Col{10, 14, 24}, 255);
-            fillR(r, (int)bx, (int)(yB + 7), (int)bw, 1, ROSE, 230);
-            fillR(r, (int)bx, (int)(yB + 7), (int)bw, 1, ROSE_HI, 150);
-            diamond(r, bx + bw * 0.5, y, 4.6, 5.4, ROSE, 235);
+            fillR(r, (int)bx, (int)(yB + 7), (int)bw, 1, FRAME, 215);
+            fillR(r, (int)bx, (int)(yB + 7), (int)bw, 1, FRAME_HI, 135);
+            diamond(r, bx + bw * 0.5, y, 4.0, 4.8, FRAME, 220);
             diamond(r, bx + bw * 0.5, y, 2.0, 2.4, acc, 235);
         }
     }
@@ -4008,20 +3971,21 @@ static inline void drawAltar(const Scene& s, const ch3::Ch3PropDef& p) {
                     triC(r, sx - 2.0, cym - 8, sx + 2.0, cym - 8, sx + 0.4 * std::sin(anim * 0.3 + side), cym - 14 - 3 * fl, Col{255, 180, 150}, 245);
                 }
             } else if (v == 3) {
-                // 1K astrolabe plinth: rose-gold ring + silver ring + needle (cool)
+                // 1K astrolabe plinth: cold pewter/silver rings + ice needle (structure, no gold)
                 int rr = std::max(7, std::min(iw, ih * 2) / 3);
-                ellRingC(r, cxm, cym, rr + 3, std::max(4.0, rr * 0.5 + 2), Col{80, 54, 28}, 240, 3.0, 26);
-                ellRingC(r, cxm, cym, rr + 2, std::max(3.0, rr * 0.5 + 1), ROSE, 240, 1.8, 24);
-                ellRingC(r, cxm, cym, rr, std::max(2.5, rr * 0.5), SILVER, 220, 1.4, 22);
-                thickC(r, cxm - rr * 0.7, cym + 1, cxm + rr * 0.7, cym - 2, 2.2, AMBER_HI, 225);
-                diamond(r, cxm, cym, 4.4, 4.8, ROSE_HI, 240);
+                ellRingC(r, cxm, cym, rr + 3, std::max(4.0, rr * 0.5 + 2), Col{28, 38, 54}, 240, 3.0, 26);
+                ellRingC(r, cxm, cym, rr + 2, std::max(3.0, rr * 0.5 + 1), FRAME, 235, 1.8, 24);
+                ellRingC(r, cxm, cym, rr, std::max(2.5, rr * 0.5), SILVER, 215, 1.4, 22);
+                thickC(r, cxm - rr * 0.7, cym + 1, cxm + rr * 0.7, cym - 2, 2.0, CYAN_HI, 215);
+                diamond(r, cxm, cym, 4.0, 4.4, FRAME_HI, 230);
                 diamond(r, cxm, cym, 1.8, 2.0, CYAN_HI, 235);
                 glow(r, cxm, cym, rr * 1.6, CYAN, 34, 0.6);
             } else if (v == 4) {
-                // 1N vault altar: big-key relief + keyhole (structure: rose/silver, dim)
+                // 1N vault altar: big-key relief on cold pewter; amber ONLY when the vault is ready
+                bool vaultReady = s.rs->cleared && !s.rs->chestDropped;
                 drawBigKeyIcon(r, cxm, cym - 1, std::min(0.95, iw / 70.0), true, 225, 0.2);
-                ellRingC(r, cxm, cym, std::min(iw * 0.32, 24.0), std::max(3.0, ih * 0.34), ROSE_LO, 190, 1.4, 24);
-                glow(r, cxm, cym, 22, AMBER, 34, 0.6);
+                ellRingC(r, cxm, cym, std::min(iw * 0.32, 24.0), std::max(3.0, ih * 0.34), vaultReady ? GOLD_LO : FRAME_LO, 190, 1.4, 24);
+                glow(r, cxm, cym, 22, vaultReady ? AMBER : CYAN, vaultReady ? 40 : 18, 0.6);
             } else if (v == 5) {
                 // 1O candlelit altar: ember bowl + two dim candles
                 ellipseC(r, cxm, cym, 12.0, 4.6, Col{20, 16, 18}, 255);
@@ -4048,13 +4012,13 @@ static inline void drawAltar(const Scene& s, const ch3::Ch3PropDef& p) {
                     chevron(r, cxm + std::cos(a) * (q + 8), cym + std::sin(a) * (q + 8), 5.0, a, SILVER_LO, 150, 1.6);
                 }
             } else {
-                // v0 (1C) / default: cool mirror basin with rose-gold rim + rune diamonds (no eye)
+                // v0 (1C) / default: cool mirror basin with pewter rim + rune diamonds (no eye, no gold)
                 double rx = std::min(iw * 0.34, 20.0), ry = std::max(4.0, std::min(ih * 0.36, 7.0));
                 ellipseC(r, cxm, cym, rx + 2, ry + 2, Col{18, 20, 30}, 255);
                 ellRingC(r, cxm, cym, rx + 2, ry + 2, rim, 235, 2.0, 26);
                 ellipseC(r, cxm, cym, rx, ry, mixCol(Col{38, 78, 102}, Col{10, 22, 36}, 0.5), 250);
                 ellRingC(r, cxm, cym, rx * 0.62, std::max(1.6, ry * 0.6), SILVER, 210, 1.2, 20);
-                for (int k = -1; k <= 1; ++k) diamond(r, cxm + k * rx * 0.46, cym, 2.8, 3.2, k == 0 ? ROSE_HI : SILVER_HI, 220);
+                for (int k = -1; k <= 1; ++k) diamond(r, cxm + k * rx * 0.46, cym, 2.6, 3.0, k == 0 ? CYAN_HI : FRAME_HI, 200);
                 glow(r, cxm, cym, rx * 1.3, CYAN, 34, 0.6);
             }
         }
@@ -4079,7 +4043,7 @@ static inline void drawPedestal(const Scene& s, const ch3::Ch3PropDef& p) {
     fillR(r, (int)(p.x - 8), (int)y0 + 18, 2, (int)(h - 36), SILVER_HI, 150);
     for (int k = 0; k < 3; ++k) {
         int yy = (int)(y0 + 22 + k * (h - 42) / 2.0);
-        diamond(r, p.x, yy, 4.0, 4.6, (k & 1) ? CYAN : GOLD, 200);
+        diamond(r, p.x, yy, 3.6, 4.2, (k & 1) ? CYAN : SILVER, 185);
     }
     // bowl / dish on top
     ellipseC(r, p.x, y0 + 12, 25, 10, Col{30, 54, 74}, 255);
@@ -4132,11 +4096,13 @@ static inline void drawStatue(const Scene& s, const ch3::Ch3PropDef& p) {
     double w = p.w > 0 ? p.w : 40.0, h = p.h > 0 ? p.h : 56.0;
     double cx = p.x, base = p.y + h * 0.5;
     int v = ((p.variant % 8) + 8) % 8;
-    Col trim = ROSE, glowC = CYAN;
-    if (v == 2) { trim = GOLD; glowC = GOLD_HI; }
-    if (v == 3) { trim = GOLD; glowC = GOLD_HI; }
-    if (v == 4) { trim = ROSE; glowC = GOLD; }
-    if (v == 5) { trim = ROSE; glowC = ROSE_HI; }
+    // Statues are NON-interactive palace ornament: cold pewter / silver / ice /
+    // violet only. No warm gold trim or gold-lit props (amber belongs to interactables).
+    Col trim = FRAME, glowC = CYAN;
+    if (v == 2) { trim = SILVER; glowC = CYAN_HI; }
+    if (v == 3) { trim = FRAME_HI; glowC = VIOLET_HI; }
+    if (v == 4) { trim = FRAME; glowC = CYAN; }
+    if (v == 5) { trim = VIOLET_HI; glowC = VIOLET_HI; }
     if (v == 6) { trim = CYAN; glowC = CYAN_HI; }
     ch3::Ch3Rect sup;
     bool physical = findSupportSolid(s, p.x, p.y, sup);
@@ -4150,12 +4116,12 @@ static inline void drawStatue(const Scene& s, const ch3::Ch3PropDef& p) {
     } else {
         // spectral mirror echo: translucent, cool rim, no opaque base/shadow
         double seed = p.x * 0.013 + p.y * 0.017;
-        drawSpectralRing(s, cx, base - 2, (v == 5) ? ROSE : CYAN, (int)(seed * 100));
-        glow(r, cx, base - h * 0.42, w * 0.95, (v == 5) ? ROSE : CYAN, 44, 1.0);
+        drawSpectralRing(s, cx, base - 2, (v == 5) ? VIOLET_HI : CYAN, (int)(seed * 100));
+        glow(r, cx, base - h * 0.42, w * 0.95, (v == 5) ? VIOLET : CYAN, 38, 1.0);
     }
     double al = physical ? 1.0 : 0.44;
     auto A = [&](int a) -> int { return ch3::clampi((int)(a * al), 0, 255); };
-    auto F = [&](const Col& c) -> Col { return physical ? c : mixCol(c, (v == 5) ? ROSE_HI : CYAN_HI, 0.42); };
+    auto F = [&](const Col& c) -> Col { return physical ? c : mixCol(c, (v == 5) ? VIOLET_HI : CYAN_HI, 0.42); };
     // spectral vertical fade mask: draw a soft additive ghost column first
     if (!physical) {
         for (int k = 0; k < 4; ++k) {
@@ -4163,7 +4129,7 @@ static inline void drawStatue(const Scene& s, const ch3::Ch3PropDef& p) {
             fillR(r, (int)(cx - w * 0.42 + k), (int)(base - h * (0.76 + 0.2 * t)), (int)(w * 0.84 - k * 2), 3, CYAN_HI, 22 - k * 4);
         }
         // translucent halo behind the figure
-        ellRingC(r, cx, base - h * 0.52, w * 0.62, h * 0.56, (v == 5) ? ROSE : CYAN, 110, 1.8, 26);
+        ellRingC(r, cx, base - h * 0.52, w * 0.62, h * 0.56, (v == 5) ? VIOLET : CYAN, 105, 1.8, 26);
         ellRingC(r, cx, base - h * 0.52, w * 0.48, h * 0.44, SILVER_HI, 70, 1.2, 22);
     } else {
         // physical: small plinth + floor shadow edge
@@ -4174,10 +4140,10 @@ static inline void drawStatue(const Scene& s, const ch3::Ch3PropDef& p) {
         vgrad(r, (int)(cx - w * 0.44), (int)(base - 10), (int)(w * 0.88), 12, Col{52, 62, 80}, 255, Col{16, 22, 34}, 255);
         fillR(r, (int)(cx - w * 0.44), (int)(base - 10), (int)(w * 0.88), 2, trim, 240);
         fillR(r, (int)(cx - w * 0.44), (int)(base - 10), (int)(w * 0.88), 1, KEYLIGHT, 160);
-        fillR(r, (int)(cx - w * 0.44), (int)(base), (int)(w * 0.88), 1, ROSE_LO, 230);
-        diamond(r, cx, base - 4, 4.6, 4.2, (v == 2 || v == 3) ? GOLD_HI : ROSE_HI, 230);
+        fillR(r, (int)(cx - w * 0.44), (int)(base), (int)(w * 0.88), 1, FRAME_LO, 220);
+        diamond(r, cx, base - 4, 4.4, 4.0, (v == 5) ? VIOLET_HI : FRAME_HI, 215);
     } else {
-        ellRingC(r, cx, base - 3, w * 0.42, 7, (v == 5) ? ROSE_HI : CYAN_HI, 150, 1.6, 22);
+        ellRingC(r, cx, base - 3, w * 0.42, 7, (v == 5) ? VIOLET_HI : CYAN_HI, 145, 1.6, 22);
         ellRingC(r, cx, base - 6, w * 0.30, 5, SILVER_HI, 100, 1.2, 18);
     }
     // robe / body
@@ -4201,7 +4167,7 @@ static inline void drawStatue(const Scene& s, const ch3::Ch3PropDef& p) {
         lineC(r, cx + w * 0.30, bodyTop + 10, cx + w * 0.24, base - 10, RIMWARM, A(150));
         // belt
         fillR(r, (int)(cx - w * 0.28), (int)(bodyTop + (base - 10 - bodyTop) * 0.52), (int)(w * 0.56), 4, trim, A(230));
-        diamond(r, cx, bodyTop + (base - 10 - bodyTop) * 0.52 + 2, 3.8, 4.2, F(GOLD_HI), A(240));
+        diamond(r, cx, bodyTop + (base - 10 - bodyTop) * 0.52 + 2, 3.6, 4.0, F((v == 5) ? VIOLET_HI : FRAME_HI), A(235));
         // cloak panel
         SDL_Point cloak[4] = {
             {(int)(cx - w * 0.30), (int)(bodyTop + 8)}, {(int)(cx - w * 0.20), (int)(bodyTop + 6)},
@@ -4225,35 +4191,35 @@ static inline void drawStatue(const Scene& s, const ch3::Ch3PropDef& p) {
             for (int k = -1; k <= 1; ++k) {
                 tri(r, hx + k * 7 - 3, hy - h * 0.15, hx + k * 7 + 3, hy - h * 0.15, hx + k * 7, hy - h * 0.15 - 7 - (k == 0 ? 5 : 0), trim, A(240));
             }
-            diamond(r, hx, hy - h * 0.17 - 5, 3.0, 3.8, F(GOLD_HI), A(245));
+            diamond(r, hx, hy - h * 0.17 - 5, 2.8, 3.6, F((v == 5) ? VIOLET_HI : CYAN_HI), A(240));
         }
-        // staff / candle / astrolabe
+        // staff / cold crystal lamp / astrolabe / mirror-orb (no warm candles on statues)
         if (v == 4) {
             double dx = cx + w * 0.34, dy = bodyTop + 2;
             thickC(r, cx + w * 0.26, base - 22, dx, dy + 4, 4.0, Col{88, 104, 124}, A(255));
             thickC(r, cx + w * 0.26, base - 22, dx, dy + 4, 1.6, SILVER_HI, A(190));
-            fillR(r, (int)dx - 3, (int)dy - 6, 6, 12, Col{206, 200, 184}, A(250));
-            fillR(r, (int)dx - 3, (int)dy - 6, 2, 12, WHITE, A(190));
+            fillR(r, (int)dx - 3, (int)dy - 6, 6, 12, Col{42, 58, 74}, A(250));
+            fillR(r, (int)dx - 3, (int)dy - 6, 2, 12, CYAN_HI, A(190));
             double fl = 0.5 + 0.5 * std::sin(anim * 0.2 + 1.0);
-            glow(r, dx, dy - 12, 22, AMBER, (int)(110 + 60 * fl));
-            triC(r, dx - 3.4, dy - 7, dx + 3.4, dy - 7, dx + 0.8 * std::sin(anim * 0.32), dy - 17 - 4 * fl, AMBER_HI, 250);
-            triC(r, dx - 1.6, dy - 7, dx + 1.6, dy - 7, dx, dy - 12 - 2 * fl, WHITE, 245);
+            glow(r, dx, dy - 12, 18, CYAN, (int)(66 + 36 * fl));
+            triC(r, dx - 3.0, dy - 7, dx + 3.0, dy - 7, dx + 0.6 * std::sin(anim * 0.32), dy - 15 - 3 * fl, CYAN_HI, 235);
+            triC(r, dx - 1.4, dy - 7, dx + 1.4, dy - 7, dx, dy - 11 - 2 * fl, WHITE, 230);
         } else if (v == 2) {
             double dx = cx + w * 0.36, dy = bodyTop + 2;
             thickC(r, cx + w * 0.24, base - 24, dx, dy + 6, 4.0, Col{88, 104, 124}, A(255));
             thickC(r, cx + w * 0.24, base - 24, dx, dy + 6, 1.6, SILVER_HI, A(190));
             ellRingC(r, dx, dy, 10, 10, SILVER, A(240), 2.0, 20);
             ellArc(r, dx, dy, 10, 10, anim * 0.03, anim * 0.03 + 2.4, CYAN_HI, A(210), 1.4, 12);
-            disc(r, dx, dy, 3.0, F(GOLD_HI), A(245));
-            glow(r, dx, dy, 14, F(GOLD), A(80));
+            disc(r, dx, dy, 3.0, F(CYAN_HI), A(245));
+            glow(r, dx, dy, 13, F(CYAN), A(60));
         } else if (v == 3) {
             double dx = cx + w * 0.34, dy = bodyTop - 6;
             thickC(r, cx + w * 0.26, base - 20, dx, dy + 8, 4.0, Col{88, 104, 124}, A(255));
             thickC(r, cx + w * 0.26, base - 20, dx, dy + 8, 1.6, SILVER_HI, A(190));
-            ringC(r, dx, dy, 6.5, F(GOLD), A(245), 16);
-            ringC(r, dx, dy, 4.0, F(GOLD_HI), A(230), 14);
+            ringC(r, dx, dy, 6.5, F(VIOLET_HI), A(240), 16);
+            ringC(r, dx, dy, 4.0, F(CYAN_HI), A(220), 14);
             diamond(r, dx, dy, 2.4, 2.8, CYAN_HI, A(245));
-            glow(r, dx, dy, 14, F(GOLD), A(85));
+            glow(r, dx, dy, 13, F(VIOLET), A(62));
         } else if (v == 6) {
             eyeGlyph(r, cx, bodyTop + (base - 10 - bodyTop) * 0.32, 8.0, 5.0, trim, F(glowC), A(220));
             double dx = cx + w * 0.36, dy = bodyTop - 12;
@@ -4264,10 +4230,10 @@ static inline void drawStatue(const Scene& s, const ch3::Ch3PropDef& p) {
             double dx = cx + w * 0.34, dy = bodyTop - 4;
             thickC(r, cx + w * 0.26, base - 20, dx, dy + 10, 4.0, Col{88, 104, 124}, A(255));
             thickC(r, cx + w * 0.26, base - 20, dx, dy + 10, 1.6, SILVER_HI, A(190));
-            diamond(r, dx, dy, 7.0, 9.0, ROSE, A(245));
-            diamond(r, dx, dy, 4.0, 5.2, (v == 5) ? ROSE_HI : CYAN_HI, A(245));
+            diamond(r, dx, dy, 7.0, 9.0, (v == 5) ? VIOLET : FRAME, A(240));
+            diamond(r, dx, dy, 4.0, 5.2, (v == 5) ? VIOLET_HI : CYAN_HI, A(245));
             diamond(r, dx, dy, 1.8, 2.2, WHITE, A(240));
-            glow(r, dx, dy, 14, (v == 5) ? ROSE : CYAN, A(85));
+            glow(r, dx, dy, 13, (v == 5) ? VIOLET : CYAN, A(64));
         }
         if (v == 5) {
             for (int side = 0; side < 2; ++side) {
@@ -4279,7 +4245,7 @@ static inline void drawStatue(const Scene& s, const ch3::Ch3PropDef& p) {
                 };
                 polyC(r, wg, 4, Col{110, 130, 152}, A(240));
                 lineC(r, sx, bodyTop + 6, sx + d * w * 0.42, bodyTop - 12, SILVER_HI, A(200));
-                lineC(r, sx + d * 8, bodyTop + 8, sx + d * w * 0.38, bodyTop + 14, ROSE, A(160));
+                lineC(r, sx + d * 8, bodyTop + 8, sx + d * w * 0.38, bodyTop + 14, VIOLET_HI, A(160));
             }
         }
     }
@@ -4288,9 +4254,9 @@ static inline void drawStatue(const Scene& s, const ch3::Ch3PropDef& p) {
     else {
         // spectral shimmer band + faint floor reflection
         double sh = 0.5 + 0.5 * std::sin(anim * 0.06 + p.x * 0.03);
-        quad(r, cx - w * 0.34, base - h * 0.55, cx + w * 0.34, base - h * 0.55, cx + w * 0.30, base - h * 0.30, cx - w * 0.30, base - h * 0.30, (v == 5) ? ROSE_HI : CYAN_HI, (int)(20 + 18 * sh));
-        lineC(r, cx, base - 2, cx, base + 16, (v == 5) ? ROSE_HI : CYAN_HI, 60);
-        glow(r, cx, base + 2, 24, (v == 5) ? ROSE : CYAN, (int)(36 + 18 * sh), 0.5);
+        quad(r, cx - w * 0.34, base - h * 0.55, cx + w * 0.34, base - h * 0.55, cx + w * 0.30, base - h * 0.30, cx - w * 0.30, base - h * 0.30, (v == 5) ? VIOLET_HI : CYAN_HI, (int)(18 + 16 * sh));
+        lineC(r, cx, base - 2, cx, base + 16, (v == 5) ? VIOLET_HI : CYAN_HI, 56);
+        glow(r, cx, base + 2, 22, (v == 5) ? VIOLET : CYAN, (int)(30 + 16 * sh), 0.5);
         star(r, cx + w * 0.36, base - h * 0.74, 4.4 + 2.2 * sh, WHITE, (int)(110 + 100 * sh));
     }
 }
@@ -4420,7 +4386,7 @@ static inline void drawKnight(const Scene& s, const ch3::Ch3PropDef& p) {
     eyeGlyph(r, cx, torsoTop + 15, 8.5, 5.0, ROSE, F(rimC), A((int)(190 + 50 * (0.5 + 0.5 * std::sin(anim * 0.05 + p.x * 0.02)))));
     fillR(r, (int)(cx - w * 0.3), (int)(base - 23), (int)(w * 0.6), 4, ROSE_LO, A(245));
     fillR(r, (int)(cx - w * 0.3), (int)(base - 23), (int)(w * 0.6), 1, ROSE, A(220));
-    diamond(r, cx, base - 21, 4.2, 4.6, F(GOLD_HI), A(240));
+    diamond(r, cx, base - 21, 4.0, 4.4, F(SILVER_HI), A(235));
     // pauldrons
     for (int side = 0; side < 2; ++side) {
         double d = side ? 1 : -1;
@@ -4453,7 +4419,7 @@ static inline void drawKnight(const Scene& s, const ch3::Ch3PropDef& p) {
         thickC(r, sx, sy0, sx, sy1, 1.4, SILVER_HI, A(230));
         fillR(r, (int)sx - 5, (int)sy0 + 2, 10, 3, ROSE, A(240));
         tri(r, sx - 3.4, sy1, sx + 3.4, sy1, sx, sy1 + 9, F(SILVER_HI), A(245));
-        diamond(r, sx, sy0 - 2, 3.0, 3.6, F(GOLD_HI), A(245));
+        diamond(r, sx, sy0 - 2, 2.8, 3.4, F(SILVER_HI), A(235));
         double shx = cx + w * 0.36, shy = torsoTop + 20;
         SDL_Point sh[6] = {{(int)(shx - 9), (int)(shy - 11)}, {(int)(shx + 9), (int)(shy - 11)},
                            {(int)(shx + 10), (int)(shy + 2)}, {(int)shx, (int)(shy + 14)}, {(int)(shx - 10), (int)(shy + 2)},
@@ -4474,7 +4440,7 @@ static inline void drawKnight(const Scene& s, const ch3::Ch3PropDef& p) {
         for (int k = 0; k < 4; ++k) fillR(r, (int)(cx - 8 + k * 4), (int)(base + 2 + k), 2, 12 - k * 2, rimC, 40 - k * 7);
         star(r, cx + w * 0.42, base - h * 0.7, 4.6 + 2.4 * sh, WHITE, (int)(110 + 100 * sh));
     } else {
-        glow(r, cx, torsoTop + 10, w * 0.8, ROSE, 22, 0.9);
+        glow(r, cx, torsoTop + 10, w * 0.8, FRAME, 18, 0.9);
     }
 }
 
@@ -4530,14 +4496,14 @@ static inline void drawBones(const Scene& s, const ch3::Ch3PropDef& p) {
         lineC(r, bx, by - sz, bx + sz * 0.8, by + sz * 0.5, CYAN_HI, 190);
         lineC(r, bx - sz * 0.6, by + sz * 0.3, bx, by - sz, ROSE_HI, 160);
     }
-    // dim candle stub
+    // cold glass shard / votive (decorative: no warm flame among the bones)
     {
         double fx = cx + w * 0.24, fy = cy + 4;
-        fillR(r, (int)fx - 2, (int)fy - 4, 4, 9, Col{198, 190, 168}, 240);
-        fillR(r, (int)fx - 2, (int)fy - 4, 1, 9, WHITE, 160);
+        fillR(r, (int)fx - 2, (int)fy - 4, 4, 9, Col{34, 50, 66}, 240);
+        fillR(r, (int)fx - 2, (int)fy - 4, 1, 9, FRAME_HI, 150);
         double fl = 0.5 + 0.5 * std::sin(anim * 0.17 + v * 1.3);
-        glow(r, fx, fy - 8, 12, GOLD, (int)(55 + 45 * fl));
-        tri(r, fx - 2, fy - 5, fx + 2, fy - 5, fx + 0.5 * std::sin(anim * 0.3), fy - 10 - 2 * fl, GOLD_HI, 235);
+        glow(r, fx, fy - 8, 10, CYAN, (int)(22 + 18 * fl));
+        diamond(r, fx, fy - 9, 2.2, 3.2, CYAN_HI, (int)(160 + 50 * fl));
     }
 }
 
@@ -4701,12 +4667,14 @@ static inline void drawPlates(const Scene& s) {
             ellipseC(r, x, y + 4, 14, 7.0, Col{8, 12, 20}, 245);
             // raised 3D rune button (top ellipse + front rim)
             if (!lit) {
-                glow(r, x, y + 2, 34, AMBER, (int)(64 + 50 * pulse));
-                glow(r, x, y + 2, 18, AMBER_HI, (int)(36 + 34 * pulse));
-                quad(r, x - 9, y - 34, x + 9, y - 34, x + 14, y + 2, x - 14, y + 2, AMBER, (int)(26 + 16 * pulse));
-                for (int k = 0; k < 4; ++k) {
-                    double a = anim * 0.06 + k * ch3::PI * 0.5;
-                    star(r, x + std::cos(a) * (19 + 2 * pulse), y + 2 + std::sin(a) * 8, 3.6 + 1.8 * pulse, AMBER_HI, (int)(120 + 100 * pulse));
+                // near/prompted switch: the cue badge + bottom prompt carry the call to
+                // action, so the prop keeps only a modest amber halo (no stacked bloom).
+                glow(r, x, y + 2, 30, AMBER, (int)(40 + 30 * pulse));
+                glow(r, x, y + 2, 16, AMBER_HI, (int)(24 + 20 * pulse));
+                quad(r, x - 9, y - 30, x + 9, y - 30, x + 14, y + 2, x - 14, y + 2, AMBER, (int)(20 + 10 * pulse));
+                for (int k = 0; k < 2; ++k) {
+                    double a = anim * 0.06 + k * ch3::PI;
+                    star(r, x + std::cos(a) * (19 + 2 * pulse), y + 2 + std::sin(a) * 8, 3.2 + 1.4 * pulse, AMBER_HI, (int)(96 + 76 * pulse));
                 }
                 // button side (3D height)
                 fillR(r, (int)(x - 11), (int)(y - 1), 22, 5, Col{96, 64, 34}, 255);
@@ -4859,9 +4827,11 @@ static inline void drawPlates(const Scene& s) {
             }
             // 1N: gated eye-socket (glows only once the room is cleared / pressed).
             // Once the chest is opened the socket settles to dim silver (no gold beacon).
-            // 2B/2C: trial-and-error — every glyph plate is NEUTRAL (silver rim /
-            // violet arrow + press chevron) until stepped on; correct/trap is
-            // revealed only by the press reaction (gold-cyan vs crimson+cracks).
+            // 2B/2C: trial-and-error — every glyph plate is NEUTRAL and IDENTICAL
+            // (restrained amber rim + amber arrow + amber press chevrons on a cold
+            // stone socket) so the steppable puzzle is the clearest interactable,
+            // without pre-highlighting correct vs trap; correct/trap is revealed
+            // only by the press reaction (amber-cyan vs crimson+cracks).
             bool activeGlow = false;
             if (is1N) activeGlow = s.rs->cleared;
             bool chestDone = (is1N && s.rs->chestOpened);
@@ -4876,11 +4846,11 @@ static inline void drawPlates(const Scene& s) {
                 double np = 0.5 + 0.5 * std::sin(anim * 0.08);   // shared breathing: identical on all candidates
                 if (pressed && isTrap) { rimC = CRIMSON_HI; glyphC = CRIMSON_HI; edgeC = CRIMSON_LO; innerC = CRIMSON_LO; gk = 1.0; }
                 else if (pressed && isCorrect) { rimC = GOLD_HI; glyphC = CYAN_HI; edgeC = ROSE_LO; innerC = GOLD_LO; gk = 1.0; }
-                else { rimC = SILVER; glyphC = VIOLET_HI; edgeC = VIOLET_LO; innerC = VIOLET_LO; gk = 0.34 + 0.10 * np; }
+                else { rimC = AMBER_LO; glyphC = AMBER; edgeC = Col{58, 50, 40}; innerC = Col{64, 52, 36}; gk = 0.62 + 0.12 * np; }
             }
             // recessed 3D socket (outer beveled frame + sunken slab)
             double padY = pressed ? y + 2.0 : y;      // press sink
-            drawPlateRecess(r, x, padY, 44, 44, pressed, (is1N ? rimC : (pressed ? rimC : Col{150, 160, 186})), 240);
+            drawPlateRecess(r, x, padY, 44, 44, pressed, (is1N ? rimC : (pressed ? rimC : Col{134, 142, 158})), 240);
             // inner floor plate (slightly raised inside recess)
             for (int yy = 0; yy < 34; ++yy) {
                 double t = (double)yy / 33.0;
@@ -4909,7 +4879,7 @@ static inline void drawPlates(const Scene& s) {
                 diamond(r, x - ux * 11, padY - uy * 11, 2.8, 3.2, glyphC, (int)(140 + 80 * gk));
                 // down-chevron press mark (all candidates share it)
                 for (int k = 0; k < 2; ++k) {
-                    chevron(r, x, padY + 15.5 + k * 3.6, 6.0, ch3::PI * 0.5, pressed ? (isTrap ? CRIMSON_HI : CYAN_HI) : SILVER, pressed ? 230 : 165, 1.6);
+                    chevron(r, x, padY + 15.5 + k * 3.6, 6.0, ch3::PI * 0.5, pressed ? (isTrap ? CRIMSON_HI : CYAN_HI) : (is1N ? SILVER : AMBER_LO), pressed ? 230 : 175, 1.6);
                 }
             }
             // trap cracks appear only once the trap has been stepped on
@@ -4963,10 +4933,10 @@ static inline void drawTelepathyTile(const Scene& s) {
         if (pulse > 0) g = 1.0;
         glow(r, x, y, 48 + (pulse > 0 ? 34 * (pulse / 60.0) : 0), (pulse > 0 ? CYAN : AMBER), (int)(44 + (used ? 10 : 66) * g));
         glow(r, x, y, 34, CYAN, (int)((used ? 10 : 40) * g));
-        // flush rose-gold inlaid border (double ring, beveled)
-        ellRingC(r, x, y, 25, 21, ROSE_LO, 240, 2.8, 34);
-        ellRingC(r, x, y, 23.5, 19.5, ROSE, 225, 1.5, 34);
-        ellRingC(r, x, y, 27, 23, ROSE_LO, 120, 1.2, 34);
+        // flush violet/pewter inlaid border (echo tile: violet mirror language)
+        ellRingC(r, x, y, 25, 21, VIOLET_LO, 240, 2.8, 34);
+        ellRingC(r, x, y, 23.5, 19.5, VIOLET, 220, 1.5, 34);
+        ellRingC(r, x, y, 27, 23, VIOLET_LO, 120, 1.2, 34);
         ellRingC(r, x - 1, y - 2, 24, 20, KEYLIGHT, 70, 1.0, 30);
         // mirror-pool glass
         for (int yy = -18; yy <= 18; ++yy) {
@@ -5021,17 +4991,18 @@ static inline void drawTelepathyTile(const Scene& s) {
 //  9. POTS / URNS + BRAZIERS
 // ============================================================================
 
-// 3D glazed ceramic urns: celadon / rose / violet glaze, gold collar + painted band,
-// cast shadow + contact AO. Hidden-switch urns carry a gold rune ring + motes;
-// the 1M key urn shows a gold keyhole glint.
+// 3D glazed ceramic urns: cold celadon / blue-steel / violet-slate glaze with
+// pewter collar + cast shadow/AO. Every unbroken urn is shootable, so it carries
+// a small AMBER rune glyph; hidden-switch urns add an amber base rune ring +
+// motes; the 1M key urn shows an amber keyhole. (No rainbow jars, no gold body.)
 static inline void drawPotShards(const Scene& s, const ch3::Ch3PotDef& p, int idx) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
     Col glaze, glazeD, glowC;
     switch (((p.variant % 3) + 3) % 3) {
-        case 1: glaze = Col{172, 92, 88}; glazeD = Col{84, 36, 40}; glowC = ROSE_HI; break;
-        case 2: glaze = Col{104, 98, 178}; glazeD = Col{42, 38, 88}; glowC = VIOLET_HI; break;
-        default: glaze = Col{74, 148, 138}; glazeD = Col{24, 64, 62}; glowC = CYAN_HI; break;
+        case 1: glaze = Col{110, 126, 148}; glazeD = Col{44, 54, 72}; glowC = FRAME_HI; break;
+        case 2: glaze = Col{114, 108, 154}; glazeD = Col{46, 42, 80}; glowC = VIOLET_HI; break;
+        default: glaze = Col{94, 134, 136}; glazeD = Col{34, 62, 66}; glowC = CYAN_HI; break;
     }
     // contact shadow + spilled light puddle
     ellipseC(r, p.x + 4, p.y + 9, 20, 8, SHADOW_C, 110);
@@ -5052,16 +5023,16 @@ static inline void drawPotShards(const Scene& s, const ch3::Ch3PotDef& p, int id
         tri(r, ax, ay, bx, by, x, y - 1, glaze, 235);
         lineC(r, ax, ay, bx, by, glowC, 190);
         lineC(r, x, y - 1, ax, ay, WHITE, 140);
-        if (k == 0) { // gold collar fragment
-            lineC(r, ax, ay, cxp, cyp, AMBER_HI, 235);
-            lineC(r, ax, ay + 1, cxp, cyp + 1, GOLD_LO, 220);
+        if (k == 0) { // pewter collar fragment
+            lineC(r, ax, ay, cxp, cyp, FRAME_HI, 215);
+            lineC(r, ax, ay + 1, cxp, cyp + 1, FRAME_LO, 200);
         }
-        if (k < 3) star(r, x, y, 3.4 + 1.6 * std::sin(anim * 0.07 + k * 1.7), glowC, 130);
+        if (k < 2) star(r, x, y, 3.0 + 1.4 * std::sin(anim * 0.07 + k * 1.7), glowC, 110);
     }
     for (int k = 0; k < 6; ++k) {
         double x = p.x + (phash01((unsigned)(k * 19 + idx * 13 + 2)) - 0.5) * 40;
         double y = p.y + (phash01((unsigned)(k * 31 + idx * 5 + 9)) - 0.5) * 22 + 5;
-        fillR(r, (int)x, (int)y, 2, 2, (k & 1) ? glowC : AMBER_HI, 160);
+        fillR(r, (int)x, (int)y, 2, 2, (k & 1) ? glowC : SILVER, 130);
     }
     for (int k = 0; k < 3; ++k) {
         double t = std::fmod(anim * 0.015 + k * 0.33 + idx * 0.17, 1.0);
@@ -5075,22 +5046,28 @@ static inline void drawUrn(const Scene& s, const ch3::Ch3PotDef& p, int idx) {
     int v = ((p.variant % 3) + 3) % 3;
     Col glazeA, glazeB, glazeHi, glowC;
     switch (v) {
-        case 1: glazeA = Col{196, 110, 102}; glazeB = Col{84, 34, 38}; glazeHi = Col{255, 198, 176}; glowC = ROSE_HI; break;
-        case 2: glazeA = Col{120, 114, 200}; glazeB = Col{42, 38, 90}; glazeHi = Col{206, 196, 255}; glowC = VIOLET_HI; break;
-        default: glazeA = Col{86, 164, 152}; glazeB = Col{22, 64, 64}; glazeHi = Col{196, 246, 236}; glowC = CYAN_HI; break;
+        case 1: glazeA = Col{124, 140, 162}; glazeB = Col{48, 58, 78}; glazeHi = Col{206, 220, 238}; glowC = FRAME_HI; break;
+        case 2: glazeA = Col{126, 118, 168}; glazeB = Col{48, 44, 86}; glazeHi = Col{206, 200, 242}; glowC = VIOLET_HI; break;
+        default: glazeA = Col{104, 148, 148}; glazeB = Col{32, 68, 72}; glazeHi = Col{198, 240, 236}; glowC = CYAN_HI; break;
     }
     double x = p.x, y = p.y;
     double bob = std::sin(anim * 0.05 + idx * 1.7) * 0.6;
     bool switchUrn = (p.hidesSwitch >= 0);
     bool keyUrn = (p.drop == 2);
+    // Interactive signal discipline: ordinary urns stay cold ceramic at idle and only
+    // show a restrained amber glyph/rim when the player is near; hidden-switch urns
+    // always carry the amber base rune ring; the 1M key urn shows a cold engraved
+    // keyhole at idle and an amber keyhole glint only when near/prompted.
+    double dpx = s.px() - x, dpy = s.py() - y;
+    bool nearP = (dpx * dpx + dpy * dpy) < 68.0 * 68.0;
     // cast shadow (lower-right) + contact AO + glossy floor reflection
     castShadow(r, x - 9, y - 9, 18, 24, 9, 10, 86);
     ellipseC(r, x, y + 14, 12.5, 4.8, SHADOW_C, 120);
     ellipseC(r, x - 1, y + 13.2, 8.5, 3.0, glowC, 32);
-    // ---- foot / base ring (rose-gold + dark ceramic) ----
-    fillR(r, (int)(x - 8), (int)(y + 10), 16, 4, Col{44, 40, 44}, 255);
-    fillR(r, (int)(x - 8), (int)(y + 10), 16, 1, ROSE_HI, 210);
-    fillR(r, (int)(x - 7), (int)(y + 13), 14, 1, ROSE_LO, 230);
+    // ---- foot / base ring (pewter + dark ceramic) ----
+    fillR(r, (int)(x - 8), (int)(y + 10), 16, 4, Col{34, 40, 50}, 255);
+    fillR(r, (int)(x - 8), (int)(y + 10), 16, 1, FRAME_HI, 185);
+    fillR(r, (int)(x - 7), (int)(y + 13), 14, 1, FRAME_LO, 215);
     ellipseC(r, x, y + 11, 9.0, 3.4, glazeB, 255);
     // ---- body: glazed ceramic (lit left, dark right) ----
     double by = y + bob;
@@ -5129,44 +5106,49 @@ static inline void drawUrn(const Scene& s, const ch3::Ch3PotDef& p, int idx) {
     fillR(r, (int)(x - 5.6), (int)(by - 6), 2, 12, WHITE, 155);
     fillR(r, (int)(x - 7.4), (int)(by - 3), 1, 7, WHITE, 110);
     ellipseC(r, x + 5.0, by - 2.0, 2.6, 4.2, glowC, 80);
-    // painted band (rose-gold wave + dots) and gold collar ring
+    // painted band (cold silver wave + dots) and pewter collar ring
     for (int k = 0; k < 7; ++k) {
         double a = -1.15 + k * 0.38;
         double bx = x + std::sin(a) * 9.4, byy = by + 4.2 + std::cos(a) * 2.4;
-        diamond(r, bx, byy, 1.8, 2.0, ROSE_HI, 215);
+        diamond(r, bx, byy, 1.8, 2.0, FRAME_HI, 195);
     }
-    fillR(r, (int)(x - 8.4), (int)(by + 2.2), 17, 1, AMBER, 240);
-    fillR(r, (int)(x - 8.0), (int)(by + 3.2), 16, 1, GOLD_LO, 220);
-    // gold collar / rim (warm = collectible/urn)
-    fillR(r, (int)(x - 7.2), (int)(by - 13.6), 14, 3, GOLD, 255);
-    fillR(r, (int)(x - 7.2), (int)(by - 13.6), 14, 1, AMBER_HI, 245);
-    fillR(r, (int)(x - 6.6), (int)(by - 10.4), 13, 1, GOLD_LO, 235);
+    fillR(r, (int)(x - 8.4), (int)(by + 2.2), 17, 1, FRAME, 225);
+    fillR(r, (int)(x - 8.0), (int)(by + 3.2), 16, 1, FRAME_LO, 210);
+    // pewter collar / rim
+    fillR(r, (int)(x - 7.2), (int)(by - 13.6), 14, 3, Col{104, 120, 140}, 255);
+    fillR(r, (int)(x - 7.2), (int)(by - 13.6), 14, 1, FRAME_HI, 235);
+    fillR(r, (int)(x - 6.6), (int)(by - 10.4), 13, 1, FRAME_LO, 225);
     // rim inner (dark opening)
     ellipseC(r, x, by - 12.4, 5.6, 1.8, Col{16, 12, 12}, 235);
-    // emblem gem
-    diamond(r, x, by - 1.2, 3.0, 3.8, ROSE_HI, 235);
-    diamond(r, x, by - 1.2, 1.4, 1.9, glowC, 250);
-    // glint
-    double tw = 0.5 + 0.5 * std::sin(anim * 0.06 + idx * 2.3);
-    if (tw > 0.45) star(r, x - 5.4, by - 10.2, 3.2 + 2.2 * tw, AMBER_HI, (int)(90 + 120 * tw));
-    // hidden-switch tell: gold rune ring at the base + occasional rising motes
+    // key urn idle tell: cold engraved keyhole mark (no warm pre-halo)
+    if (keyUrn) keyhole(r, x, by + 2.6, 4.2, FRAME_HI, 145);
+    // near prompt: restrained amber glyph + faint base rim (ordinary / key / switch)
+    if (nearP) {
+        glow(r, x, by - 1.2, 9, AMBER_LO, 36);
+        diamond(r, x, by - 1.2, 2.4, 3.0, AMBER, 230);
+        diamond(r, x, by - 1.2, 1.1, 1.5, AMBER_HI, 245);
+        ellRingC(r, x, y + 12.6, 11.4, 4.2, AMBER_LO, 105, 1.2, 20);
+        double tw = 0.5 + 0.5 * std::sin(anim * 0.06 + idx * 2.3);
+        if (tw > 0.55) star(r, x - 5.4, by - 10.2, 2.6 + 1.6 * tw, AMBER_HI, (int)(58 + 76 * tw));
+    }
+    // hidden-switch tell: amber rune ring at the base + rising motes (always visible)
     if (switchUrn) {
         double gp = 0.5 + 0.5 * std::sin(anim * 0.1 + idx);
-        glow(r, x, y + 13.5, 16, AMBER, (int)(54 + 46 * gp));
-        ellRingC(r, x, y + 13.2, 12.5 + gp, 4.6 + gp * 0.5, AMBER_HI, (int)(140 + 100 * gp), 1.4, 22);
-        diamond(r, x, y + 13.2, 2.6, 2.2, AMBER_HI, (int)(150 + 90 * gp));
+        glow(r, x, y + 13.5, 18, AMBER, (int)(62 + 50 * gp));
+        ellRingC(r, x, y + 13.2, 12.5 + gp, 4.6 + gp * 0.5, AMBER_HI, (int)(160 + 90 * gp), 1.6, 22);
+        diamond(r, x, y + 13.2, 2.8, 2.4, AMBER_HI, (int)(170 + 80 * gp));
         for (int k = 0; k < 2; ++k) {
             double ph = std::fmod(anim * 0.013 + k * 0.5 + idx * 0.17, 1.0);
-            star(r, x + (k ? 8 : -7) + std::sin(anim * 0.05 + k * 2) * 3, y + 8 - ph * 26, 2.8, AMBER_HI, (int)((1 - ph) * 190));
+            star(r, x + (k ? 8 : -7) + std::sin(anim * 0.05 + k * 2) * 3, y + 8 - ph * 26, 2.6, AMBER_HI, (int)((1 - ph) * 170));
         }
-    } else if (keyUrn) {
-        // golden keyhole glint on the front of the key urn
+    } else if (keyUrn && nearP) {
+        // amber keyhole glint on the front of the key urn — only when near/prompted
         double gp = 0.5 + 0.5 * std::sin(anim * 0.1 + idx * 1.3);
-        glow(r, x, by + 4, 12, AMBER, (int)(50 + 40 * gp));
+        glow(r, x, by + 4, 13, AMBER, (int)(56 + 44 * gp));
         keyhole(r, x, by + 2.6, 4.6, AMBER_HI, (int)(170 + 70 * gp));
         for (int k = 0; k < 2; ++k) {
             double ph = std::fmod(anim * 0.013 + k * 0.5 + idx * 0.17, 1.0);
-            star(r, x + (k ? 9 : -8) + std::sin(anim * 0.05 + k * 2) * 3, y + 6 - ph * 24, 2.6, AMBER_HI, (int)((1 - ph) * 180));
+            star(r, x + (k ? 9 : -8) + std::sin(anim * 0.05 + k * 2) * 3, y + 6 - ph * 24, 2.6, AMBER_HI, (int)((1 - ph) * 160));
         }
     }
 }
@@ -5306,12 +5288,12 @@ static inline void drawMapScrollIcon(SDL_Renderer* r, double cx, double cy, doub
     thickC(r, cx - w * 0.28, cy + h * 0.18, cx - w * 0.05, cy - h * 0.05, 1.8, CYAN, alpha);
     thickC(r, cx - w * 0.05, cy - h * 0.05, cx + w * 0.22, cy - h * 0.18, 1.8, CYAN, alpha);
     star(r, cx + w * 0.26, cy - h * 0.2, 5.0 * sc, AMBER_HI, alpha);
-    // rose-gold rollers
+    // warm brass rollers (collectible map scroll: amber/gold family)
     for (int side = 0; side < 2; ++side) {
         double rx = side ? cx + w * 0.54 : cx - w * 0.54;
-        fillR(r, (int)rx - 3, (int)(cy - h * 0.62), 6, (int)(h * 1.24), ROSE_LO, alpha);
-        fillR(r, (int)rx - 3, (int)(cy - h * 0.62), 6, 2, ROSE_HI, alpha);
-        fillR(r, (int)rx - 3, (int)(cy - h * 0.62), 1, (int)(h * 1.24), ROSE_HI, alpha);
+        fillR(r, (int)rx - 3, (int)(cy - h * 0.62), 6, (int)(h * 1.24), GOLD_LO, alpha);
+        fillR(r, (int)rx - 3, (int)(cy - h * 0.62), 6, 2, AMBER_HI, alpha);
+        fillR(r, (int)rx - 3, (int)(cy - h * 0.62), 1, (int)(h * 1.24), AMBER_HI, alpha);
         diamond(r, rx, cy - h * 0.68, 3.4 * sc, 3.4 * sc, AMBER_HI, alpha);
         diamond(r, rx, cy + h * 0.68, 3.4 * sc, 3.4 * sc, AMBER_HI, alpha);
     }
@@ -5322,7 +5304,7 @@ static inline void drawCompassRoseIcon(SDL_Renderer* r, double cx, double cy, do
     double R = 10.5 * sc;
     glow(r, cx, cy, 22 * sc, AMBER, (int)(alpha * (0.34 + 0.18 * pulse)));
     ellipseC(r, cx, cy, R + 3.0 * sc, R + 3.0 * sc, Col{28, 26, 34}, alpha);
-    ellRingC(r, cx, cy, R + 3.0 * sc, R + 3.0 * sc, ROSE, alpha, 2.6, 28);
+    ellRingC(r, cx, cy, R + 3.0 * sc, R + 3.0 * sc, GOLD, alpha, 2.6, 28);
     ellRingC(r, cx, cy, R + 0.6 * sc, R + 0.6 * sc, AMBER, alpha, 1.6, 24);
     ellipseC(r, cx, cy, R - 1.0 * sc, R - 1.0 * sc, Col{16, 30, 44}, alpha);
     // 8-point star rose: cardinal long, diagonal short
@@ -5334,10 +5316,10 @@ static inline void drawCompassRoseIcon(SDL_Renderer* r, double cx, double cy, do
         double nx = -std::sin(a), ny = std::cos(a);
         SDL_Point t1[3] = {{(int)tx, (int)ty}, {(int)(cx + nx * hw), (int)(cy + ny * hw)}, {(int)cx, (int)cy}};
         SDL_Point t2[3] = {{(int)tx, (int)ty}, {(int)(cx - nx * hw), (int)(cy - ny * hw)}, {(int)cx, (int)cy}};
-        polyC(r, t1, 3, (k % 2 == 0) ? ROSE_HI : CYAN_HI, alpha);
-        polyC(r, t2, 3, (k % 2 == 0) ? ROSE_LO : CYAN, alpha);
+        polyC(r, t1, 3, (k % 2 == 0) ? AMBER_HI : CYAN_HI, alpha);
+        polyC(r, t2, 3, (k % 2 == 0) ? GOLD_LO : CYAN, alpha);
     }
-    disc(r, cx, cy, 3.0 * sc, ROSE, alpha);
+    disc(r, cx, cy, 3.0 * sc, GOLD, alpha);
     disc(r, cx, cy, 1.6 * sc, AMBER_HI, alpha);
     star(r, cx + R * 0.72, cy - R * 0.72, 4.2 * sc, WHITE, (int)(alpha * (0.7 + 0.3 * pulse)));
 }
@@ -5351,16 +5333,17 @@ static inline void drawChestAt(const Scene& s, const ch3::Ch3ChestDef& c, double
     int kind = c.kind;
     bool mapChest = (s.roomId == ch3::R_1G);        // 1G: Palace Map + shard 1
     bool compassChest = (s.roomId == ch3::R_1K);    // 1K: Compass + shard 2
-    Col emblem = (kind == ch3::CHEST_BIGKEY) ? AMBER_HI : ((kind == ch3::CHEST_CANNON) ? ROSE_HI : shardAccent(c.shardIndex));
-    Col glowC = (kind == ch3::CHEST_BIGKEY) ? AMBER : ((kind == ch3::CHEST_CANNON) ? ROSE : shardAccent(c.shardIndex));
+    Col emblem = (kind == ch3::CHEST_BIGKEY) ? AMBER_HI : ((kind == ch3::CHEST_CANNON) ? CYAN_HI : shardAccent(c.shardIndex));
+    Col glowC = (kind == ch3::CHEST_BIGKEY) ? AMBER : ((kind == ch3::CHEST_CANNON) ? AMBER : shardAccent(c.shardIndex));
     if (mapChest) { emblem = CYAN_HI; glowC = mixCol(CYAN, AMBER, 0.35); }
-    if (compassChest) { emblem = AMBER_HI; glowC = mixCol(AMBER, ROSE, 0.35); }
+    if (compassChest) { emblem = AMBER_HI; glowC = mixCol(AMBER, CYAN, 0.30); }
     bool canOpen = (v.nearChest == 1);
     bool needKey = (v.nearChest == 2);
     bool blocked = (v.nearChest == 4);
-    // locked (Big Key missing): rose lock aura/rings instead of the amber "openable" glow
-    Col auraC = needKey ? ROSE : glowC;
-    Col ringC2 = needKey ? ROSE_HI : glowC;
+    // locked (Big Key missing): muted amber/gold "key needed" aura (never the bright
+    // ready glow, never a cold frame colour on an interactive lock)
+    Col auraC = needKey ? AMBER_LO : glowC;
+    Col ringC2 = needKey ? GOLD_LO : glowC;
     double pulse = 0.5 + 0.5 * std::sin(anim * 0.1 + idx);
     double flashK = v.interactFlash > 0 ? (double)v.interactFlash / 25.0 : 0.0;
     double w = big ? 88.0 : 60.0, h = big ? 62.0 : 46.0;
@@ -5386,7 +5369,7 @@ static inline void drawChestAt(const Scene& s, const ch3::Ch3ChestDef& c, double
             glow(r, x, gy + 2, (big ? 74 : 54) + 6 * pulse, auraC, ga);
             ellipseC(r, x, gy + 3, w * 0.62, 11, auraC, (int)(24 + 14 * pulse));
             ellRingC(r, x, gy + 4, w * (0.66 + 0.05 * pulse), 12.5, ringC2, (int)((canOpen ? 175 + 65 * pulse : (needKey ? 150 + 50 * pulse : 78)) + 70 * flashK), 2.0, 34);
-            ellRingC(r, x, gy + 4, w * 0.82, 15.5, needKey ? ROSE_LO : AMBER_LO, (int)((needKey ? 115 : 80) + 30 * pulse), 1.2, 34);
+            ellRingC(r, x, gy + 4, w * 0.82, 15.5, needKey ? GOLD_LO : AMBER_LO, (int)((needKey ? 115 : 80) + 30 * pulse), 1.2, 34);
         }
     }
     if (v.chestShake > 0 && dropping) {
@@ -5422,9 +5405,9 @@ static inline void drawChestAt(const Scene& s, const ch3::Ch3ChestDef& c, double
         lineC(r, lx0 + 3, seamY - 3, lx0 + 6, tiltY + 5, AMBER_HI, 230);
         lineC(r, lx1 - 3, seamY - 3, lx1 - 6, tiltY + 5, AMBER_HI, 230);
         fillR(r, (int)(lx0 + 10), (int)(tiltY + 7), (int)(w * 0.88 - 20), 2, AMBER_HI, 230);
-        fillR(r, (int)(lx0 + 12), (int)(tiltY + 9), (int)(w * 0.88 - 24), 1, ROSE, 200);
-        ellRingC(r, x, tiltY + 12, 12, 7, ROSE, 220, 1.6, 22);
-        diamond(r, x, tiltY + 12, 5.0, 5.6, ROSE_HI, 240);
+        fillR(r, (int)(lx0 + 12), (int)(tiltY + 9), (int)(w * 0.88 - 24), 1, GOLD, 200);
+        ellRingC(r, x, tiltY + 12, 12, 7, GOLD, 220, 1.6, 22);
+        diamond(r, x, tiltY + 12, 5.0, 5.6, AMBER_HI, 240);
 
         // light beam + glow from the interior
         glow(r, x, bodyTop - 8, big ? 60 : 44, glowC, (int)(104 + 42 * pulse));
@@ -5439,9 +5422,9 @@ static inline void drawChestAt(const Scene& s, const ch3::Ch3ChestDef& c, double
         double bobL = std::sin(anim * 0.08) * 3.0;
         double iy = lidTop - 6 + bobL;
         if (kind == ch3::CHEST_CANNON) {
-            glow(r, x, iy, 30, ROSE_HI, 135);
+            glow(r, x, iy, 30, CYAN_HI, 135);
             diamond(r, x, iy, 10.0, 12.6, AMBER_HI, 250);
-            diamond(r, x, iy, 6.0, 8.0, ROSE_HI, 250);
+            diamond(r, x, iy, 6.0, 8.0, CYAN_HI, 250);
             diamond(r, x, iy, 2.6, 3.6, CYAN_HI, 250);
             star(r, x, iy, 15.0 + 3.0 * pulse, WHITE, 235);
             for (int k = 0; k < 6; ++k) {
@@ -5527,10 +5510,10 @@ static inline void drawChestAt(const Scene& s, const ch3::Ch3ChestDef& c, double
             ringC(r, hx + (side ? 3 : -3), hy + 3, 4.4, GOLD, 255, 16);
             ringC(r, hx + (side ? 3 : -3), hy + 2, 4.2, AMBER_HI, 210, 16);
         }
-        // body front base scroll inlay (small rose-gold diamond chain)
+        // body front base scroll inlay (small brass diamond chain)
         for (int k = 0; k < 4; ++k) {
             int dx = (int)(bx0 + (bx1 - bx0) * (k + 0.5) / 4.0);
-            diamond(r, dx, bodyTop + bodyH * 0.36, 2.6, 3.0, ROSE_HI, 210);
+            diamond(r, dx, bodyTop + bodyH * 0.36, 2.6, 3.0, AMBER_HI, 200);
         }
     }
 
@@ -5685,20 +5668,20 @@ static inline void drawChestAt(const Scene& s, const ch3::Ch3ChestDef& c, double
             keyhole(r, pcx, pcy - 0.5 * kh, 9.0 * kh, Col{8, 5, 4}, 255);
             keyhole(r, pcx, pcy - 0.5 * kh, 9.0 * kh, Col{40, 24, 12}, 160);
             fillR(r, (int)(pcx - 3 * kh), (int)(pcy - 4 * kh), 2, (int)(3 * kh), WHITE, 130);
-            // locked (Big Key missing): rose seal ring + big-key glyph on the lock plate
+            // locked (Big Key missing): muted amber seal ring + big-key glyph on the lock plate
             if (needKey) {
                 double rr = (big ? 16.0 : 12.5) + 2.0 * pulse;
-                ellRingC(r, pcx, pcy - 1, rr + 5, rr + 5, ROSE_LO, 200, 2.4, 22);
-                ellRingC(r, pcx, pcy - 1, rr, rr, ROSE_HI, (int)(190 + 60 * pulse), 2.2, 22);
+                ellRingC(r, pcx, pcy - 1, rr + 5, rr + 5, GOLD_LO, 200, 2.4, 22);
+                ellRingC(r, pcx, pcy - 1, rr, rr, AMBER, (int)(175 + 55 * pulse), 2.2, 22);
                 drawBigKeyIcon(r, pcx, pcy - 2, 0.52, true, 240, 0.3 + 0.3 * pulse);
-                glow(r, pcx, pcy - 2, 20, ROSE_HI, (int)(70 + 40 * pulse));
+                glow(r, pcx, pcy - 2, 20, AMBER_LO, (int)(64 + 36 * pulse));
             }
             // big chests carry a crown/prism/big-key crest above the plate
             if (big) {
                 for (int k = -2; k <= 2; ++k) {
                     double cx0 = x + k * 9.0;
                     double hgt = (k == 0) ? 15.0 : ((std::abs(k) == 1) ? 11.0 : 8.0);
-                    triC(r, cx0 - 4.0, seamY - bodyH * 0.0 - 2.0, cx0 + 4.0, seamY - 2.0, cx0, seamY - 2.0 - hgt, (k & 1) ? ROSE : GOLD_HI, 250);
+                    triC(r, cx0 - 4.0, seamY - bodyH * 0.0 - 2.0, cx0 + 4.0, seamY - 2.0, cx0, seamY - 2.0 - hgt, (k & 1) ? GOLD : GOLD_HI, 250);
                     lineC(r, cx0 - 4.0, seamY - 2.0, cx0, seamY - 2.0 - hgt, AMBER_HI, 240);
                     lineC(r, cx0 + 4.0, seamY - 2.0, cx0, seamY - 2.0 - hgt, Col{100, 62, 26}, 230);
                     diamond(r, cx0, seamY - 2.0 - hgt, 2.8, 3.4, emblem, 250);
@@ -5738,7 +5721,7 @@ static inline void drawChestAt(const Scene& s, const ch3::Ch3ChestDef& c, double
                 for (int side = 0; side < 2; ++side) {
                     double d = side ? 1 : -1;
                     SDL_Point p[3] = {{(int)(x + d * 3), (int)(ey - 11)}, {(int)(x + d * 19), (int)(ey + 8)}, {(int)(x + d * 4), (int)(ey + 8)}};
-                    polyC(r, p, 3, side ? CYAN_HI : ROSE_HI, 250);
+                    polyC(r, p, 3, side ? CYAN_HI : AMBER_HI, 250);
                     lineC(r, x + d * 3, ey - 11, x + d * 19, ey + 8, WHITE, 235);
                     lineC(r, x + d * 3, ey - 11, x + d * 4, ey + 8, AMBER_HI, 235);
                 }
@@ -5754,10 +5737,10 @@ static inline void drawChestAt(const Scene& s, const ch3::Ch3ChestDef& c, double
         // state rings around the chest
         if (needKey) {
             double rr = 12 + 3 * pulse;
-            ellRingC(r, x, seamY + 2, w * 0.58, rr, ROSE_HI, (int)(140 + 80 * pulse), 2.0, 30);
+            ellRingC(r, x, seamY + 2, w * 0.58, rr, AMBER, (int)(120 + 60 * pulse), 2.0, 30);
             double by2 = lidTop - (big ? 40 : 34) + std::sin(anim * 0.07) * 2.2;
             drawBigKeyIcon(r, x, by2, 0.92, true, 240, pulse);
-            glow(r, x, by2, 20, AMBER, 86);
+            glow(r, x, by2, 20, AMBER, 70);
         } else if (blocked) {
             for (int k = 0; k < 3; ++k) {
                 double a = anim * 0.05 + k * 2.094;
@@ -5829,18 +5812,19 @@ static inline void drawHazards(const Scene& s) {
         if (!h.active) continue;
         double x = h.x, y = h.y, rad = h.r;
         bool giant = h.kind != 0;
-        // shadow + floor reflection
+        // shadow + floor reflection (cold iron; a restrained crimson rim is the hazard cue)
         ellipseC(r, x + 3, y + rad * 0.72, rad * 1.02, rad * 0.42, INK, 130);
-        ellipseC(r, x, y + rad * 0.66, rad * 0.82, rad * 0.3, giant ? ROSE : CYAN, 34);
-        // motion streaks
+        ellipseC(r, x, y + rad * 0.66, rad * 0.82, rad * 0.3, giant ? CRIMSON_LO : CYAN_LO, 34);
+        // motion streaks (cold, faint)
         for (int k = 0; k < 3; ++k) {
             double off = (k - 1) * rad * 0.4;
-            lineC(r, x - rad * 1.7, y + off, x - rad * 0.9, y + off, giant ? ROSE_HI : CYAN_HI, 60 - k * 12);
+            lineC(r, x - rad * 1.7, y + off, x - rad * 0.9, y + off, giant ? CRIMSON_HI : CYAN_HI, 48 - k * 10);
         }
-        // core sphere: layered discs
-        Col base = giant ? Col{58, 40, 52} : Col{48, 56, 66};
-        Col mid = giant ? Col{112, 70, 76} : Col{88, 100, 112};
-        Col hi = giant ? Col{228, 168, 152} : Col{196, 214, 228};
+        // core sphere: cold forged iron / blue steel (NOT a coloured urn; hazard reads
+        // from the crimson rune + rim, not from warm body colour)
+        Col base = giant ? Col{32, 35, 46} : Col{40, 46, 56};
+        Col mid = giant ? Col{72, 78, 96} : Col{82, 94, 108};
+        Col hi = giant ? Col{176, 190, 208} : Col{188, 204, 220};
         disc(r, x + 1, y + 1, rad, INK, 235);
         disc(r, x, y, rad, base, 255);
         disc(r, x - rad * 0.12, y - rad * 0.14, rad * 0.84, mid, 245);
@@ -5849,28 +5833,30 @@ static inline void drawHazards(const Scene& s) {
         for (int b = 0; b < 2; ++b) {
             double a = h.angle * (giant ? 0.5 : 1.0) + b * ch3::PI * 0.5;
             double ux = std::cos(a), uy = std::sin(a);
-            thickC(r, x - ux * rad * 0.94, y - uy * rad * 0.94, x + ux * rad * 0.94, y + uy * rad * 0.94, giant ? 3.4 : 2.6, ROSE_LO, 200);
-            thickC(r, x - ux * rad * 0.94, y - uy * rad * 0.94, x + ux * rad * 0.94, y + uy * rad * 0.94, 1.0, ROSE_HI, 150);
+            thickC(r, x - ux * rad * 0.94, y - uy * rad * 0.94, x + ux * rad * 0.94, y + uy * rad * 0.94, giant ? 3.4 : 2.6, FRAME_LO, 210);
+            thickC(r, x - ux * rad * 0.94, y - uy * rad * 0.94, x + ux * rad * 0.94, y + uy * rad * 0.94, 1.0, FRAME_HI, 140);
         }
-        // central rune / boss stud
+        // central rune: restrained crimson hazard mark
         double a2 = h.angle * 1.4;
-        diamond(r, x + std::cos(a2) * rad * 0.34, y + std::sin(a2) * rad * 0.34, rad * 0.2, rad * 0.2, giant ? GOLD_HI : CYAN_HI, 230);
+        diamond(r, x + std::cos(a2) * rad * 0.34, y + std::sin(a2) * rad * 0.34, rad * 0.2, rad * 0.2, giant ? CRIMSON_HI : CRIMSON, 215);
         if (giant) {
-            ellRing(r, x, y, rad * 0.64, rad * 0.64, ROSE, 200, 2.0, 26);
-            for (int k = 0; k < 6; ++k) {
-                double a = h.angle + k * (ch3::PI / 3.0);
-                star(r, x + std::cos(a) * rad * 0.76, y + std::sin(a) * rad * 0.76, 4.4, GOLD_HI, 190);
+            ellRing(r, x, y, rad * 0.64, rad * 0.64, CRIMSON, 170, 2.0, 26);
+            for (int k = 0; k < 4; ++k) {
+                double a = h.angle + k * (ch3::PI * 0.5) + 0.4;
+                diamond(r, x + std::cos(a) * rad * 0.76, y + std::sin(a) * rad * 0.76, 3.6, 4.2, CRIMSON_HI, 185);
             }
-            glow(r, x, y, rad * 2.1, ROSE, 46);
+            glow(r, x, y, rad * 1.9, CRIMSON, 36);
+        } else {
+            ellRing(r, x, y, rad * 0.72, rad * 0.72, CRIMSON_LO, 125, 1.6, 22);
         }
         // specular highlights
-        ellipseC(r, x - rad * 0.34, y - rad * 0.4, rad * 0.34, rad * 0.2, WHITE, 200);
-        ellipseC(r, x - rad * 0.44, y - rad * 0.46, rad * 0.16, rad * 0.09, WHITE, 240);
-        ellArc(r, x, y, rad * 0.84, rad * 0.84, 0.2, 1.5, hi, 160, 1.8, 14);
-        ellArc(r, x, y, rad * 0.84, rad * 0.84, ch3::PI + 0.2, ch3::PI + 1.2, giant ? ROSE : CYAN, 120, 1.6, 12);
-        // spark glint
+        ellipseC(r, x - rad * 0.34, y - rad * 0.4, rad * 0.34, rad * 0.2, WHITE, 190);
+        ellipseC(r, x - rad * 0.44, y - rad * 0.46, rad * 0.16, rad * 0.09, WHITE, 230);
+        ellArc(r, x, y, rad * 0.84, rad * 0.84, 0.2, 1.5, hi, 150, 1.8, 14);
+        ellArc(r, x, y, rad * 0.84, rad * 0.84, ch3::PI + 0.2, ch3::PI + 1.2, giant ? CRIMSON : FRAME, 115, 1.6, 12);
+        // sparse glint
         double tw = 0.5 + 0.5 * std::sin(anim * 0.08 + i * 1.7 + h.angle);
-        if (tw > 0.6) star(r, x - rad * 0.36, y - rad * 0.42, 4.0 + 2.5 * (tw - 0.6) / 0.4, WHITE, (int)(140 + 110 * (tw - 0.6) / 0.4));
+        if (tw > 0.74) star(r, x - rad * 0.36, y - rad * 0.42, 3.2 + 1.8 * (tw - 0.74) / 0.26, WHITE, (int)(110 + 90 * (tw - 0.74) / 0.26));
     }
 }
 
@@ -5895,27 +5881,29 @@ static inline void drawPickups(const Scene& s) {
         if (p.kind == ch3::PICK_HEART) {
             glow(r, x, y, 24 + 4 * pulse, CRIMSON_HI, (int)(alpha * (0.38 + 0.22 * pulse)));
             drawHeartIcon(r, x, y, 2, true, pulse);
-            star(r, x + 8, y - 8, 4.0 + 2.0 * pulse, ROSE_HI, (int)(alpha * (0.5 + 0.4 * pulse)));
+            star(r, x + 8, y - 8, 4.0 + 2.0 * pulse, CRIMSON_HI, (int)(alpha * (0.5 + 0.4 * pulse)));
         } else if (p.kind == ch3::PICK_KEY) {
-            glow(r, x, y, 26 + 4 * pulse, CYAN, (int)(alpha * (0.4 + 0.2 * pulse)));
+            // key = collectible: warm amber halo under the (amber) key icon
+            glow(r, x, y, 28 + 4 * pulse, AMBER, (int)(alpha * (0.46 + 0.22 * pulse)));
+            glow(r, x, y, 16, GOLD_HI, (int)(alpha * 0.28));
             drawSmallKeyIcon(r, x, y - 1, 1.35, true, alpha, pulse);
-            star(r, x - 9, y - 11, 4.4 + 2.2 * pulse, CYAN_HI, (int)(alpha * (0.55 + 0.35 * pulse)));
+            star(r, x - 9, y - 11, 4.2 + 2.0 * pulse, AMBER_HI, (int)(alpha * (0.55 + 0.35 * pulse)));
             for (int k = 0; k < 3; ++k) {
                 double a = anim * 0.04 + k * 2.094 + i;
-                star(r, x + std::cos(a) * 17, y + std::sin(a) * 11, 2.8, WHITE, (int)(alpha * (0.4 + 0.3 * std::sin(anim * 0.1 + k))));
+                star(r, x + std::cos(a) * 17, y + std::sin(a) * 11, 2.6, AMBER_HI, (int)(alpha * (0.36 + 0.28 * std::sin(anim * 0.1 + k))));
             }
         } else {
-            // PICK_SHARD
+            // PICK_SHARD: prism shard collectible — cyan shard + warm amber pickup halo
             double size = 11.0 + 1.2 * pulse;
-            glow(r, x, y, 38 + 8 * pulse, CYAN, (int)(alpha * (0.4 + 0.25 * pulse)));
-            glow(r, x, y, 24, ROSE, (int)(alpha * 0.25));
+            glow(r, x, y, 36 + 8 * pulse, AMBER, (int)(alpha * (0.34 + 0.2 * pulse)));
+            glow(r, x, y, 24, CYAN, (int)(alpha * 0.42));
             drawPrismShard(r, x, y, size, anim * 0.014 + p.bobSeed * 0.2 + i * 0.3, alpha, 210);
             for (int k = 0; k < 4; ++k) {
                 double a = anim * 0.03 + k * ch3::PI * 0.5 + p.bobSeed;
-                star(r, x + std::cos(a) * 20, y + std::sin(a) * 13, 3.2 + 2.0 * pulse, (k & 1) ? CYAN_HI : ROSE_HI, (int)(alpha * (0.5 + 0.4 * pulse)));
+                star(r, x + std::cos(a) * 20, y + std::sin(a) * 13, 3.0 + 1.8 * pulse, (k & 1) ? AMBER_HI : CYAN_HI, (int)(alpha * (0.46 + 0.36 * pulse)));
             }
             // small prismatic ring
-            ellRing(r, p.x, p.y + 10, 16 + 2 * pulse, 6 + pulse, CYAN_HI, (int)(alpha * 0.35), 1.4, 24);
+            ellRing(r, p.x, p.y + 10, 16 + 2 * pulse, 6 + pulse, AMBER_HI, (int)(alpha * 0.35), 1.4, 24);
         }
     }
 }
@@ -5931,7 +5919,7 @@ static inline void enemyStun(SDL_Renderer* r, double x, double y, int anim, int 
     for (int k = 0; k < 3; ++k) {
         double a = anim * 0.12 + k * 2.094 + seed;
         double sx = x + std::cos(a) * 13, sy = y + std::sin(a) * 4.5;
-        star(r, sx, sy, 4.2, GOLD_HI, 220);
+        star(r, sx, sy, 4.0, SILVER_HI, 210);
         diamond(r, sx, sy, 2.0, 2.4, WHITE, 220);
     }
 }
@@ -5963,12 +5951,13 @@ static inline void drawSpawnShimmer(const Scene& s, const ch3::Ch3Enemy& e) {
     bool skull = (e.type == ch3::EN_SKULL);
     Col warm = skull ? CRIMSON : CYAN;
     Col warmHi = skull ? CRIMSON_HI : CYAN_HI;
+    Col cold = skull ? CRIMSON_LO : FRAME_LO;
     // floor crack + warning ripple
-    ellRing(r, x, y + 10, 22 + 10 * prog, 9 + 4 * prog, ROSE, 220, 1.8, 26);
+    ellRing(r, x, y + 10, 22 + 10 * prog, 9 + 4 * prog, cold, 210, 1.8, 26);
     ellRing(r, x, y + 10, 13 + 6 * prog, 5 + 2.5 * prog, warmHi, 235, 1.8, 22);
     for (int k = 0; k < 4; ++k) {
         double a = k * 1.57 + 0.5 + e.id;
-        crackLine(r, x + std::cos(a) * 10, y + 10 + std::sin(a) * 4, a, 16 + 8 * prog, k + e.id * 7 + 3, ROSE_HI, 170, 1.0, 3);
+        crackLine(r, x + std::cos(a) * 10, y + 10 + std::sin(a) * 4, a, 16 + 8 * prog, k + e.id * 7 + 3, skull ? CRIMSON_HI : SILVER, 160, 1.0, 3);
     }
     // rising glass column
     quad(r, x - 16, y + 12, x + 16, y + 12, x + 6, y - 26 - 12 * prog, x - 6, y - 26 - 12 * prog, warmHi, 72);
@@ -5987,9 +5976,9 @@ static inline void drawSpawnShimmer(const Scene& s, const ch3::Ch3Enemy& e) {
             {(int)std::lround(sx + std::cos(rot + 2.2) * sz * 0.72), (int)std::lround(sy + std::sin(rot + 2.2) * sz * 0.72)},
             {(int)std::lround(sx + std::cos(rot + 4.1) * sz * 0.8), (int)std::lround(sy + std::sin(rot + 4.1) * sz * 0.8)}
         };
-        polyC(r, pts, 3, (k & 1) ? CYAN : ROSE, (int)(230 * (1.0 - ph * 0.4)));
+        polyC(r, pts, 3, (k & 1) ? CYAN : VIOLET, (int)(230 * (1.0 - ph * 0.4)));
         lineC(r, pts[0].x, pts[0].y, pts[1].x, pts[1].y, WHITE, 210);
-        glow(r, sx, sy, sz * 2.0, (k & 1) ? CYAN_HI : ROSE_HI, (int)((1.0 - ph) * 100));
+        glow(r, sx, sy, sz * 2.0, (k & 1) ? CYAN_HI : VIOLET_HI, (int)((1.0 - ph) * 100));
     }
     // red/cyan glint + pulsing warning diamond
     glow(r, x, y - 2, 34 + 10 * prog, warm, (int)(100 + 60 * prog));
@@ -6017,7 +6006,7 @@ static inline void drawPopo(const Scene& s, const ch3::Ch3Enemy& e, double fk) {
     ellipseC(r, x, y, rx, ry, cA, 255);
     ellipseC(r, x - 0.8, y - 0.8, rx * 0.84, ry * 0.84, cB, 250);
     ellipseC(r, x - 2.0, y - 2.0, rx * 0.56, ry * 0.56, cC, 190);
-    ellArc(r, x, y, rx * 0.86, ry * 0.86, 0.18, 2.5, ROSE_HI, 200, 2.0, 16);
+    ellArc(r, x, y, rx * 0.86, ry * 0.86, 0.18, 2.5, SILVER_HI, 190, 2.0, 16);
     ellArc(r, x, y, rx * 0.72, ry * 0.66, 0.5, 1.8, SILVER_HI, 150, 1.4, 12);
     ellArc(r, x, y, rx, ry, 0.1, 1.9, CYAN_HI, 175, 1.8, 16);
     ellipseC(r, x - 4.6, y - 4.2, 4.4, 2.8, WHITE, 215);
@@ -6086,8 +6075,8 @@ static inline void drawStalfos(const Scene& s, const ch3::Ch3Enemy& e, double fk
     for (int k = 0; k < 2; ++k) {
         double d = k ? 1 : -1;
         ellipseC(r, x + d * 11.0, y - 9.0, 5.4, 4.6, obs, 255);
-        ellArc(r, x + d * 11.0, y - 9.0, 5.4, 4.6, k ? -1.2 : ch3::PI - 1.2, k ? 1.2 : ch3::PI + 1.2, ROSE, 230, 1.8, 10);
-        diamond(r, x + d * 11.0, y - 9.5, 2.4, 3.0, ROSE_HI, 220);
+        ellArc(r, x + d * 11.0, y - 9.0, 5.4, 4.6, k ? -1.2 : ch3::PI - 1.2, k ? 1.2 : ch3::PI + 1.2, FRAME, 220, 1.8, 10);
+        diamond(r, x + d * 11.0, y - 9.5, 2.4, 3.0, SILVER, 210);
         // arms
         thickC(r, x + d * 11.5, y - 7, x + d * (13.5 + sway * 0.4), y + 1.5, 2.8, boneD, 255);
         thickC(r, x + d * 11.5, y - 7, x + d * (13.5 + sway * 0.4), y + 1.5, 1.0, bone, 200);
@@ -6102,7 +6091,7 @@ static inline void drawStalfos(const Scene& s, const ch3::Ch3Enemy& e, double fk
         lineC(r, wx, wy + 2, tipx, tipy, CYAN_HI, 230);
         lineC(r, wx - 2.0, wy + 2.4, tipx, tipy, WHITE, 150);
         glow(r, (wx + tipx) * 0.5, (wy + tipy) * 0.5, 12, CYAN, 60);
-        diamond(r, wx, wy + 2.5, 3.0, 2.6, ROSE, 235);
+        diamond(r, wx, wy + 2.5, 3.0, 2.6, SILVER, 225);
     }
     // skull
     {
@@ -6110,9 +6099,9 @@ static inline void drawStalfos(const Scene& s, const ch3::Ch3Enemy& e, double fk
         // obsidian helm / crown
         tri(r, hx - 7.4, hy - 5.4, hx - 9.4, hy - 13.5, hx - 2.4, hy - 8.0, obs, 255);
         tri(r, hx + 7.4, hy - 5.4, hx + 9.4, hy - 13.5, hx + 2.4, hy - 8.0, obs, 255);
-        lineC(r, hx - 9.4, hy - 13.5, hx - 2.4, hy - 8.0, ROSE, 220);
-        lineC(r, hx + 9.4, hy - 13.5, hx + 2.4, hy - 8.0, ROSE, 220);
-        diamond(r, hx, hy - 10.5, 2.6, 3.2, ROSE_HI, 240);
+        lineC(r, hx - 9.4, hy - 13.5, hx - 2.4, hy - 8.0, FRAME, 210);
+        lineC(r, hx + 9.4, hy - 13.5, hx + 2.4, hy - 8.0, FRAME, 210);
+        diamond(r, hx, hy - 10.5, 2.6, 3.2, SILVER_HI, 230);
         // cranium
         ellipseC(r, hx, hy, 9.2, 8.4, bone, 255);
         ellipseC(r, hx - 2.6, hy - 2.6, 4.6, 2.8, boneHi, 190);
@@ -6159,12 +6148,12 @@ static inline void drawEyegore(const Scene& s, const ch3::Ch3Enemy& e, double fk
     // shadow
     ellipseC(r, e.x + 1.5, e.y + 17, 21, 7.5, INK, 130);
     ellipseC(r, e.x, e.y + 16.6, 16, 4.6, red ? CRIMSON : CYAN, asleep ? 18 : 30);
-    // waking dust
+    // waking dust (cold; only the key-bearer carries warm gold)
     if (waking) {
         for (int k = 0; k < 5; ++k) {
             double a = k * 1.25 + anim * 0.04;
             double rr = 16 + 10 * wake;
-            glow(r, x + std::cos(a) * rr, e.y + 12 + std::sin(a) * rr * 0.4 - 4 * (1 - wake), 10, GOLD_HI, (int)(70 * (1 - wake) + 30));
+            glow(r, x + std::cos(a) * rr, e.y + 12 + std::sin(a) * rr * 0.4 - 4 * (1 - wake), 10, key ? GOLD_HI : CYAN_HI, (int)(70 * (1 - wake) + 30));
         }
     }
     // aura: key-bearer gold / crimson sentinel
@@ -6179,7 +6168,7 @@ static inline void drawEyegore(const Scene& s, const ch3::Ch3Enemy& e, double fk
     Col body = red ? Col{104, 32, 44} : Col{98, 114, 134};
     Col dark = red ? Col{54, 14, 24} : Col{42, 54, 72};
     Col hi = red ? Col{226, 100, 108} : Col{190, 204, 220};
-    Col trim = red ? CRIMSON_HI : (key ? GOLD_HI : ROSE);
+    Col trim = red ? CRIMSON_HI : (key ? GOLD_HI : FRAME);
     Col eyeIris = red ? CRIMSON_HI : (key ? GOLD_HI : CYAN_HI);
     Col eyeGlow = red ? CRIMSON : (key ? GOLD : CYAN);
     Col cBody = flashCol(body, fk), cDark = flashCol(dark, fk), cHi = flashCol(hi, fk), cTrim = flashCol(trim, fk);
@@ -6410,7 +6399,7 @@ static inline void drawSkull(const Scene& s, const ch3::Ch3Enemy& e, double fk) 
         polyC(r, wg, 4, mixCol(glass, CYAN, 0.35), 210);
         lineC(r, wx, wy - 5, tipx, tipy, WHITE, 220);
         lineC(r, wx, wy - 5, wx + d * 4, wy + 4, CYAN_HI, 190);
-        lineC(r, tipx, tipy, tipx - d * 5, tipy + 11, ROSE_HI, 170);
+        lineC(r, tipx, tipy, tipx - d * 5, tipy + 11, VIOLET_HI, 170);
         glow(r, (wx + tipx) * 0.5, (wy + tipy) * 0.5, 12, CYAN, 55);
     }
     // mirror skull
@@ -6426,9 +6415,10 @@ static inline void drawSkull(const Scene& s, const ch3::Ch3Enemy& e, double fk) 
     ellipseC(r, x - 5.0, y - 0.6, 4.0, 4.4, Col{8, 10, 18}, 255);
     ellipseC(r, x + 5.0, y - 0.6, 4.0, 4.4, Col{8, 10, 18}, 255);
     double ep = 0.5 + 0.5 * std::sin(anim * 0.13 + e.id * 1.7);
-    Col ec = (e.hp <= 1) ? ROSE_HI : CYAN_HI;
-    glow(r, x - 5, y - 0.6, 10, CYAN, (int)(90 + 70 * ep));
-    glow(r, x + 5, y - 0.6, 10, CYAN, (int)(90 + 70 * ep));
+    // skulls: silver bone + crimson eyes (danger), never gold
+    Col ec = (e.hp <= 1) ? CRIMSON_HI : CRIMSON;
+    glow(r, x - 5, y - 0.6, 10, CRIMSON, (int)(90 + 70 * ep));
+    glow(r, x + 5, y - 0.6, 10, CRIMSON, (int)(90 + 70 * ep));
     ellipseC(r, x - 4.8, y - 0.4, 1.8, 2.2, ec, 255);
     ellipseC(r, x + 5.2, y - 0.4, 1.8, 2.2, ec, 255);
     // nose + crack
@@ -6538,14 +6528,14 @@ static inline void drawBulletOne(SDL_Renderer* r, const ch3::Ch3Bullet& b, int a
         return;
     }
     if (shard || boss) {
-        // mirror shard / boss bolt: silver-blue prismatic shard
+        // mirror shard / boss bolt: silver-violet prismatic shard (never warm)
         double ph = b.age * 0.22 + b.seed;
         double ang = std::atan2(uy, ux);
         for (int k = 4; k >= 1; --k) {
             double t = k * 5.0;
-            disc(r, x - ux * t, y - uy * t, 3.6 - k * 0.6, shard ? ROSE : CYAN, 80 - k * 17);
+            disc(r, x - ux * t, y - uy * t, 3.6 - k * 0.6, shard ? VIOLET : CYAN, 80 - k * 17);
         }
-        glow(r, x, y, 20, shard ? ROSE_HI : CYAN_HI, 120);
+        glow(r, x, y, 20, shard ? VIOLET_HI : CYAN_HI, 120);
         glow(r, x, y, 12, CYAN, 90);
         // diamond body rotated with direction
         double sz = shard ? 7.2 : 6.0;
@@ -6557,32 +6547,32 @@ static inline void drawBulletOne(SDL_Renderer* r, const ch3::Ch3Bullet& b, int a
             {(int)std::lround(px - ca * sz * 1.3), (int)std::lround(py - sa * sz * 1.3)},
             {(int)std::lround(px + sa * sz * 0.72), (int)std::lround(py - ca * sz * 0.72)}
         };
-        polyC(r, body, 4, shard ? mixCol(ROSE, CYAN, 0.4) : mixCol(CYAN, VIOLET, 0.35), 235);
+        polyC(r, body, 4, shard ? mixCol(VIOLET, SILVER, 0.4) : mixCol(CYAN, VIOLET, 0.35), 235);
         polyC(r, (SDL_Point[]){{body[0].x, body[0].y}, {(int)std::lround(px + sa * sz * 0.3), (int)std::lround(py - ca * sz * 0.3)}, {(int)std::lround(px - ca * sz * 0.6), (int)std::lround(py - sa * sz * 0.6)}}, 3, WHITE, 190);
         lineC(r, body[0].x, body[0].y, body[2].x, body[2].y, WHITE, 220);
         lineC(r, body[1].x, body[1].y, body[3].x, body[3].y, CYAN_HI, 200);
         diamond(r, px, py, sz * 0.36, sz * 0.36, WHITE, 250);
-        star(r, px + nx * 6, py + ny * 6, 4.5 + 2.0 * std::sin(ph * 3.0), shard ? ROSE_HI : CYAN_HI, 200);
+        star(r, px + nx * 6, py + ny * 6, 4.5 + 2.0 * std::sin(ph * 3.0), shard ? VIOLET_HI : CYAN_HI, 200);
         star(r, px - nx * 6, py - ny * 6, 3.6 + 1.6 * std::sin(ph * 2.3 + 1), VIOLET_HI, 170);
         return;
     }
-    // standard enemy bolt: rose/crimson orb with dark rim & bright core
+    // standard enemy bolt: crimson orb with dark rim & bright core
     double p = 0.5 + 0.5 * std::sin(b.age * 0.32 + b.seed);
     for (int k = 4; k >= 1; --k) {
         double t = k * 4.0;
         disc(r, x - ux * t, y - uy * t, 4.6 - k * 0.75, CRIMSON, 85 - k * 18);
     }
     glow(r, x, y, 18 + 3 * p, CRIMSON, (int)(110 + 40 * p));
-    glow(r, x, y, 11, ROSE_HI, 90);
+    glow(r, x, y, 11, CRIMSON_HI, 90);
     disc(r, x, y, 7.4, Col{40, 8, 16}, 255);
     disc(r, x, y, 6.2, CRIMSON, 255);
-    disc(r, x - 0.8, y - 0.8, 4.0, mixCol(CRIMSON, ROSE_HI, 0.55), 255);
+    disc(r, x - 0.8, y - 0.8, 4.0, mixCol(CRIMSON, AMBER_HI, 0.45), 255);
     disc(r, x - 1.4, y - 1.4, 2.0, WHITE, 245);
-    ellArc(r, x, y, 6.6, 6.6, 0.3, 1.9, ROSE_HI, 220, 1.6, 14);
+    ellArc(r, x, y, 6.6, 6.6, 0.3, 1.9, CRIMSON_HI, 220, 1.6, 14);
     star(r, x - 2.2, y - 2.2, 4.6 + 2.0 * p, WHITE, 210);
     for (int k = 0; k < 2; ++k) {
         double a = b.age * 0.18 + k * ch3::PI + b.seed;
-        star(r, x + std::cos(a) * 9.0, y + std::sin(a) * 9.0, 2.8, ROSE_HI, 190);
+        star(r, x + std::cos(a) * 9.0, y + std::sin(a) * 9.0, 2.8, CRIMSON_HI, 190);
     }
 }
 
@@ -6611,9 +6601,10 @@ static inline void drawBullets(const Scene& s) {
 //  14. OVERHEAD LAYER — chains, crystal chandeliers, suspended reliquaries,
 //      volumetric shafts, drifting dust. Drawn above actors, mostly additive.
 // ============================================================================
-// Ceiling chandelier: ceiling rose -> dark iron chain/rod -> wrought wheel with
-// 6 candle cups (warm flames) + hanging crystal drops + centre crystal. Reads as
-// a fixture hanging from the ceiling, not a pickup: no big starburst, modest bloom.
+// Ceiling chandelier: ceiling rose -> dark iron chain/rod -> wrought pewter wheel
+// with 6 cold crystal lamps + hanging crystal drops + centre crystal. Cold
+// crystal/silver fixture, low glow, no warm gold: reads as architecture hanging
+// from the ceiling, never as a pickup or a candle sconce.
 static inline void drawChandelierCool(const Scene& s, const ch3::Ch3PropDef& p) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
@@ -6624,18 +6615,18 @@ static inline void drawChandelierCool(const Scene& s, const ch3::Ch3PropDef& p) 
     if (rid == ch3::R_1P) return;
     // Room-specific suspension height / scale / alpha: keep chandeliers subordinate to
     // interactables, plates and enemies; fainter in the dark rooms (1L/1M/1O).
-    double shift = 24.0, ksc = 0.82, ka = 0.85;
+    double shift = 24.0, ksc = 0.82, ka = 0.78;
     switch (rid) {
-        case ch3::R_1A: shift = 30.0; ksc = 0.80; ka = 0.80; break;
-        case ch3::R_1B: shift = 16.0; ksc = 0.76; ka = 0.80; break;
-        case ch3::R_1D: shift = 84.0; ksc = 0.70; ka = 0.68; break;
-        case ch3::R_1G: shift = 26.0; ksc = 0.80; ka = 0.82; break;
-        case ch3::R_1H: shift = 20.0; ksc = 0.78; ka = 0.78; break;
-        case ch3::R_1J: shift = 28.0; ksc = 0.78; ka = 0.78; break;
+        case ch3::R_1A: shift = 30.0; ksc = 0.80; ka = 0.74; break;
+        case ch3::R_1B: shift = 16.0; ksc = 0.76; ka = 0.74; break;
+        case ch3::R_1D: shift = 84.0; ksc = 0.70; ka = 0.62; break;
+        case ch3::R_1G: shift = 26.0; ksc = 0.80; ka = 0.76; break;
+        case ch3::R_1H: shift = 20.0; ksc = 0.78; ka = 0.72; break;
+        case ch3::R_1J: shift = 28.0; ksc = 0.78; ka = 0.72; break;
         case ch3::R_1L: case ch3::R_1O: shift = 22.0; ksc = 0.62; ka = 0.46; break;
         case ch3::R_1M: shift = 26.0; ksc = 0.56; ka = 0.34; break;
-        case ch3::R_2A: shift = 30.0; ksc = 0.78; ka = 0.80; break;
-        case ch3::R_2E: shift = 34.0; ksc = 0.70; ka = 0.68; break;
+        case ch3::R_2A: shift = 30.0; ksc = 0.78; ka = 0.74; break;
+        case ch3::R_2E: shift = 34.0; ksc = 0.70; ka = 0.62; break;
         default: break;
     }
     double R0 = (23.0 + v * 2.2) * ksc;
@@ -6646,11 +6637,11 @@ static inline void drawChandelierCool(const Scene& s, const ch3::Ch3PropDef& p) 
     // ---- ceiling rose + chain/rod (clear, high-contrast connection to the ceiling) ----
     {
         double topY = 57.0, botY = y - R0 - 2;
-        // ceiling mount plate
-        ellipseC(r, p.x, topY + 2, 17, 6.0, Col{34, 30, 34}, 255);
-        ellRingC(r, p.x, topY + 2, 17, 6.0, ROSE_LO, 255, 2.4, 22);
-        ellRingC(r, p.x, topY + 1, 12, 4.0, ROSE, 235, 1.6, 18);
-        ellipseC(r, p.x, topY + 2, 6.0, 2.4, AMBER_HI, 235);
+        // ceiling mount plate (cold pewter, small ice crystal at the hub)
+        ellipseC(r, p.x, topY + 2, 17, 6.0, Col{28, 36, 48}, 255);
+        ellRingC(r, p.x, topY + 2, 17, 6.0, FRAME_LO, 255, 2.2, 22);
+        ellRingC(r, p.x, topY + 1, 12, 4.0, FRAME, 215, 1.6, 18);
+        ellipseC(r, p.x, topY + 2, 5.6, 2.2, CYAN_HI, 200);
         fillR(r, (int)p.x - 2, (int)topY + 2, 4, 8, Col{62, 70, 84}, 255);
         fillR(r, (int)p.x - 2, (int)topY + 2, 1, 8, SILVER_HI, 190);
         // rod: dark iron core + silver highlight + chain links (swaying)
@@ -6671,25 +6662,23 @@ static inline void drawChandelierCool(const Scene& s, const ch3::Ch3PropDef& p) 
             prevX = nx; prevY = ny;
         }
         // hook
-        ellRingC(r, x, y - R0 - 2, 5.0, 5.0, ROSE, 245, 2.2, 16);
-        diamond(r, x, y - R0 - 2, 3.2, 3.6, ROSE_HI, 250);
+        ellRingC(r, x, y - R0 - 2, 5.0, 5.0, FRAME, 235, 2.2, 16);
+        diamond(r, x, y - R0 - 2, 3.0, 3.4, FRAME_HI, 235);
     }
 
-    // ---- modest cool+warm bloom (subordinate to interactables & enemies) ----
-    glow(r, x, y - 2, R0 * 2.0, Col{176, 214, 236}, (int)((22 + 7 * flick) * ka));
-    glow(r, x, y - 2, R0 * 1.1, CYAN_HI, (int)((18 + 6 * flick) * ka));
+    // ---- low cool bloom (subordinate to interactables & enemies) ----
+    glow(r, x, y - 2, R0 * 2.0, Col{160, 200, 224}, (int)((14 + 5 * flick) * ka));
+    glow(r, x, y - 2, R0 * 1.1, CYAN_HI, (int)((11 + 4 * flick) * ka));
 
-    // ---- wrought-iron wheel (dark rim + rose-gold top edge + studs) ----
+    // ---- wrought pewter wheel (dark rim + steel top edge + sparse studs) ----
     ringC(r, x, y, R0 + 2.6, Col{14, 16, 24}, 210, 40);
-    ringC(r, x, y, R0 + 1.4, Col{74, 68, 70}, 255, 40);
-    ringC(r, x, y, R0 + 0.2, ROSE, 250, 40);
-    ringC(r, x, y, R0 - 1.2, ROSE_LO, 240, 40);
-    ringC(r, x, y, R0 - 2.4, Col{30, 26, 30}, 230, 40);
-    for (int k = 0; k < 12; ++k) {
-        double a = k * (2.0 * ch3::PI / 12.0) + 0.26;
+    ringC(r, x, y, R0 + 1.4, Col{58, 68, 84}, 255, 40);
+    ringC(r, x, y, R0 + 0.2, FRAME, 240, 40);
+    ringC(r, x, y, R0 - 1.4, Col{26, 32, 44}, 230, 40);
+    for (int k = 0; k < 6; ++k) {
+        double a = k * (2.0 * ch3::PI / 6.0) + 0.26 + ch3::PI / 6.0;
         double sx = x + std::cos(a) * R0, sy = y + std::sin(a) * R0;
-        fillR(r, (int)sx - 1, (int)sy - 1, 3, 3, ROSE_HI, 235);
-        fillR(r, (int)sx, (int)sy, 1, 1, Col{70, 44, 20}, 220);
+        fillR(r, (int)sx - 1, (int)sy - 1, 2, 2, FRAME_HI, 200);
     }
     // arms: dark iron spokes with highlight
     for (int k = 0; k < 6; ++k) {
@@ -6699,120 +6688,106 @@ static inline void drawChandelierCool(const Scene& s, const ch3::Ch3PropDef& p) 
         thickC(r, x - 0.6, y - 0.6, ax - 0.6, ay - 0.6, 1.0, Col{110, 122, 140}, 210);
         thickC(r, x + 1.0, y + 0.8, ax + 1.0, ay + 0.8, 1.0, Col{8, 10, 16}, 220);
     }
-    // centre hub: iron boss + rose-gold cap + small crystal
+    // centre hub: iron boss + pewter cap + small ice crystal
     ringC(r, x, y, 9.0, Col{22, 22, 30}, 255, 22);
-    ringC(r, x, y, 7.4, ROSE_LO, 255, 20);
-    ringC(r, x, y, 5.8, ROSE, 245, 18);
-    diamond(r, x, y, 4.2, 5.0, ROSE_HI, 255);
+    ringC(r, x, y, 7.4, FRAME_LO, 255, 20);
+    ringC(r, x, y, 5.8, FRAME, 235, 18);
+    diamond(r, x, y, 4.0, 4.8, FRAME_HI, 245);
     diamond(r, x, y, 2.2, 2.8, CYAN_HI, 255);
     diamond(r, x, y, 0.9, 1.2, WHITE, 250);
     // centre crystal drop under the hub
     thickC(r, x, y + 6, x + sway * 0.25, y + 14, 1.4, SILVER, 235);
     diamond(r, x + sway * 0.25, y + 19, 4.2, 6.4, CYAN_HI, 245);
     diamond(r, x + sway * 0.25, y + 18, 1.8, 3.0, WHITE, 240);
-    glow(r, x + sway * 0.25, y + 19, 11, CYAN_HI, (int)((58 + 20 * flick) * ka));
+    glow(r, x + sway * 0.25, y + 19, 10, CYAN_HI, (int)((42 + 14 * flick) * ka));
 
-    // ---- 6 candle cups on the wheel (warm flames) + alternating crystal drops ----
+    // ---- 6 cold crystal lamps on the wheel (pale ice, no flame) + 3 hanging drops ----
     for (int k = 0; k < 6; ++k) {
         double a = k * (2.0 * ch3::PI / 6.0) + 0.26;
         double ax = x + std::cos(a) * R0, ay = y + std::sin(a) * R0;
         double fl = 0.5 + 0.5 * std::sin(anim * 0.23 + k * 1.9 + idx * 0.7);
-        // cup (gold saucer) — keep above the ring
-        ellipseC(r, ax, ay - 3.0, 6.2, 2.8, Col{40, 30, 24}, 255);
-        ellRingC(r, ax, ay - 3.0, 6.2, 2.8, ROSE, 245, 1.4, 14);
-        ellRingC(r, ax, ay - 3.4, 4.4, 1.8, AMBER, 220, 1.0, 12);
-        // cream candle
-        fillR(r, (int)ax - 2, (int)ay - 12, 4, 9, Col{228, 218, 196}, 255);
-        fillR(r, (int)ax - 2, (int)ay - 12, 1, 9, WHITE, 220);
-        fillR(r, (int)ax + 1, (int)ay - 12, 1, 9, Col{150, 138, 120}, 230);
-        // flame (small, warm) + soft local warm bloom
-        glow(r, ax, ay - 16, 11 + 3 * fl, AMBER, (int)((74 + 34 * fl) * ka));
-        triC(r, ax - 2.2, ay - 13, ax + 2.2, ay - 13, ax + 0.5 * std::sin(anim * 0.31 + k * 1.3), ay - 19 - 2.8 * fl, AMBER_HI, 250);
-        triC(r, ax - 1.0, ay - 13, ax + 1.0, ay - 13, ax, ay - 16 - 1.2 * fl, WHITE, 250);
-        // crystal drop hanging from the wheel between candles
-        double da = a + ch3::PI / 6.0;
-        double dx = x + std::cos(da) * R0, dy = y + std::sin(da) * R0;
-        thickC(r, dx, dy, dx + sway * 0.25, dy + 7, 1.2, SILVER, 225);
-        diamond(r, dx + sway * 0.25, dy + 11, 2.8, 4.2, CYAN_HI, 225);
-        fillR(r, (int)(dx + sway * 0.25) - 1, (int)(dy + 9), 2, 2, WHITE, 220);
-        // faint glint on one drop at a time (skipped in the faint dark-room fixtures)
-        double tw = 0.5 + 0.5 * std::sin(anim * 0.07 + k * 1.7 + idx);
-        if (ka > 0.6 && tw > 0.78) star(r, dx + sway * 0.25, dy + 11, 3.6, CYAN_HI, (int)(80 + 80 * (tw - 0.78) / 0.22));
+        // pewter cup (saucer) — keep above the ring
+        ellipseC(r, ax, ay - 3.0, 6.0, 2.6, Col{26, 32, 44}, 255);
+        ellRingC(r, ax, ay - 3.0, 6.0, 2.6, FRAME, 230, 1.4, 14);
+        ellRingC(r, ax, ay - 3.4, 4.2, 1.6, FRAME_LO, 190, 1.0, 12);
+        // faceted ice lamp (cold crystal, no wax/flame)
+        triC(r, ax - 3.0, ay - 4.0, ax + 3.0, ay - 4.0, ax, ay - 13.0 - 1.6 * fl, CYAN_HI, 235);
+        triC(r, ax - 1.6, ay - 4.0, ax + 1.6, ay - 4.0, ax, ay - 9.4 - 1.0 * fl, WHITE, 230);
+        lineC(r, ax, ay - 13.0 - 1.6 * fl, ax, ay - 4.0, SILVER_HI, 190);
+        // soft, low, cool local glow
+        glow(r, ax, ay - 9, 8 + 2 * fl, CYAN_HI, (int)((28 + 12 * fl) * ka));
+        // 3 crystal drops hanging between lamps (every other arm)
+        if ((k & 1) == 0) {
+            double da = a + ch3::PI / 6.0;
+            double dx = x + std::cos(da) * R0, dy = y + std::sin(da) * R0;
+            thickC(r, dx, dy, dx + sway * 0.25, dy + 7, 1.2, SILVER, 220);
+            diamond(r, dx + sway * 0.25, dy + 11, 2.6, 3.8, CYAN_HI, 215);
+            fillR(r, (int)(dx + sway * 0.25) - 1, (int)(dy + 9), 2, 2, WHITE, 210);
+            double tw = 0.5 + 0.5 * std::sin(anim * 0.07 + k * 1.7 + idx);
+            if (ka > 0.6 && tw > 0.82) star(r, dx + sway * 0.25, dy + 11, 3.2, CYAN_HI, (int)(64 + 64 * (tw - 0.82) / 0.18));
+        }
     }
 }
 
 static inline void drawOverhead(const Scene& s) {
     SDL_Renderer* r = s.r;
     const int anim = s.anim;
-    // ---------- volumetric shafts (subtle; mostly the upper playfield) ----------
+    // ---------- volumetric shafts: cold ice/cyan only, low alpha (no warm beams) ----------
     switch (s.roomId) {
         case ch3::R_1A:
-            addShaft(r, 400, 96, 76, 400, 52, 40, CYAN, 22, 1.5);
-            addShaft(r, 198, 96, 56, 198, 54, 26, CYAN, 18, 1.5);
-            addShaft(r, 602, 96, 56, 602, 54, 26, CYAN, 18, 1.5);
+            addShaft(r, 400, 96, 76, 400, 52, 40, CYAN, 16, 1.5);
             break;
         case ch3::R_1D:
-            addShaft(r, 400, 96, 92, 400, 52, 44, CYAN_HI, 24, 1.4);
-            addShaft(r, 400, 96, 120, 400, 52, 70, ROSE_HI, 14, 1.4);
-            addShaft(r, 260, 268, 60, 260, 56, 20, CYAN_HI, 18, 1.5);
-            addShaft(r, 540, 268, 60, 540, 56, 20, CYAN_HI, 18, 1.5);
+            addShaft(r, 400, 96, 92, 400, 52, 44, CYAN_HI, 17, 1.4);
             break;
         case ch3::R_1E:
-            addShaft(r, 400, 430, 250, 400, 66, 54, VIOLET_HI, 16, 1.25);
-            addShaft(r, 400, 430, 140, 400, 66, 30, ROSE_HI, 14, 1.25);
-            addShaft(r, 400, 430, 140, 400, 66, 30, CYAN_HI, 14, 1.25);
+            addShaft(r, 400, 430, 250, 400, 66, 54, VIOLET_HI, 12, 1.25);
+            addShaft(r, 400, 430, 140, 400, 66, 30, CYAN_HI, 11, 1.25);
             break;
         case ch3::R_1F:
-            addShaft(r, 400, 220, 78, 400, 60, 26, CYAN, 24, 1.4);
+            addShaft(r, 400, 220, 78, 400, 60, 26, CYAN, 17, 1.4);
             break;
         case ch3::R_1G:
-            addShaft(r, 560, 220, 96, 560, 58, 34, GOLD_HI, 16, 1.5);
-            addShaft(r, 560, 220, 120, 560, 58, 46, CYAN, 16, 1.5);
+            addShaft(r, 560, 220, 120, 560, 58, 46, CYAN, 12, 1.5);
             break;
         case ch3::R_1H:
-            addShaft(r, 400, 240, 120, 400, 64, 42, CYAN_HI, 22, 1.4);
-            addShaft(r, 400, 240, 80, 400, 64, 28, ROSE_HI, 14, 1.4);
+            addShaft(r, 400, 240, 120, 400, 64, 42, CYAN_HI, 15, 1.4);
             break;
         case ch3::R_1J:
-            addShaft(r, 336, 340, 110, 336, 70, 38, VIOLET_HI, 22, 1.4);
-            addShaft(r, 336, 340, 70, 336, 70, 24, CRIMSON_HI, 18, 1.4);
+            addShaft(r, 336, 340, 110, 336, 70, 38, VIOLET_HI, 16, 1.4);
+            addShaft(r, 336, 340, 70, 336, 70, 24, CRIMSON_HI, 12, 1.4);
             break;
         case ch3::R_1K:
-            addShaft(r, 400, 300, 170, 400, 58, 40, CYAN_HI, 16, 1.35);
-            addShaft(r, 400, 300, 110, 400, 58, 26, GOLD_HI, 14, 1.35);
+            addShaft(r, 400, 300, 170, 400, 58, 40, CYAN_HI, 12, 1.35);
             break;
         case ch3::R_1L:
-            addShaft(r, 400, 250, 100, 400, 56, 34, CYAN, 16, 1.4);
+            addShaft(r, 400, 250, 100, 400, 56, 34, CYAN, 11, 1.4);
             break;
         case ch3::R_1N:
-            addShaft(r, 400, 320, 150, 400, 58, 40, GOLD_HI, 18, 1.35);
-            addShaft(r, 400, 320, 110, 400, 58, 28, CYAN_HI, 16, 1.35);
+            addShaft(r, 400, 320, 110, 400, 58, 28, CYAN_HI, 12, 1.35);
             break;
         case ch3::R_1O:
             for (size_t i = 0; i < s.rd().braziers.size(); ++i) {
                 if (!s.pot((int)i)) continue;
                 double bx = s.rd().braziers[i].x, by = s.rd().braziers[i].y;
                 double fl = 0.5 + 0.5 * std::sin(anim * 0.19 + i * 1.7);
-                addShaft(r, bx, by - 4, 44, bx, by - 120, 12, AMBER, (int)(18 + 8 * fl), 1.5);
+                addShaft(r, bx, by - 4, 44, bx, by - 120, 12, AMBER, (int)(14 + 6 * fl), 1.5);
             }
             break;
         case ch3::R_1P:
-            addShaft(r, 400, 270, 78, 400, 56, 26, CYAN_HI, 24, 1.4);
-            addShaft(r, 400, 270, 56, 400, 56, 18, GOLD_HI, 16, 1.4);
+            addShaft(r, 400, 270, 78, 400, 56, 26, CYAN_HI, 16, 1.4);
             break;
         case ch3::R_2A:
-            addShaft(r, 400, 190, 90, 400, 58, 30, ROSE_HI, 18, 1.5);
-            addShaft(r, 400, 190, 110, 400, 58, 40, CYAN, 16, 1.5);
+            addShaft(r, 400, 190, 110, 400, 58, 40, CYAN, 12, 1.5);
             break;
         case ch3::R_2B:
             break;   // no on-axis shaft: the 4 glyph plates must stay neutral/identical
         case ch3::R_2D:
-            addShaft(r, 400, 260, 110, 400, 58, 36, CRIMSON_HI, 22, 1.4);
-            addShaft(r, 400, 260, 150, 400, 58, 56, VIOLET_HI, 14, 1.4);
+            addShaft(r, 400, 260, 110, 400, 58, 36, CRIMSON_HI, 15, 1.4);
+            addShaft(r, 400, 260, 150, 400, 58, 56, VIOLET_HI, 10, 1.4);
             break;
         case ch3::R_2E:
-            addShaft(r, 400, 300, 130, 400, 58, 38, ROSE_HI, 22, 1.4);
-            addShaft(r, 400, 300, 160, 400, 58, 58, CYAN_HI, 16, 1.4);
+            addShaft(r, 400, 300, 160, 400, 58, 58, CYAN_HI, 12, 1.4);
             break;
         default: break;
     }
@@ -6832,13 +6807,13 @@ static inline void drawOverhead(const Scene& s) {
                 if ((k & 3) == 0) fillR(r, (int)xx - 1, (int)yy - 1, 2, 2, SILVER_HI, 200);
             }
             double tw = 0.5 + 0.5 * std::sin(anim * 0.05 + i * 1.7);
-            ellRingC(r, botX, botY + 7, 7.0, 8.0, ROSE_LO, 245, 2.8, 18);
-            ellRingC(r, botX, botY + 7, 6.0, 7.0, ROSE, 230, 1.6, 16);
-            // hanging censer with small ember
-            ellipseC(r, botX, botY + 15, 6.4, 5.0, Col{34, 32, 38}, 250);
-            ellRingC(r, botX, botY + 15, 6.4, 5.0, ROSE, 225, 1.6, 14);
-            glow(r, botX, botY + 13, 12 + 4 * tw, AMBER, (int)(74 + 46 * tw));
-            fillR(r, (int)botX - 2, (int)botY + 12, 4, 3, AMBER_HI, (int)(210 + 40 * tw));
+            // cold glass lantern (no warm censer ember on decorative chains)
+            ellRingC(r, botX, botY + 7, 7.0, 8.0, FRAME_LO, 235, 2.6, 18);
+            ellRingC(r, botX, botY + 7, 6.0, 7.0, FRAME, 210, 1.6, 16);
+            ellipseC(r, botX, botY + 15, 6.4, 5.0, Col{28, 36, 48}, 250);
+            ellRingC(r, botX, botY + 15, 6.4, 5.0, FRAME, 205, 1.6, 14);
+            glow(r, botX, botY + 13, 10 + 3 * tw, CYAN, (int)(24 + 16 * tw));
+            diamond(r, botX, botY + 13, 2.8, 3.6, CYAN_HI, (int)(170 + 40 * tw));
             ellipseC(r, p.x + sway * 0.4, p.y + 44, 9, 3.2, SHADOW_C, 70);
         } else if (p.type == ch3::PROP_CHANDELIER) {
             drawChandelierCool(s, p);
@@ -6846,16 +6821,16 @@ static inline void drawOverhead(const Scene& s) {
             drawSuspendedDisplay(s, p);
         }
     }
-    // ---------- drifting dust motes caught in the light ----------
-    for (int k = 0; k < 18; ++k) {
+    // ---------- drifting dust motes caught in the light (8, cold, quiet) ----------
+    for (int k = 0; k < 8; ++k) {
         double hx = phash01((unsigned)(k * 53 + 7)), hy = phash01((unsigned)(k * 97 + 11));
         double x = 76 + hx * 648 + std::sin(anim * 0.011 + k * 1.7) * 16;
         double y = 96 + hy * 380 + std::cos(anim * 0.014 + k * 2.3) * 10 - std::fmod(anim * 0.14 + k * 11.0, 26.0);
         double tw = 0.5 + 0.5 * std::sin(anim * 0.035 + k * 1.37);
-        Col c = (k % 3 == 0) ? AMBER_HI : ((k % 3 == 1) ? SILVER_HI : CYAN_HI);
-        int a = (int)((s.darkLevel > 0 ? 24 : 34) + 54 * tw);
+        Col c = (k % 2 == 0) ? SILVER_HI : CYAN_HI;
+        int a = (int)((s.darkLevel > 0 ? 18 : 24) + 38 * tw);
         fillR(r, (int)x, (int)y, 2, 2, c, a);
-        if (k % 6 == 0 && tw > 0.62) star(r, x, y, 3.6 + 2.0 * tw, c, (int)(50 + 90 * tw));
+        if (k == 0 && tw > 0.66) star(r, x, y, 3.2 + 1.6 * tw, c, (int)(40 + 64 * tw));
     }
 }
 
@@ -6894,10 +6869,10 @@ static inline void drawDarkPass(const Scene& s) {
         glow(r, bx, by, 88 + 6 * fl, GOLD_HI, 60, 0.82);
         glow(r, bx, by, 44, Col{255, 232, 190}, 46, 0.85);
     }
-    // chandeliers
+    // chandeliers (cold fixtures: only a faint cool spill reaches the dark)
     for (size_t i = 0; i < s.rd().props.size(); ++i) {
         const ch3::Ch3PropDef& p = s.rd().props[i];
-        if (p.type == ch3::PROP_CHANDELIER) glow(r, p.x, p.y, 82, GOLD, 18, 0.8);
+        if (p.type == ch3::PROP_CHANDELIER) glow(r, p.x, p.y, 78, CYAN, 11, 0.8);
     }
     // glowing interactive things
     for (size_t i = 0; i < s.rd().plates.size(); ++i) {
@@ -6931,7 +6906,7 @@ static inline void drawDarkPass(const Scene& s) {
     if (s.rd().chest.present && v.nearChest > 0 && v.nearChest != 3) {
         glow(r, s.rd().chest.x, s.rd().chest.y, 70, GOLD, 66, 0.8);
     }
-    // room-specific accents: mirror sheen (1L) / shelf candles (1M)
+    // room-specific accents: mirror sheen (1L) / cool glass flasks on the shelf (1M)
     if (s.roomId == ch3::R_1L) {
         glow(r, 150, 300, 78, CYAN, 26, 0.9);
         glow(r, 650, 300, 78, CYAN, 24, 0.9);
@@ -6940,17 +6915,17 @@ static inline void drawDarkPass(const Scene& s) {
         for (int k = 0; k < 5; ++k) {
             double fx = 320 + k * 40;
             double fl = 0.5 + 0.5 * std::sin(anim * 0.17 + k * 1.4);
-            glow(r, fx, 170, 34, GOLD, (int)(40 + 22 * fl), 0.9);
+            glow(r, fx, 170, 30, CYAN, (int)(20 + 12 * fl), 0.9);
         }
-        glow(r, 170, 300, 60, GOLD, 22, 0.9);
-        glow(r, 630, 300, 60, GOLD, 22, 0.9);
+        glow(r, 170, 300, 56, CYAN, 14, 0.9);
+        glow(r, 630, 300, 56, CYAN, 14, 0.9);
     }
-    // unlit braziers: faint ember rim so they can be found in the dark
+    // unlit braziers: faint amber ember rim so the interactive ritual focus can be found
     for (size_t i = 0; i < s.rd().braziers.size(); ++i) {
         if (s.pot((int)i)) continue;
         double bx = s.rd().braziers[i].x, by = s.rd().braziers[i].y;
         glow(r, bx, by, 48, ROSE_LO, 30, 0.8);
-        glow(r, bx, by, 24, GOLD, 20, 0.8);
+        glow(r, bx, by, 26, GOLD, 26, 0.8);
         diamond(r, bx, by - 2, 3.0, 3.4, GOLD_HI, (int)(110 + 70 * breath));
     }
     // enemy rim lights: key-bearer golden beacon + awake sentinel eyes
@@ -6968,19 +6943,21 @@ static inline void drawDarkPass(const Scene& s) {
             }
         }
     }
-    // player-side dust in the lamp
-    for (int k = 0; k < 8; ++k) {
-        double a = anim * 0.02 + k * 0.785;
+    // player-side dust in the lamp (4)
+    for (int k = 0; k < 4; ++k) {
+        double a = anim * 0.02 + k * 1.571;
         double rr = 30 + 40 * phash01((unsigned)(k * 17 + 5));
         double mx = px + std::cos(a) * rr, my = py - 10 + std::sin(a * 1.3) * rr * 0.55;
         double tw = 0.5 + 0.5 * std::sin(anim * 0.09 + k * 1.9);
-        fillR(r, (int)mx, (int)my, 2, 2, (k & 1) ? CYAN_HI : WHITE, (int)(40 + 80 * tw));
+        fillR(r, (int)mx, (int)my, 2, 2, (k & 1) ? CYAN_HI : WHITE, (int)(32 + 64 * tw));
     }
 }
 
 // ============================================================================
 //  16. SCREEN OVERLAYS
 // ============================================================================
+static inline void drawOverlays1A1B(const Scene& s);
+
 static inline void drawOverlays(const Scene& s) {
     SDL_Renderer* r = s.r;
     const ch3::Ch3View& v = *s.v;
@@ -7008,23 +6985,23 @@ static inline void drawOverlays(const Scene& s) {
         }
         fillR(r, 0, 56, 800, 544, CRIMSON, (int)(24 * k));
     }
-    // key / item pickup edge glows
+    // key / item pickup edge glows (warm amber = collectible, paired with cool cyan)
     if (v.itemFlash > 0) {
         double k = ch3::clamp01((double)v.itemFlash / 70.0);
-        int a = (int)(120 * k);
+        int a = (int)(96 * k);
         for (int i = 0; i < 36; ++i) {
             int aa = (int)((1.0 - i / 36.0) * a);
-            fillR(r, 0, 56 + i, 800, 1, GOLD, aa);
+            fillR(r, 0, 56 + i, 800, 1, AMBER, aa);
             fillR(r, 0, 600 - 1 - i, 800, 1, CYAN, aa);
-            fillR(r, i, 56, 1, 544, ROSE, aa);
+            fillR(r, i, 56, 1, 544, FRAME_HI, aa);
             fillR(r, 799 - i, 56, 1, 544, CYAN_HI, aa);
         }
     } else if (v.keyFlash > 0) {
         double k = ch3::clamp01((double)v.keyFlash / 45.0);
-        int a = (int)(80 * k);
+        int a = (int)(72 * k);
         for (int i = 0; i < 26; ++i) {
             int aa = (int)((1.0 - i / 26.0) * a);
-            fillR(r, 0, 56 + i, 800, 1, SILVER_HI, aa);
+            fillR(r, 0, 56 + i, 800, 1, AMBER_HI, aa);
             fillR(r, 0, 600 - 1 - i, 800, 1, CYAN, aa);
         }
     }
@@ -7043,6 +7020,8 @@ static inline void drawOverlays(const Scene& s) {
             fillR(r, 799 - i, 0, 1, 600, INK, aa);
         }
     }
+    // 1A/1B dedicated overlay accents (1A mirror-sequence letterbox)
+    if (s.roomId == ch3::R_1A || s.roomId == ch3::R_1B) drawOverlays1A1B(s);
     // room fade-in (roomFade frames remaining, 18 = opaque)
     if (v.roomFade > 0) {
         int a = ch3::clampi((int)((double)v.roomFade * 255.0 / 18.0), 0, 255);
@@ -7061,115 +7040,110 @@ static inline void drawMosaic(const Scene& s, const ch3::Ch3PropDef& p) {
     int v = ((p.variant % 12) + 12) % 12;
     double pulse = 0.5 + 0.5 * std::sin(anim * 0.06 + p.x * 0.01);
     switch (v) {
-        case 0: { // 1A threshold mosaic band
-            ellRing(r, cx, cy, w * 0.44, h * 0.42, ROSE_LO, 105, 1.6, 44);
-            ellRing(r, cx, cy, w * 0.36, h * 0.32, SILVER, 85, 1.0, 36);
-            for (int k = 0; k < 9; ++k) {
-                double x = cx - w * 0.38 + k * w * 0.76 / 8.0;
-                diamond(r, x, cy, 3.4, 4.2, (k & 1) ? GOLD : CYAN, 120);
+        case 0: { // 1A threshold mosaic band (cold; 1A routes through its own world art)
+            ellRing(r, cx, cy, w * 0.44, h * 0.42, FRAME_LO, 100, 1.6, 44);
+            ellRing(r, cx, cy, w * 0.36, h * 0.32, SILVER_LO, 78, 1.0, 36);
+            for (int k = 0; k < 5; ++k) {
+                double x = cx - w * 0.36 + k * w * 0.72 / 4.0;
+                diamond(r, x, cy, 3.0, 3.8, (k & 1) ? FRAME_HI : CYAN, 105);
             }
             break;
         }
-        case 1: { // 1C gear rosette
-            for (int k = 0; k < 12; ++k) {
-                double a = k * ch3::PI / 6.0;
+        case 1: { // 1C gear rosette (cold pewter gear; chest + orbs carry warm/danger)
+            for (int k = 0; k < 8; ++k) {
+                double a = k * ch3::PI / 4.0;
                 lineC(r, cx + std::cos(a) * w * 0.3, cy + std::sin(a) * h * 0.3,
-                      cx + std::cos(a) * w * 0.44, cy + std::sin(a) * h * 0.42, GOLD, 105);
-                diamond(r, cx + std::cos(a) * w * 0.46, cy + std::sin(a) * h * 0.44, 3.0, 3.6, ROSE, 130);
+                      cx + std::cos(a) * w * 0.44, cy + std::sin(a) * h * 0.42, FRAME_LO, 95);
+                diamond(r, cx + std::cos(a) * w * 0.44, cy + std::sin(a) * h * 0.42, 2.8, 3.4, FRAME, 115);
             }
-            ellRing(r, cx, cy, w * 0.42, h * 0.4, ROSE, 115, 1.8, 40);
+            ellRing(r, cx, cy, w * 0.42, h * 0.4, FRAME_LO, 105, 1.8, 40);
+            ellRing(r, cx, cy, w * 0.24, h * 0.24, SILVER_LO, 85, 1.2, 28);
             break;
         }
-        case 2: { // 1D long filigree arcade
-            ellRing(r, cx, cy, w * 0.5, h * 0.44, SILVER_LO, 100, 1.4, 56);
-            int n = 7;
+        case 2: { // 1D long filigree arcade (cold; 5 arches, no gold)
+            ellRing(r, cx, cy, w * 0.5, h * 0.44, FRAME_LO, 88, 1.4, 56);
+            int n = 5;
             for (int k = 0; k < n; ++k) {
                 double x = cx - w * 0.42 + k * (w * 0.84 / (n - 1));
-                ellArc(r, x, cy + 4, 14, 13, ch3::PI, 2.0 * ch3::PI, ROSE, 135, 1.8, 12);
-                ellArc(r, x, cy + 4, 9, 8, ch3::PI, 2.0 * ch3::PI, CYAN, 115, 1.2, 10);
-                diamond(r, x, cy + 6, 3.6, 4.0, GOLD, 150);
-                lineC(r, x - 13, cy + 10, x + 13, cy + 10, ROSE_LO, 130);
+                ellArc(r, x, cy + 4, 14, 13, ch3::PI, 2.0 * ch3::PI, FRAME, 112, 1.8, 12);
+                ellArc(r, x, cy + 4, 9, 8, ch3::PI, 2.0 * ch3::PI, CYAN, 82, 1.2, 10);
+                diamond(r, x, cy + 6, 3.0, 3.4, FRAME_HI, 115);
+                lineC(r, x - 13, cy + 10, x + 13, cy + 10, FRAME_LO, 100);
             }
             break;
         }
-        case 3: { // 1G star chart (the big celestial map)
-            ellRing(r, cx, cy, w * 0.47, h * 0.45, ROSE_LO, 150, 2.2, 64);
-            ellRing(r, cx, cy, w * 0.43, h * 0.41, ROSE, 115, 1.0, 60);
-            ellRing(r, cx, cy, w * 0.38, h * 0.34, SILVER_LO, 100, 1.2, 52);
-            // celestial grid
-            for (int k = 0; k < 3; ++k) {
-                ellArc(r, cx, cy, w * (0.44 - k * 0.07), h * (0.4 - k * 0.08), 0.0, ch3::PI, CYAN_LO, 80, 1.0, 24);
-                ellArc(r, cx, cy, w * (0.44 - k * 0.07), h * (0.4 - k * 0.08), ch3::PI, 2.0 * ch3::PI, CYAN_LO, 70, 1.0, 24);
+        case 3: { // 1G star chart: the big COLD celestial map (focal motif of the room)
+            ellRing(r, cx, cy, w * 0.47, h * 0.45, FRAME_LO, 138, 2.0, 64);
+            ellRing(r, cx, cy, w * 0.38, h * 0.34, SILVER_LO, 88, 1.2, 52);
+            // celestial grid (2 layers)
+            for (int k = 0; k < 2; ++k) {
+                ellArc(r, cx, cy, w * (0.44 - k * 0.08), h * (0.4 - k * 0.09), 0.0, ch3::PI, CYAN_LO, 62, 1.0, 24);
+                ellArc(r, cx, cy, w * (0.44 - k * 0.08), h * (0.4 - k * 0.09), ch3::PI, 2.0 * ch3::PI, CYAN_LO, 52, 1.0, 24);
             }
-            // orbit rings
-            ellArc(r, cx, cy, w * 0.30, h * 0.24, anim * 0.003, anim * 0.003 + 2.5, GOLD, 135, 1.8, 24);
-            ellArc(r, cx, cy, w * 0.30, h * 0.24, anim * 0.003 + ch3::PI, anim * 0.003 + ch3::PI + 2.5, GOLD, 135, 1.8, 24);
-            // constellation
+            // one slow cold orbit arc
+            ellArc(r, cx, cy, w * 0.30, h * 0.24, anim * 0.003, anim * 0.003 + 2.2, CYAN, 92, 1.6, 24);
+            // constellation (cold silver/cyan points + links; no gold)
             double PX[9] = {-0.36, -0.26, -0.13, -0.04, 0.08, 0.20, 0.31, 0.37, 0.24};
             double PY[9] = {-0.16, 0.14, 0.04, -0.24, -0.08, 0.18, 0.04, -0.24, -0.32};
             for (int k = 0; k < 8; ++k) {
                 double x0 = cx + PX[k] * w, y0 = cy + PY[k] * h;
                 double x1 = cx + PX[k + 1] * w, y1 = cy + PY[k + 1] * h;
-                lineC(r, x0, y0, x1, y1, SILVER, 140);
-                lineC(r, x0, y0, x1, y1, CYAN_HI, 70);
+                lineC(r, x0, y0, x1, y1, SILVER, 112);
+                lineC(r, x0, y0, x1, y1, CYAN_HI, 48);
             }
             for (int k = 0; k < 9; ++k) {
                 double x = cx + PX[k] * w, y = cy + PY[k] * h;
                 double tw = 0.5 + 0.5 * std::sin(anim * 0.035 + k * 1.9);
-                glow(r, x, y, 9 + 3 * tw, GOLD, (int)(70 + 60 * tw));
-                diamond(r, x, y, 3.0 + tw * 1.2, 3.8 + tw * 1.4, (k % 3 == 0) ? CYAN_HI : GOLD_HI, 235);
-                if (k % 2 == 0) star(r, x, y, 5.0 + 2.5 * tw, WHITE, (int)(120 + 100 * tw));
+                glow(r, x, y, 8 + 2.5 * tw, CYAN, (int)(26 + 28 * tw));
+                diamond(r, x, y, 2.8 + tw * 1.0, 3.6 + tw * 1.2, (k % 3 == 0) ? CYAN_HI : SILVER_HI, 220);
+                if (k % 3 == 0) star(r, x, y, 4.4 + 2.0 * tw, WHITE, (int)(90 + 80 * tw));
             }
-            // sun & moon marks
-            disc(r, cx - w * 0.38, cy + h * 0.3, 5.4, GOLD, 220);
-            for (int k = 0; k < 8; ++k) {
-                double a = k * ch3::PI * 0.25;
+            // sun & moon marks (cold ice sun + pale moon; no gold)
+            disc(r, cx - w * 0.38, cy + h * 0.3, 4.6, SILVER_HI, 210);
+            for (int k = 0; k < 4; ++k) {
+                double a = k * ch3::PI * 0.5 + ch3::PI * 0.25;
                 lineC(r, cx - w * 0.38 + std::cos(a) * 7.4, cy + h * 0.3 + std::sin(a) * 7.4,
-                      cx - w * 0.38 + std::cos(a) * 11.0, cy + h * 0.3 + std::sin(a) * 11.0, GOLD, 190);
+                      cx - w * 0.38 + std::cos(a) * 10.4, cy + h * 0.3 + std::sin(a) * 10.4, SILVER, 170);
             }
-            disc(r, cx + w * 0.38, cy + h * 0.28, 5.4, SILVER_HI, 200);
+            disc(r, cx + w * 0.38, cy + h * 0.28, 5.0, SILVER_HI, 190);
             disc(r, cx + w * 0.38 + 2.4, cy + h * 0.28 - 1.2, 4.6, Col{14, 28, 44}, 240);
-            // extra star dust
-            for (int k = 0; k < 18; ++k) {
-                double hx = phash01((unsigned)(k * 37 + 11)), hy = phash01((unsigned)(k * 53 + 7));
-                double x = cx + (hx - 0.5) * w * 0.82, y = cy + (hy - 0.5) * h * 0.76;
-                double tw = 0.5 + 0.5 * std::sin(anim * 0.04 + k * 1.3);
-                fillR(r, (int)x, (int)y, (k % 4 == 0) ? 2 : 1, (k % 4 == 0) ? 2 : 1, (k & 1) ? CYAN_HI : SILVER_HI, (int)(40 + 110 * tw));
-            }
+            // (no extra star-dust field: the constellation is the content)
             break;
         }
         case 4: { // 1L dark mirror pool
-            ellRing(r, cx, cy, w * 0.46, h * 0.42, ROSE_LO, 130, 2.0, 48);
-            ellRing(r, cx, cy, w * 0.40, h * 0.36, SILVER_LO, 110, 1.2, 44);
-            for (int k = 0; k < 8; ++k) {
-                double a = k * ch3::PI * 0.25 + 0.2;
-                diamond(r, cx + std::cos(a) * w * 0.42, cy + std::sin(a) * h * 0.38, 3.4, 4.2, (k & 1) ? CYAN : VIOLET_HI, 130);
+            ellRing(r, cx, cy, w * 0.46, h * 0.42, FRAME_LO, 115, 2.0, 48);
+            ellRing(r, cx, cy, w * 0.40, h * 0.36, SILVER_LO, 95, 1.2, 44);
+            for (int k = 0; k < 4; ++k) {
+                double a = k * ch3::PI * 0.5 + 0.2;
+                diamond(r, cx + std::cos(a) * w * 0.42, cy + std::sin(a) * h * 0.38, 3.0, 3.8, (k & 1) ? CYAN : VIOLET_HI, 110);
             }
             break;
         }
-        case 5: { // 1N vault band
-            ellRing(r, cx, cy, w * 0.46, h * 0.44, GOLD_LO, 120, 2.0, 52);
-            int n = 6;
+        case 5: { // 1N vault band: amber ONLY when the vault is ready (cleared && !dropped)
+            bool ready = s.rs->cleared && !s.rs->chestDropped;
+            ellRing(r, cx, cy, w * 0.46, h * 0.44, ready ? GOLD : FRAME_LO, ready ? 140 : 105, 2.0, 52);
+            int n = 4;
             for (int k = 0; k < n; ++k) {
-                double x = cx - w * 0.40 + k * (w * 0.80 / (n - 1));
-                ellRing(r, x, cy, 12, 12, ROSE, 140, 1.6, 18);
-                keyhole(r, x, cy - 1, 6.0, GOLD_HI, 160);
-                diamond(r, x - w * 0.80 / (n - 1) * 0.5, cy, 3.0, 3.6, CYAN, 120);
+                double x = cx - w * 0.38 + k * (w * 0.76 / (n - 1));
+                ellRing(r, x, cy, 12, 12, ready ? GOLD : FRAME, ready ? 160 : 108, 1.6, 18);
+                keyhole(r, x, cy - 1, 6.0, ready ? GOLD_HI : FRAME_HI, ready ? 190 : 108);
+                if (k < n - 1) diamond(r, x + (w * 0.76 / (n - 1)) * 0.5, cy, 3.0, 3.6, CYAN, 100);
             }
+            if (ready) glow(r, cx, cy, w * 0.42, GOLD, 24, h / std::max(1.0, w));
             break;
         }
-        case 6: { // 1P treasury sunburst overlay
-            for (int k = 0; k < 16; ++k) {
-                double a = k * ch3::PI / 8.0 + 0.1;
-                double r0 = w * 0.24, r1 = (k & 1) ? w * 0.46 : w * 0.52;
+        case 6: { // 1P treasury sunburst overlay (cold; the shard pickup is the warm focus)
+            for (int k = 0; k < 8; ++k) {
+                double a = k * ch3::PI / 4.0 + 0.1;
+                double r0 = w * 0.24, r1 = (k & 1) ? w * 0.44 : w * 0.50;
                 thickC(r, cx + std::cos(a) * r0, cy + std::sin(a) * r0 * 0.68, cx + std::cos(a) * r1, cy + std::sin(a) * r1 * 0.68,
-                       1.8, (k & 1) ? GOLD : CYAN, 110);
+                       1.6, (k & 1) ? SILVER : CYAN, 84);
             }
-            ellRing(r, cx, cy, w * 0.5, h * 0.5, ROSE, 120, 1.8, 48);
-            ellRing(r, cx, cy, w * 0.44, h * 0.44, SILVER, 90, 1.0, 42);
-            for (int k = 0; k < 16; ++k) {
-                double a = k * ch3::PI / 8.0 + 0.1;
-                diamond(r, cx + std::cos(a) * w * 0.47, cy + std::sin(a) * h * 0.47, 3.0, 3.6, (k & 1) ? GOLD_HI : CYAN_HI, (int)(110 + 70 * pulse));
+            ellRing(r, cx, cy, w * 0.5, h * 0.5, FRAME_LO, 105, 1.8, 48);
+            ellRing(r, cx, cy, w * 0.44, h * 0.44, SILVER_LO, 78, 1.0, 42);
+            for (int k = 0; k < 8; ++k) {
+                double a = k * ch3::PI / 4.0 + 0.1;
+                diamond(r, cx + std::cos(a) * w * 0.47, cy + std::sin(a) * h * 0.47, 2.8, 3.4, (k & 1) ? FRAME_HI : CYAN_HI, (int)(95 + 55 * pulse));
             }
             break;
         }
@@ -7177,54 +7151,54 @@ static inline void drawMosaic(const Scene& s, const ch3::Ch3PropDef& p) {
             for (int k = 0; k < 4; ++k) {
                 double a = ch3::PI * 0.25 + k * ch3::PI * 0.5;
                 double x = cx + std::cos(a) * w * 0.40, y = cy + std::sin(a) * h * 0.40;
-                ellRing(r, x, y, 22, 14, ROSE_LO, 72, 1.2, 22);
-                diamond(r, x, y, 4.0, 4.8, ROSE_LO, 105);
-                diamond(r, x, y, 1.8, 2.2, SILVER_LO, 96);
+                ellRing(r, x, y, 22, 14, FRAME_LO, 68, 1.2, 22);
+                diamond(r, x, y, 3.6, 4.2, FRAME_LO, 92);
+                diamond(r, x, y, 1.6, 2.0, SILVER_LO, 86);
             }
-            ellArc(r, cx, cy, w * 0.46, h * 0.44, anim * 0.006, anim * 0.006 + 0.9, CYAN_HI, 120, 1.8, 22);
-            ellArc(r, cx, cy, w * 0.46, h * 0.44, anim * 0.006 + ch3::PI, anim * 0.006 + ch3::PI + 0.9, CYAN_HI, 120, 1.8, 22);
+            ellArc(r, cx, cy, w * 0.46, h * 0.44, anim * 0.006, anim * 0.006 + 0.9, CYAN, 94, 1.8, 22);
+            ellArc(r, cx, cy, w * 0.46, h * 0.44, anim * 0.006 + ch3::PI, anim * 0.006 + ch3::PI + 0.9, CYAN, 94, 1.8, 22);
             break;
         }
-        case 8: { // 2C rosette
-            ellRing(r, cx, cy, w * 0.46, h * 0.44, ROSE, 140, 1.8, 40);
-            ellRing(r, cx, cy, w * 0.38, h * 0.36, SILVER, 100, 1.0, 34);
+        case 8: { // 2C rosette (cold, neutral for the four glyph candidates)
+            ellRing(r, cx, cy, w * 0.46, h * 0.44, FRAME_LO, 118, 1.8, 40);
+            ellRing(r, cx, cy, w * 0.38, h * 0.36, SILVER_LO, 86, 1.0, 34);
             for (int k = 0; k < 8; ++k) {
                 double a = k * ch3::PI * 0.25 + anim * 0.004;
-                lineC(r, cx + std::cos(a) * w * 0.2, cy + std::sin(a) * h * 0.2, cx + std::cos(a) * w * 0.43, cy + std::sin(a) * h * 0.42, GOLD, 110);
-                diamond(r, cx + std::cos(a) * w * 0.42, cy + std::sin(a) * h * 0.4, 4.0, 4.6, (k & 1) ? ROSE_HI : CYAN_HI, 160);
+                lineC(r, cx + std::cos(a) * w * 0.2, cy + std::sin(a) * h * 0.2, cx + std::cos(a) * w * 0.43, cy + std::sin(a) * h * 0.42, FRAME_LO, 90);
+                diamond(r, cx + std::cos(a) * w * 0.42, cy + std::sin(a) * h * 0.4, 3.6, 4.2, (k & 1) ? FRAME_HI : CYAN_HI, 128);
             }
             break;
         }
-        case 9: { // 2D crimson watch eye
-            ellRing(r, cx, cy, w * 0.46, h * 0.44, CRIMSON_LO, 170, 2.4, 44);
-            ellRing(r, cx, cy, w * 0.40, h * 0.38, CRIMSON, 140, 1.2, 40);
-            eyeGlyph(r, cx, cy, w * 0.22, h * 0.26, CRIMSON_HI, CRIMSON, 180);
-            for (int k = 0; k < 8; ++k) {
-                double a = k * ch3::PI * 0.25;
-                crackLine(r, cx + std::cos(a) * w * 0.28, cy + std::sin(a) * h * 0.28, a, 22, k + 31, CRIMSON_HI, 100, 1.0, 3);
-            }
+        case 9: { // 2D crimson watch eye (controlled crimson danger; no gold)
+            ellRing(r, cx, cy, w * 0.46, h * 0.44, CRIMSON_LO, 158, 2.4, 44);
+            ellRing(r, cx, cy, w * 0.40, h * 0.38, CRIMSON, 122, 1.2, 40);
+            eyeGlyph(r, cx, cy, w * 0.22, h * 0.26, CRIMSON_HI, CRIMSON, 170);
             for (int k = 0; k < 6; ++k) {
-                double a = k * ch3::PI / 3.0 + 0.3 + anim * 0.01;
-                diamond(r, cx + std::cos(a) * w * 0.42, cy + std::sin(a) * h * 0.4, 3.4, 4.0, GOLD, 150);
+                double a = k * ch3::PI / 3.0;
+                crackLine(r, cx + std::cos(a) * w * 0.28, cy + std::sin(a) * h * 0.28, a, 22, k + 31, CRIMSON_HI, 86, 1.0, 3);
+            }
+            for (int k = 0; k < 4; ++k) {
+                double a = k * ch3::PI * 0.5 + 0.3 + anim * 0.01;
+                diamond(r, cx + std::cos(a) * w * 0.42, cy + std::sin(a) * h * 0.4, 3.0, 3.6, CRIMSON_HI, 138);
             }
             break;
         }
-        case 10: { // 2E last mirror gate
-            for (int k = 0; k < 5; ++k) {
-                double x = cx - w * 0.36 + k * w * 0.18;
-                ellArc(r, x, cy, 12, 12, ch3::PI, 2.0 * ch3::PI, ROSE, 150, 1.8, 12);
-                diamond(r, x, cy + 2, 3.4, 4.0, GOLD_HI, 160);
+        case 10: { // 2E last mirror gate (violet/pewter mirror language)
+            for (int k = 0; k < 4; ++k) {
+                double x = cx - w * 0.36 + k * w * 0.24;
+                ellArc(r, x, cy, 12, 12, ch3::PI, 2.0 * ch3::PI, VIOLET, 132, 1.8, 12);
+                diamond(r, x, cy + 2, 3.0, 3.6, VIOLET_HI, 136);
             }
-            ellRing(r, cx, cy, w * 0.48, h * 0.42, ROSE, 120, 1.6, 40);
+            ellRing(r, cx, cy, w * 0.48, h * 0.42, FRAME_LO, 105, 1.6, 40);
             break;
         }
-        case 11: { // 2F grand mirror bed
-            ellRing(r, cx, cy, w * 0.46, h * 0.44, ROSE_LO, 160, 2.4, 56);
-            ellRing(r, cx, cy, w * 0.40, h * 0.38, SILVER, 105, 1.2, 48);
-            for (int k = 0; k < 12; ++k) {
-                double a = k * ch3::PI / 6.0 + ch3::PI * 0.083;
-                thickC(r, cx + std::cos(a) * w * 0.16, cy + std::sin(a) * h * 0.16, cx + std::cos(a) * w * 0.42, cy + std::sin(a) * h * 0.4, 2.4, (k & 1) ? GOLD : ROSE, 120);
-                diamond(r, cx + std::cos(a) * w * 0.44, cy + std::sin(a) * h * 0.42, 4.4, 5.4, (k & 1) ? GOLD_HI : CYAN_HI, 150);
+        case 11: { // 2F grand mirror bed (violet/pewter; Boss + cutscene live in ch3_cinema.h)
+            ellRing(r, cx, cy, w * 0.46, h * 0.44, VIOLET_LO, 118, 2.0, 52);
+            ellRing(r, cx, cy, w * 0.40, h * 0.38, FRAME_LO, 94, 1.2, 44);
+            for (int k = 0; k < 8; ++k) {
+                double a = k * ch3::PI * 0.25 + ch3::PI * 0.125;
+                thickC(r, cx + std::cos(a) * w * 0.16, cy + std::sin(a) * h * 0.16, cx + std::cos(a) * w * 0.42, cy + std::sin(a) * h * 0.4, 2.0, (k & 1) ? VIOLET_HI : FRAME, 98);
+                diamond(r, cx + std::cos(a) * w * 0.44, cy + std::sin(a) * h * 0.42, 3.6, 4.4, (k & 1) ? VIOLET_HI : CYAN_HI, 122);
             }
             break;
         }
@@ -7235,8 +7209,9 @@ static inline void drawMosaic(const Scene& s, const ch3::Ch3PropDef& p) {
 // ============================================================================
 //  18. INTRO — wreck, floating glass shards, Bryssa waking, title card
 // ============================================================================
-// 3D diorama title card: smoked-glass plaque w/ rose-gold frame, prism crest,
-// light shafts & floating shards, embossed title with chromatic ghosts.
+// Title card: calm cold smoked-glass plaque w/ thin pewter frame, ice prism
+// crest and embossed ice-white title. One restrained warm accent (CHAPTER 3)
+// marks the focal beat; no rose-gold bevel, no chromatic fringe, no ray burst.
 static inline void drawTitleCard(SDL_Renderer* r, const Font& font, int t, int anim) {
     double ta = ch3::clamp01((t - 18) / 52.0) * ch3::clamp01((254.0 - t) / 46.0);
     if (ta <= 0.01) return;
@@ -7245,11 +7220,10 @@ static inline void drawTitleCard(SDL_Renderer* r, const Font& font, int t, int a
     double openK = ch3::easeOutCubic(ch3::clamp01((t - 18) / 46.0));
     const int px = 132, py = 92, pw = 536, ph = 162;
 
-    // ---- soft volumetric beams behind the plaque ----
-    addShaft(r, 400, 262, 330, 400, 40, 90, CYAN, (int)(24 * ta), 1.3);
-    addShaft(r, 400, 262, 220, 400, 40, 60, ROSE_HI, (int)(16 * ta), 1.3);
-    glow(r, 400, 172, 360, CYAN, (int)(34 * ta), 0.5);
-    glow(r, 400, 172, 240, ROSE, (int)(24 * ta), 0.5);
+    // ---- soft cold volumetric beams behind the plaque ----
+    addShaft(r, 400, 262, 330, 400, 40, 90, CYAN, (int)(16 * ta), 1.3);
+    glow(r, 400, 172, 360, CYAN, (int)(22 * ta), 0.5);
+    glow(r, 400, 172, 240, Col{90, 130, 170}, (int)(16 * ta), 0.5);
 
     // ---- feathered dark wings so the stage stays visible but the card reads ----
     for (int i = 0; i < 12; ++i) {
@@ -7260,90 +7234,91 @@ static inline void drawTitleCard(SDL_Renderer* r, const Font& font, int t, int a
         fillR(r, x0, py + 10 + i, x1 - x0, 1, Col{4, 7, 13}, aa);
         fillR(r, x0, py + ph - 11 - i, x1 - x0, 1, Col{4, 7, 13}, aa);
     }
-    // ---- 3D smoked-glass plaque (rose-gold bevel, sheen, rivets, corner fittings) ----
-    glassBevel(r, px, py, pw, ph, (int)(A * 0.97), ROSE, 16);
+    // ---- 3D smoked-glass plaque (thin cold pewter bevel, hairline sheen) ----
+    glassBevel(r, px, py, pw, ph, (int)(A * 0.97), FRAME, 16);
     // inner recessed title plate
     {
         int ix = px + 16, iy = py + 14, iw = pw - 32, ih = ph - 28;
         for (int yy = 0; yy < ih; ++yy) {
             double tt = (double)yy / (double)std::max(1, ih - 1);
-            fillR(r, ix, iy + yy, iw, 1, mixCol(Col{16, 26, 40}, Col{5, 9, 16}, tt), (int)(A * 0.72));
+            fillR(r, ix, iy + yy, iw, 1, mixCol(Col{13, 20, 32}, Col{4, 7, 13}, tt), (int)(A * 0.78));
         }
         fillR(r, ix, iy, iw, 1, SHADOW_C, (int)(A * 0.85));
         fillR(r, ix, iy, 1, ih, SHADOW_C, (int)(A * 0.7));
-        fillR(r, ix, iy + ih - 1, iw, 1, ROSE_LO, (int)(A * 0.75));
-        fillR(r, ix + iw - 1, iy, 1, ih, ROSE_LO, (int)(A * 0.7));
-        fillR(r, ix + 1, iy + 1, iw - 2, 1, KEYLIGHT, (int)(A * 0.16));
-        for (int yy = 3; yy < ih - 2; yy += 4) fillR(r, ix + 2, iy + yy, iw - 4, 1, INK, (int)(A * 0.12));
+        fillR(r, ix, iy + ih - 1, iw, 1, FRAME_LO, (int)(A * 0.7));
+        fillR(r, ix + iw - 1, iy, 1, ih, FRAME_LO, (int)(A * 0.62));
+        fillR(r, ix + 1, iy + 1, iw - 2, 1, KEYLIGHT, (int)(A * 0.14));
+        for (int yy = 4; yy < ih - 2; yy += 6) fillR(r, ix + 2, iy + yy, iw - 4, 1, INK, (int)(A * 0.10));
     }
     // corner fittings
     for (int c = 0; c < 4; ++c) {
         int qx = (c & 1) ? px + pw - 12 : px + 12;
         int qy = (c & 2) ? py + ph - 12 : py + 12;
-        diamond(r, qx, qy, 7.0, 7.6, ROSE_LO, (int)(A * 0.95));
-        diamond(r, qx, qy, 4.4, 5.0, ROSE, A);
-        diamond(r, qx, qy, 1.8, 2.2, AMBER_HI, A);
+        diamond(r, qx, qy, 6.4, 7.0, FRAME_LO, (int)(A * 0.92));
+        diamond(r, qx, qy, 3.8, 4.4, FRAME, A);
+        diamond(r, qx, qy, 1.5, 1.9, KEYLIGHT, A);
     }
 
     // ---- top crest: prism shard medallion with rays ----
     {
         double cy = py - 2;
-        diamond(r, 400, cy, 17.0, 16.0, Col{36, 32, 40}, (int)(A * 0.96));
-        diamondO(r, 400, cy, 17.0, 16.0, ROSE, A);
-        diamond(r, 400, cy, 12.0, 11.2, ROSE_LO, A);
+        diamond(r, 400, cy, 17.0, 16.0, Col{22, 30, 42}, (int)(A * 0.96));
+        diamondO(r, 400, cy, 17.0, 16.0, FRAME, A);
+        diamond(r, 400, cy, 12.0, 11.2, FRAME_LO, A);
         diamond(r, 400, cy, 7.4, 9.4, CYAN, A);
         diamond(r, 400, cy, 4.4, 5.8, CYAN_HI, A);
         diamond(r, 400, cy, 1.8, 2.6, WHITE, A);
-        glow(r, 400, cy, 26, CYAN, (int)(A * 0.6));
-        for (int k = 0; k < 6; ++k) {
-            double a = -ch3::PI * 0.5 + (k - 2.5) * 0.42 + std::sin(anim * 0.04) * 0.08;
-            double l0 = 22, l1 = 38 + ((k == 2 || k == 3) ? 8 : 0) + 4 * g;
-            thickC(r, 400 + std::cos(a) * l0, cy + std::sin(a) * l0, 400 + std::cos(a) * l1, cy + std::sin(a) * l1, 2.0, (k & 1) ? AMBER_HI : CYAN_HI, (int)(A * (0.6 + 0.3 * g)));
+        glow(r, 400, cy, 24, CYAN, (int)(A * 0.42));
+        for (int k = 0; k < 4; ++k) {
+            double a = -ch3::PI * 0.5 + (k - 1.5) * 0.62 + std::sin(anim * 0.04) * 0.06;
+            double l0 = 22, l1 = 34 + ((k == 1 || k == 2) ? 6 : 0) + 3 * g;
+            thickC(r, 400 + std::cos(a) * l0, cy + std::sin(a) * l0, 400 + std::cos(a) * l1, cy + std::sin(a) * l1, 1.8, (k & 1) ? CYAN_HI : SILVER_HI, (int)(A * (0.5 + 0.26 * g)));
         }
-        ellRingC(r, 400, cy, 24, 12, ROSE_LO, (int)(A * 0.55), 1.6, 26);
+        ellRingC(r, 400, cy, 24, 12, FRAME_LO, (int)(A * 0.5), 1.4, 26);
     }
 
-    // ---- CHAPTER 3 ----
+    // ---- CHAPTER 3 (single warm focus accent on the cold plaque) ----
     {
         const char* ch = "CHAPTER 3";
         int cw = textW(ch, 2);
         textC(r, font, ch, 400, 108, 2, AMBER_HI, A, true);
-        fillR(r, 400 - cw / 2 - 52, 115, 36, 1, ROSE, (int)(A * 0.75));
-        fillR(r, 400 + cw / 2 + 16, 115, 36, 1, ROSE, (int)(A * 0.75));
-        diamond(r, 400 - cw / 2 - 58, 115, 3.8, 3.4, ROSE_HI, A);
-        diamond(r, 400 + cw / 2 + 58, 115, 3.8, 3.4, ROSE_HI, A);
+        fillR(r, 400 - cw / 2 - 46, 115, 30, 1, FRAME_LO, (int)(A * 0.7));
+        fillR(r, 400 + cw / 2 + 16, 115, 30, 1, FRAME_LO, (int)(A * 0.7));
+        diamond(r, 400 - cw / 2 - 52, 115, 3.0, 2.8, FRAME_HI, A);
+        diamond(r, 400 + cw / 2 + 52, 115, 3.0, 2.8, FRAME_HI, A);
     }
-    // ---- title: chromatic ghosts + embossed main ----
-    glow(r, 400, 150, 270, CYAN, (int)(A * 0.15), 0.36);
-    glow(r, 400, 150, 200, ROSE, (int)(A * 0.11), 0.36);
-    textC(r, font, "THE GLASS PALACE", 397, 132, 4, CYAN_HI, (int)(A * 0.58), false);
-    textC(r, font, "THE GLASS PALACE", 403, 132, 4, ROSE_HI, (int)(A * 0.58), false);
+    // ---- title: single cold edge ghost + embossed ice-white main ----
+    glow(r, 400, 150, 270, CYAN, (int)(A * 0.11), 0.36);
+    textC(r, font, "THE GLASS PALACE", 398, 132, 4, CYAN_HI, (int)(A * 0.34), false);
     textC(r, font, "THE GLASS PALACE", 400, 131, 4, Col{8, 12, 20}, (int)(A * 0.8), false);
     textC(r, font, "THE GLASS PALACE", 400, 129, 4, SILVER_HI, A, true);
     // ---- divider with prism shard ----
-    fillR(r, 214, 174, 140, 1, ROSE, (int)(A * 0.8));
-    fillR(r, 446, 174, 140, 1, ROSE, (int)(A * 0.8));
-    fillR(r, 214, 175, 140, 1, ROSE_LO, (int)(A * 0.42));
-    fillR(r, 446, 175, 140, 1, ROSE_LO, (int)(A * 0.42));
-    for (int k = 0; k < 3; ++k) {
-        double a = k * ch3::PI / 3.0 + 0.5 + anim * 0.01;
-        star(r, 400 + std::cos(a) * 24, 174 + std::sin(a) * 14, 4.0 + 2.0 * g, (k & 1) ? CYAN_HI : ROSE_HI, (int)(A * (0.6 + 0.3 * g)));
+    fillR(r, 214, 174, 140, 1, FRAME, (int)(A * 0.72));
+    fillR(r, 446, 174, 140, 1, FRAME, (int)(A * 0.72));
+    fillR(r, 214, 175, 140, 1, FRAME_LO, (int)(A * 0.4));
+    fillR(r, 446, 175, 140, 1, FRAME_LO, (int)(A * 0.4));
+    for (int k = 0; k < 2; ++k) {
+        double a = k * ch3::PI + 0.5 + anim * 0.01;
+        star(r, 400 + std::cos(a) * 24, 174 + std::sin(a) * 14, 3.4 + 1.5 * g, CYAN_HI, (int)(A * (0.5 + 0.26 * g)));
     }
-    glow(r, 400, 174, 24, CYAN, (int)(A * 0.5));
+    glow(r, 400, 174, 22, CYAN, (int)(A * 0.36));
     diamond(r, 400, 174, 7.4, 9.6, CYAN, A);
     diamond(r, 400, 174, 4.4, 6.0, CYAN_HI, A);
     diamond(r, 400, 174, 1.8, 2.6, WHITE, A);
     // ---- MIRROR PALACE ----
     textC(r, font, "M I R R O R   P A L A C E", 400, 186, 2, mixCol(CYAN, SILVER_HI, 0.35 + 0.2 * g), A, true);
     // ---- lower hint ----
-    fillR(r, 300, 214, 200, 1, SILVER_LO, (int)(A * 0.5));
-    textC(r, font, "THE THRESHOLD  -  WRECK OF THE TRAINER", 400, 221, 1, mixCol(SILVER, CYAN, 0.45), (int)(A * 0.92), true);
+    fillR(r, 300, 214, 200, 1, FRAME_LO, (int)(A * 0.5));
+    textC(r, font, "THE THRESHOLD  -  A MIRROR IN THE DARK", 400, 221, 1, mixCol(SILVER, CYAN, 0.45), (int)(A * 0.92), true);
     (void)font;
 }
+
+#include "ch3_scenes_1a1b.h"
 
 static inline void drawWorld(Scene& s);
 
 static inline void drawIntro(const Scene& s0) {
+    if (s0.roomId == ch3::R_1A) { drawIntro1A(s0); return; }
     Scene s = s0;
     SDL_Renderer* r = s.r;
     const Font& font = *s.font;
@@ -7354,12 +7329,12 @@ static inline void drawIntro(const Scene& s0) {
     drawBackdrop(s);
     drawWorld(s);
 
-    // ---- light from the wreck (cool emergency + warm embers, cinematic) ----
+    // ---- light from the wreck (cool emergency light; old 1A intro branch, unused) ----
     glow(r, 333, 466, 180, CYAN, (int)(32 + 10 * std::sin(anim * 0.05)), 0.72);
     glow(r, 333, 466, 120, ROSE, 28, 0.72);
-    glow(r, 333, 470, 60, AMBER, (int)(48 + 18 * std::sin(anim * 0.13)), 0.62);
+    glow(r, 333, 470, 60, Col{90, 130, 160}, (int)(40 + 14 * std::sin(anim * 0.13)), 0.62);
     floorReflect(r, 333, 488, 52, 16, CYAN, 44, 26);
-    floorReflect(r, 333, 490, 34, 10, AMBER, 40, 20);
+    floorReflect(r, 333, 490, 34, 10, CYAN, 30, 20);
 
     // ---- floating glass shards (deterministic drift) ----
     for (int k = 0; k < 38; ++k) {
@@ -7393,8 +7368,8 @@ static inline void drawIntro(const Scene& s0) {
         double x = 333 + (phash01((unsigned)(k * 41 + 7)) - 0.5) * 130 + std::sin(anim * 0.03 + k * 1.3) * 18;
         double y = 478 - ph * 130;
         double a = std::sin(ph * ch3::PI);
-        glow(r, x, y, 8 + 6 * ph, (k & 1) ? CYAN : GOLD, (int)(a * 85));
-        fillR(r, (int)x, (int)y, 2, 2, (k & 1) ? CYAN_HI : GOLD_HI, (int)(a * 220));
+        glow(r, x, y, 8 + 6 * ph, (k & 1) ? CYAN : VIOLET, (int)(a * 75));
+        fillR(r, (int)x, (int)y, 2, 2, (k & 1) ? CYAN_HI : VIOLET_HI, (int)(a * 200));
     }
 
     // ---- Bryssa waking ----
@@ -7499,12 +7474,15 @@ static inline void drawCueBadge(const Scene& s, const CueCandidate& c) {
     double x0 = c.tx - totalW * 0.5;
     double cyy = c.ty - c.ry - 38 + bob;
     if (side) {
-        cyy = c.ty - 16 + bob;
-        if (c.tx < 560) x0 = c.tx + 26; else x0 = c.tx - 26 - totalW;
+        // switches / guarded plates: sit beside the prop, slightly low & offset so the
+        // reveal float ("A SWITCH" above the prop) stays clear of the keycap + label.
+        cyy = c.ty - 8 + bob;
+        if (c.tx < 560) x0 = c.tx + 46; else x0 = c.tx - 46 - totalW;
         if (x0 < 66 || x0 + totalW > 734) { side = false; cyy = c.ty - c.ry - 38 + bob; }
     }
     if (!side) {
-        if (cyy < 172) { below = true; cyy = c.ty + c.ry + 40 + bob; }
+        // keep world badges clear of the north wall band / hanging banners (y<188 flips below)
+        if (cyy < 188) { below = true; cyy = c.ty + c.ry + 40 + bob; }
         // avoid sitting on the player (e.g. 1H pad, 1N tile, 1A switch)
         bool onPlayer = (std::fabs(c.tx - plx) < 42 && std::fabs(cyy - ply) < 26);
         bool onEnemy = false;
@@ -7516,7 +7494,7 @@ static inline void drawCueBadge(const Scene& s, const CueCandidate& c) {
             }
         }
         if (onPlayer || onEnemy) {
-            if (below) cyy = std::max(168.0, c.ty - c.ry - 40 + bob);
+            if (below) cyy = std::max(188.0, c.ty - c.ry - 40 + bob);
             else { below = true; cyy = c.ty + c.ry + 40 + bob; }
         }
         if (cyy > 486) { cyy = 486; below = (c.ty < cyy); }
@@ -7527,14 +7505,14 @@ static inline void drawCueBadge(const Scene& s, const CueCandidate& c) {
     if (x0 + totalW > 734) x0 = 734 - totalW;
     double x = x0;
     if (bigKeyLock) {
-        // rose lock chip + floating big-key icon
+        // muted-amber lock chip + floating big-key icon (lock = interactive, missing key)
         double lx = x + 17, ly = cyy;
-        glow(r, lx, ly, 22, ROSE_HI, 80, 0.7);
-        fillR(r, (int)lx - 15, (int)ly - 12, 30, 24, Col{26, 14, 20}, 250);
-        fillR(r, (int)lx - 15, (int)ly - 12, 30, 1, ROSE_HI, 235);
-        fillR(r, (int)lx - 15, (int)ly + 11, 30, 1, ROSE_LO, 245);
-        fillR(r, (int)lx - 15, (int)ly - 12, 1, 24, ROSE, 225);
-        fillR(r, (int)lx + 14, (int)ly - 12, 1, 24, ROSE_LO, 245);
+        glow(r, lx, ly, 22, AMBER_LO, 70, 0.7);
+        fillR(r, (int)lx - 15, (int)ly - 12, 30, 24, Col{26, 22, 16}, 250);
+        fillR(r, (int)lx - 15, (int)ly - 12, 30, 1, AMBER, 220);
+        fillR(r, (int)lx - 15, (int)ly + 11, 30, 1, GOLD_LO, 240);
+        fillR(r, (int)lx - 15, (int)ly - 12, 1, 24, AMBER_LO, 220);
+        fillR(r, (int)lx + 14, (int)ly - 12, 1, 24, GOLD_LO, 240);
         fillR(r, (int)lx - 15, (int)ly - 12, 2, 2, INK, 255);
         fillR(r, (int)lx + 13, (int)ly - 12, 2, 2, INK, 255);
         fillR(r, (int)lx - 15, (int)ly + 10, 2, 2, INK, 255);
@@ -7567,6 +7545,7 @@ static inline void drawInteractionCues(const Scene& s) {
     if (v.roomNameTimer > 40) return;         // never stack on the room title card
     if (v.interactFlash > 6) return;          // let reveal floats ("A SWITCH", "A DOOR OPENS"...) read first
     if (v.phase != ch3::PH_EXPLORE) return;
+    if (s.roomId == ch3::R_1A || s.roomId == ch3::R_1B) { drawCues1A1B(s); return; }
     double px = v.px, py = v.py;
     CueCandidate cand[12];
     int nc = 0;
@@ -7594,7 +7573,7 @@ static inline void drawInteractionCues(const Scene& s) {
                 else if (s.roomId == ch3::R_1G) lbl = "OPEN - PALACE MAP";
                 else if (s.roomId == ch3::R_1K) lbl = "OPEN - COMPASS";
                 else lbl = "OPEN CHEST";
-            } else if (v.nearChest == 2) { key = nullptr; lbl = "BIG KEY REQUIRED"; acc = ROSE; }
+            } else if (v.nearChest == 2) { key = nullptr; lbl = "BIG KEY REQUIRED"; acc = AMBER_LO; }
             else if (v.nearChest == 4) { key = nullptr; lbl = ""; acc = CRIMSON_HI; }   // crimson ring only; prompt shows the skull count
             if (lbl) add(0, cx, cy + 14, 36, 15, d - 14.0, acc, key, lbl);
         }
@@ -7668,14 +7647,14 @@ static inline void drawInteractionCues(const Scene& s) {
             double near = ch3::clamp01(1.0 - (d - 60.0) / 120.0);
             double pulse = 0.5 + 0.5 * std::sin(s.anim * 0.09 + e.id * 1.4);
             double kx = e.x, ky = e.y - 50 + std::sin(s.anim * 0.06 + e.id) * 2.4;
-            // floor halo around the bearer
+            // floor halo around the bearer (amber = key carrier, the 1O focal beat)
             floorRing(r, e.x, e.y + 16, 28 + 2 * pulse, 11 + pulse, AMBER, (int)(170 + 70 * pulse + 60 * near), 0.5, s.anim);
             glow(r, e.x, e.y - 4, 50 + 12 * near, AMBER, (int)(60 + 34 * pulse + 38 * near));
             // upward light shaft marking the carrier
             addShaft(r, e.x, e.y + 10, 42, e.x, e.y - 120, 14, AMBER, (int)(20 + 14 * near + 8 * pulse), 1.5);
             // floating 3D gold key
-            for (int k = 0; k < 5; ++k) {
-                double a = s.anim * 0.03 + k * 1.2566;
+            for (int k = 0; k < 3; ++k) {
+                double a = s.anim * 0.03 + k * 2.094;
                 star(r, kx + std::cos(a) * (26 + 4 * near), ky - 2 + std::sin(a) * 11, 3.4 + 2.2 * pulse, AMBER_HI, (int)(90 + 100 * pulse + 40 * near));
             }
             glow(r, kx, ky, 24 + 8 * near, AMBER, (int)(110 + 50 * pulse));
@@ -7733,8 +7712,8 @@ static inline void drawInteractionCues(const Scene& s) {
         double dist = d2(tx, ty);
         if (dist > 70.0) continue;
         const char* lbl = "SEALED"; Col acc = AMBER; const char* key = nullptr;
-        if (st == 1) { lbl = (v.smallKeys > 0) ? "SMALL KEY - TOUCH TO UNLOCK" : "SMALL KEY LOCK"; acc = (v.smallKeys > 0) ? AMBER : ROSE; }
-        else if (st == 2) { lbl = (v.bigKey > 0) ? "BIG KEY - TOUCH TO UNLOCK" : "BIG KEY LOCK"; acc = (v.bigKey > 0) ? AMBER : ROSE; }
+        if (st == 1) { lbl = (v.smallKeys > 0) ? "SMALL KEY - TOUCH TO UNLOCK" : "SMALL KEY LOCK"; acc = (v.smallKeys > 0) ? AMBER : AMBER_LO; }
+        else if (st == 2) { lbl = (v.bigKey > 0) ? "BIG KEY - TOUCH TO UNLOCK" : "BIG KEY LOCK"; acc = (v.bigKey > 0) ? AMBER : AMBER_LO; }
         else if (st == 3) { lbl = "SEALED - PUZZLE LOCK"; acc = CYAN; }
         else if (st == 4) { lbl = "ONE-WAY MIRROR"; acc = VIOLET_HI; }
         else { lbl = "SEALED"; acc = CRIMSON_HI; }
@@ -7759,6 +7738,8 @@ static inline void drawInteractionCues(const Scene& s) {
 static inline void drawWorld(Scene& s) {
     const ch3::Ch3View& v = *s.v;
     bool intro = (v.phase == ch3::PH_INTRO);
+    if (s.roomId == ch3::R_1A) { drawWorld1A(s); return; }
+    if (s.roomId == ch3::R_1B) { drawWorld1B(s); return; }
 
     drawFloorBase(s);
     drawFloorTheme(s);
@@ -7834,8 +7815,10 @@ static inline void drawGame(SDL_Renderer* r, const Font& font, const ch3::Ch3Vie
     drawWorld(s);
     drawDarkPass(s);
     drawInteractionCues(s);
-    ch3paint::drawLockOn(r, v);
-    ch3paint::drawPrismBeam(r, v);
+    if (s.roomId != ch3::R_1A) {
+        ch3paint::drawLockOn(r, v);
+        ch3paint::drawPrismBeam(r, v);
+    }
     SDL_RenderSetViewport(r, &prevVp);
 
     drawOverlays(s);

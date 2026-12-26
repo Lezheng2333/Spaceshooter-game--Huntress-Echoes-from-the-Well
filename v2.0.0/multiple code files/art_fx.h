@@ -69,6 +69,47 @@ static inline void fillPoly(SDL_Renderer* r, const SDL_Point* pts, int n,
     SDL_SetRenderDrawBlendMode(r, prev);
 }
 
+// Ch3 专用的不透明快速多边形（2026-12-26 2F 过场性能 P2）：
+//   与 fillPoly 的唯一区别是 ca==255 时改走 SDL_BLENDMODE_NONE（软件渲染器约快 2x），
+//   并模拟 SDL2 BLEND 横线路径会跳过 1px 跨度的行为，保证 Ch3 过场/探索逐像素一致。
+//   仍保留原 fillPoly 给其它章节（ship_art / Ch2 过场 / Ch4 / UI 等），避免改变它们的像素。
+static inline void fillPolyFast(SDL_Renderer* r, const SDL_Point* pts, int n,
+                                int cr, int cg, int cb, int ca = 255) {
+    if (!r || n < 3 || ca <= 0) return;
+    int minY = pts[0].y, maxY = pts[0].y;
+    for (int i = 1; i < n; ++i) {
+        minY = std::min(minY, pts[i].y);
+        maxY = std::max(maxY, pts[i].y);
+    }
+    if (minY < -16) minY = -16;
+    if (maxY > 616) maxY = 616;
+    SDL_BlendMode prev;
+    SDL_GetRenderDrawBlendMode(r, &prev);
+    SDL_SetRenderDrawBlendMode(r, ca == 255 ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r, (Uint8)cr, (Uint8)cg, (Uint8)cb, (Uint8)ca);
+    double xs[40];
+    for (int y = minY; y <= maxY; ++y) {
+        int count = 0;
+        for (int i = 0; i < n; ++i) {
+            const SDL_Point& a = pts[i];
+            const SDL_Point& b = pts[(i + 1) % n];
+            if ((a.y <= y && b.y > y) || (b.y <= y && a.y > y)) {
+                if (count < 40)
+                    xs[count++] = (double)a.x + (double)(y - a.y) * (b.x - a.x) / (double)(b.y - a.y);
+            }
+        }
+        if (count < 2) continue;
+        std::sort(xs, xs + count);
+        for (int i = 0; i + 1 < count; i += 2) {
+            int x0 = (int)std::ceil(xs[i]);
+            int x1 = (int)std::floor(xs[i + 1]);
+            if (ca == 255 && x1 == x0) continue;   // 模拟旧 BLEND 路径的 1px 跨度行为
+            if (x1 >= x0) SDL_RenderDrawLine(r, x0, y, x1, y);
+        }
+    }
+    SDL_SetRenderDrawBlendMode(r, prev);
+}
+
 static inline void glowLine(SDL_Renderer* r, int x0, int y0, int x1, int y1,
                             int cr, int cg, int cb, int alpha, int width = 1) {
     if (!r) return;
