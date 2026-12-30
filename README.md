@@ -42,23 +42,40 @@ No official Windows binary — build from source with the [Windows guide](docs/B
 - **Robustness / accessibility / performance** — atomic saves with hidden `.bak` fallback; `REDUCE SHAKE` / `REDUCE FLASH` in OPTIONS; new 1,295-check lock-graph gate; `2F_cutscene_500` 10.95–11.92 → 9.53–9.81 ms (all 22 scenarios avg 4.41–9.81 ms, p95 4.64–10.09); Ch2 ending cutscene 62/62 frames byte-identical.
 - **Verification** — `--selftest` 94/0 · `ch3_smoke` 6076/0 · `ch3_lock_graph` 1,295/0 · `ch4_smoke` 15/0 · `save_system_test` 122/0 · `audio_sfx_variation` 69/0 · `accessibility_test` 78/0 · `ch3_qa --all` 235 shots / 513 checks / 0 failed · `--mknodes` 35/35. Full detail: [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
 
-## Screenshots
+## Posters & Key Art
 
-<p align="center"><img src="art/readme/v1.3.2_ch3/contact_all_rooms.png" width="100%" alt="Chapter III v1.3.2 — all 21 rooms"></p>
-<p align="center"><sub><b>Chapter III — The Glass Palace</b> · all 21 rooms in the final “Cold Glass” art · 1F 1A–1P + 2F 2A–2F</sub></p>
+### Constructivist chapter posters — drawn from scratch in HTML/SVG
 
 <table>
   <tr>
-    <td width="50%"><img src="art/readme/v1.3.2_ch3/cutscene_hand.png" width="100%" alt="Ending cutscene — the hand through the mirror"><br><sub><b>ENDING CUTSCENE</b> · the white line / 镜中伸出的手</sub></td>
-    <td width="50%"><img src="art/readme/v1.3.2_ch3/map_overlay_map_compass_late.png" width="100%" alt="Palace Map + Compass"><br><sub><b>PALACE MAP + COMPASS</b> · TAB / M, 21 rooms, target &amp; route / 宫殿地图与罗盘</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="art/readme/v1.3.2_ui/contact_ui_final.png" width="100%" alt="v1.3.2 UI — 22 screens"><br><sub><b>COLD TERMINAL UI</b> · 22 final screens — menus, load/save, options, narration, history, HUDs</sub></td>
-    <td width="50%"><img src="art/readme/v1.3.2_ui/ch4/sheet_campaign.png" width="100%" alt="Chapter IV — The Nest"><br><sub><b>CHAPTER IV — THE NEST</b> · full art pass in the same cold palette / 第四章巢穴</sub></td>
+    <td width="50%"><img src="art/readme/poster_first_flight.png" width="100%" alt="First Flight constructivist poster"><br><sub><b>I — FIRST FLIGHT</b><br>green life base · perspective grid · white line</sub></td>
+    <td width="50%"><img src="art/readme/poster_moonwell.png" width="100%" alt="Moonwell constructivist poster"><br><sub><b>II — MOONWELL</b><br>echo array · red scan · champagne-gold mark</sub></td>
   </tr>
 </table>
 
-Full galleries: [`art/readme/v1.3.2_ch3/`](art/readme/v1.3.2_ch3/) (235 frames, 9 contact sheets, before/after) · [`art/readme/v1.3.2_ui/`](art/readme/v1.3.2_ui/) (22 UI screens, Ch4 + in-game frames). Historical: [`v1.3.1_ch3/`](art/readme/v1.3.1_ch3/).
+### Pixel-art ship posters
+
+<table>
+  <tr>
+    <td width="50%"><img src="art/readme/poster_swift_512.png" width="100%" alt="Swift trainer pixel poster"><br><sub><b>SWIFT / TR-01</b> · trainer · single engine · V-tail</sub></td>
+    <td width="50%"><img src="art/readme/poster_nightelf_512.png" width="100%" alt="NightElf pixel poster"><br><sub><b>NIGHTELF / NE-02</b> · trimotor · gold canards · cyan canopy</sub></td>
+  </tr>
+</table>
+
+## The App Icon / macOS 图标
+
+**02 “ECHO ARRAY”** — one solid champagne-gold mark, **HUNTRESS / ECHOES FROM THE WELL**; opaque 1024×1024 source, 10 `.icns` representations + matching `.ico`. The outline also reads as a three-toed beast track.
+
+<table>
+  <tr>
+    <td width="62%"><img src="art/readme/icon_presentation.png" width="100%" alt="Huntress app icon — full-bleed"></td>
+    <td width="38%"><img src="art/readme/icon_dock.png" width="100%" alt="App icon in macOS Dock"></td>
+  </tr>
+</table>
+
+- Icon files: [`Huntress.icns`](art/icon/huntress/Huntress.icns) · [`Huntress.ico`](art/icon/huntress/Huntress.ico) · source [`huntress_icon.html`](art/icon/huntress/huntress_icon.html) · [preview set](art/icon/huntress/preview/)
+
+More in-game captures: [Chapter III v1.3.2 gallery](art/readme/v1.3.2_ch3/) · [UI &amp; Ch4 gallery](art/readme/v1.3.2_ui/) · [v1.3.1 historical](art/readme/v1.3.1_ch3/).
 
 ## Play
 
